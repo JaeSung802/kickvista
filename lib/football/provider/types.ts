@@ -1,4 +1,5 @@
 import type { Fixture, Standings, MatchDetail, Team, H2HData, TeamStatistics, FixturePlayerStats } from "../types";
+import type { PlayerDetail } from "../player";
 
 /**
  * IFootballProvider
@@ -90,4 +91,23 @@ export interface IFootballProvider {
    * Fetch the next N scheduled fixtures for a specific team across all competitions.
    */
   fetchTeamFixturesNext(teamId: number, n: number): Promise<Fixture[]>;
+
+  /**
+   * Fetch a player's biographical profile and per-competition season statistics.
+   * Returns null if the player isn't found or the request fails. Never merges
+   * multiple competitions' statistics into one — each entry in
+   * `PlayerDetail.seasonStats` stays scoped to its own team+competition.
+   */
+  fetchPlayerProfile(playerId: number, season: number): Promise<PlayerDetail | null>;
+
+  /**
+   * Fetch the current squad's player IDs for one team (Phase 4-C4.3).
+   * Returns `null` when membership cannot be confirmed either way — API
+   * error, malformed response, an empty response, or no squad data for this
+   * team at all — never an empty array standing in for "confirmed empty
+   * roster". Callers must treat `null` as "unknown", never as "not a member".
+   * Only ever queries the ONE requested team — no full-league or
+   * cross-team reverse lookups.
+   */
+  fetchTeamSquadPlayerIds(teamId: number): Promise<number[] | null>;
 }

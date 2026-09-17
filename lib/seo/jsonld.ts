@@ -60,6 +60,35 @@ export function sportsTeamJsonLd({
   };
 }
 
+/**
+ * Person JSON-LD for a player detail page. Only emits fields we actually
+ * have verified data for — nationality/birthDate are omitted entirely when
+ * the API didn't provide them, never guessed.
+ */
+export function personJsonLd({
+  name,
+  nationality,
+  birthDate,
+  playerId,
+  locale,
+}: {
+  name: string;
+  nationality?: string | null;
+  birthDate?: string | null;
+  playerId: number;
+  locale: Locale;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "Person",
+    "name": name,
+    ...(nationality && { "nationality": nationality }),
+    ...(birthDate && { "birthDate": birthDate }),
+    "url": `${BASE_URL}/${locale}/player/${playerId}`,
+    "sameAs": `${BASE_URL}/en/player/${playerId}`,
+  };
+}
+
 function fixtureEventStatus(status: Fixture["status"]): string {
   if (status === "PST") return "https://schema.org/EventPostponed";
   if (status === "CANC" || status === "SUSP") return "https://schema.org/EventCancelled";

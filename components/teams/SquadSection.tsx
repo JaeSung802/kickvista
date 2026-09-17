@@ -1,54 +1,35 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import PlayerModal, { type PlayerModalData } from "@/components/ui/PlayerModal";
 import type { MockPlayer } from "@/lib/football/squads";
+import { getPlayerPhotoUrl } from "@/lib/football/player";
 import { nationalityFlag } from "@/lib/football/nationality-flags";
+import { PlayerPhoto } from "@/components/players/PlayerPhoto";
+import type { Locale } from "@/lib/i18n";
 
 interface SquadSectionProps {
   players: MockPlayer[];
   teamName: string;
   teamFlag: string;
-  locale: "ko" | "en";
+  locale: Locale;
   /** ISO timestamp of when the squad data was last fetched */
   updatedAt?: string;
   /** Whether the data came from the live API (vs. mock fallback) */
   isLive?: boolean;
+  /** The current team's own TEAM_REGISTRY slug (Phase 4-C4.2 §4-1) — the
+   *  caller must pass a value already resolved from TEAM_REGISTRY (e.g.
+   *  `entry.slug`), never an arbitrary/display string. Appended as
+   *  `?team=` on each player link so the player detail page can show a
+   *  "current team" card even when the player's own API response has no
+   *  entry for this team. Optional so any other SquadSection consumer that
+   *  doesn't have a registry-verified slug simply omits the query param. */
+  teamSlug?: string;
 }
 
-function PlayerAvatarFallback({ number }: { number: number }) {
-  return (
-    <div className="w-8 h-8 rounded-full bg-gray-100 group-hover:bg-emerald-50 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200 transition-colors">
-      {/* Silhouette SVG */}
-      <svg viewBox="0 0 36 36" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <circle cx="18" cy="12" r="6" fill="#9ca3af" className="group-hover:fill-emerald-400" style={{ transition: "fill 0.2s" }} />
-        <path d="M4 34c0-7.732 6.268-14 14-14s14 6.268 14 14" fill="#9ca3af" className="group-hover:fill-emerald-400" style={{ transition: "fill 0.2s" }} />
-        <text x="18" y="30" textAnchor="middle" fontSize="9" fontWeight="800" fill="white" dy="0">{number}</text>
-      </svg>
-    </div>
-  );
-}
-
-function PlayerAvatar({ id, number, name }: { id?: number; number: number; name: string }) {
-  const [failed, setFailed] = useState(false);
-  const photoUrl = id ? `https://media.api-sports.io/football/players/${id}.png` : null;
-
-  if (photoUrl && !failed) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={photoUrl}
-        alt={name}
-        width={32}
-        height={32}
-        className="w-8 h-8 rounded-full object-cover shrink-0 bg-gray-100 border border-gray-200"
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-
-  return <PlayerAvatarFallback number={number} />;
-}
+const PLAYER_LINK_LABEL = { ko: "선수 상세", en: "Player profile" };
+const PREVIEW_LABEL = { ko: "미리보기", en: "Quick preview" };
 
 const POS_LABELS: Record<string, { en: string; ko: string }> = {
   GK:  { en: "Goalkeepers",  ko: "골키퍼" },
@@ -57,7 +38,7 @@ const POS_LABELS: Record<string, { en: string; ko: string }> = {
   FWD: { en: "Forwards",     ko: "공격수" },
 };
 
-export default function SquadSection({ players, teamName, teamFlag, locale, updatedAt, isLive }: SquadSectionProps) {
+export default function SquadSection({ players, teamName, teamFlag, locale, updatedAt, isLive, teamSlug }: SquadSectionProps) {
   const isKo = locale === "ko";
   const [selected, setSelected] = useState<PlayerModalData | null>(null);
   // Cache fetched stats so we don't re-fetch the same player twice
@@ -145,40 +126,98 @@ export default function SquadSection({ players, teamName, teamFlag, locale, upda
                 {group.label}
               </div>
               {/* Players */}
-              {group.players.map((player, idx) => (
-                <button
-                  key={player.id}
-                  onClick={() => handlePlayerClick(player)}
-                  className={`w-full flex items-center gap-4 px-5 py-3 text-left hover:bg-emerald-50 transition-colors group ${
-                    idx < group.players.length - 1 || gi < groups.length - 1 ? "border-b border-gray-100" : ""
-                  }`}
-                >
-                  {/* Player photo / jersey number fallback */}
-                  <PlayerAvatar id={player.id} number={player.number} name={player.name} />
-                  {/* Name */}
-                  <span className="flex-1 text-sm font-semibold text-gray-800 group-hover:text-emerald-700 transition-colors">
-                    {isKo && player.nameKo ? player.nameKo : player.name}
-                  </span>
-                  {/* Nationality (flag + name, desktop only) */}
-                  <span className="text-xs text-gray-400 shrink-0 hidden sm:block">
-                    {nationalityFlag(player.nationality)} {player.nationality}
-                  </span>
-                  {/* Age */}
-                  <span className="text-xs text-gray-400 shrink-0">
-                    {player.age ? `${player.age}${isKo ? "세" : "y"}` : "—"}
-                  </span>
-                  {/* Stats preview */}
-                  {(player.goals !== undefined || player.assists !== undefined) && (
-                    <span className="text-xs text-gray-400 shrink-0 hidden md:block">
-                      {player.goals ?? 0}G · {player.assists ?? 0}A
+              {group.players.map((player, idx) => {
+                // Only a real, positive integer player ID gets a detail link —
+                // never /player/null, /player/undefined, /player/NaN.
+                const hasValidId = Number.isInteger(player.id) && player.id > 0;
+                const playerHref = hasValidId
+                  ? `/${locale}/player/${player.id}${teamSlug ? `?team=${encodeURIComponent(teamSlug)}` : ""}`
+                  : null;
+                // Uses the real API photo preserved by getLiveSquad() when
+                // available (RealProvider); mock players have no `photo`
+                // field, so this resolves to null there (initials fallback).
+                // Never synthesizes a CDN URL from the ID.
+                const photoUrl = getPlayerPhotoUrl(player.photo);
+                const displayName = isKo && player.nameKo ? player.nameKo : player.name;
+
+                return (
+                  <div
+                    key={player.id}
+                    className={`w-full flex items-center gap-4 px-5 py-3 group ${
+                      idx < group.players.length - 1 || gi < groups.length - 1 ? "border-b border-gray-100" : ""
+                    }`}
+                  >
+                    {/* Name/photo link → full player detail page (only when a valid ID exists) */}
+                    {playerHref ? (
+                      <Link
+                        href={playerHref}
+                        aria-label={`${displayName} — ${PLAYER_LINK_LABEL[locale]}`}
+                        className="flex items-center gap-4 flex-1 min-w-0 rounded-lg -m-1 p-1 hover:bg-emerald-50 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-500 focus-visible:outline-offset-2"
+                      >
+                        <PlayerPhoto photoUrl={photoUrl} name={displayName} size={32} />
+                        <span className="text-sm font-semibold text-gray-800 group-hover:text-emerald-700 transition-colors truncate">
+                          {displayName}
+                        </span>
+                      </Link>
+                    ) : (
+                      <span className="flex items-center gap-4 flex-1 min-w-0">
+                        <PlayerPhoto photoUrl={photoUrl} name={displayName} size={32} />
+                        <span className="text-sm font-semibold text-gray-800 truncate">{displayName}</span>
+                      </span>
+                    )}
+
+                    {/* Nationality (flag + name, desktop only) */}
+                    <span className="text-xs text-gray-400 shrink-0 hidden sm:block">
+                      {nationalityFlag(player.nationality)} {player.nationality}
                     </span>
-                  )}
-                  {/* Chevron */}
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
-                    <path d="M9 18l6-6-6-6"/>
-                  </svg>
-                </button>
-              ))}
+                    {/* Age */}
+                    <span className="text-xs text-gray-400 shrink-0">
+                      {player.age ? `${player.age}${isKo ? "세" : "y"}` : "—"}
+                    </span>
+                    {/* Injured badge — shown alongside (never instead of) the record text below */}
+                    {player.injured === true && (
+                      <span className="text-[10px] font-bold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded-full shrink-0">
+                        {isKo ? "부상" : "Injured"}
+                      </span>
+                    )}
+                    {/* Record status: three explicit states — never inferred
+                        from goals/assists being falsy. "unavailable" means no
+                        stats entry matches THIS requested team this season —
+                        the player may still have real records for another
+                        team or competition (e.g. a reserve squad or their
+                        national team), so the copy says "no record for the
+                        current team", never the broader/wrong "no season
+                        stats at all" (confirmed distinction via K. Ranson,
+                        who has real Arsenal U21 stats despite showing this
+                        state on the Arsenal first-team squad page — Phase
+                        4-C4). "unavailable" only applies to live-fetched
+                        players (seasonStatsStatus is never set on mock
+                        entries, which always carry real static numbers and
+                        render the numeric line as before). */}
+                    {player.seasonStatsStatus === "unavailable" ? (
+                      <span className="text-xs text-gray-400 shrink-0 hidden md:block">
+                        {isKo ? "현재 팀 기록 없음" : "No stats for this team"}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400 shrink-0 hidden md:block">
+                        {player.appearances ?? 0}{isKo ? "경기" : " apps"} · {player.goals ?? 0}G · {player.assists ?? 0}A
+                      </span>
+                    )}
+                    {/* Quick-view (modal) trigger — separate control from the detail-page link above */}
+                    <button
+                      type="button"
+                      onClick={() => handlePlayerClick(player)}
+                      aria-label={`${displayName} — ${PREVIEW_LABEL[locale]}`}
+                      title={PREVIEW_LABEL[locale]}
+                      className="shrink-0 p-1.5 rounded-full hover:bg-gray-100 transition-colors focus-visible:outline-2 focus-visible:outline-emerald-500 focus-visible:outline-offset-2"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M9 18l6-6-6-6"/>
+                      </svg>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           ))}
           {/* Footer: data freshness indicator */}

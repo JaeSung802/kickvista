@@ -1220,10 +1220,29 @@ export interface MockPlayer {
   height?: string;
   weight?: string;
   age?: number;
-  goals?: number;
-  assists?: number;
-  appearances?: number;
+  /** `null` means a real stats record exists but the value genuinely wasn't
+   *  reported (distinct from `undefined`, meaning no stats record was even
+   *  attempted/loaded — see `seasonStatsStatus` for the authoritative signal
+   *  driving which UI state to show). */
+  goals?: number | null;
+  assists?: number | null;
+  appearances?: number | null;
   marketValue?: string;
+  /** Real API-Football photo URL, when available. Never synthesized from the
+   *  player ID — absent (undefined) for all hardcoded mock entries, since
+   *  mock data has no real photo to offer. */
+  photo?: string | null;
+  /** Distinguishes "no stats API response for this player+team+season" from
+   *  "the player has a stats record but genuinely made 0 appearances" —
+   *  never inferred from goals/assists being falsy. Absent (undefined) for
+   *  hardcoded mock entries, which represent static demo data rather than a
+   *  live-vs-unavailable distinction. */
+  seasonStatsStatus?: "available" | "zero-appearances" | "unavailable";
+  /** Real API-Football `player.injured` value, preserved as a tri-state:
+   *  `true`/`false` are real API values, `null`/undefined means "not known"
+   *  (never guessed from age, squad membership, or photo presence). Absent
+   *  for hardcoded mock entries — mock never invents an injury status. */
+  injured?: boolean | null;
 }
 
 export const MOCK_SQUADS: Record<string, MockPlayer[]> = {

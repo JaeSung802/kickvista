@@ -2,9 +2,10 @@
 
 import { useEffect } from "react";
 import { nationalityFlag } from "@/lib/football/nationality-flags";
+import { getPlayerPhotoUrl } from "@/lib/football/player";
 
 export interface PlayerModalData {
-  id?: number;       // API player ID (for photo)
+  id?: number;       // API player ID
   name: string;
   nameKo?: string;
   position: string;
@@ -13,10 +14,15 @@ export interface PlayerModalData {
   height?: string;
   weight?: string;
   age?: number;
-  goals?: number;
-  assists?: number;
-  appearances?: number;
+  // null and undefined are both treated as "no value" by this component's
+  // existing `?? "—"` rendering — widened only for type compatibility with
+  // MockPlayer (which distinguishes them via seasonStatsStatus upstream).
+  goals?: number | null;
+  assists?: number | null;
+  appearances?: number | null;
   marketValue?: string;  // e.g. "€85M", "€120M", "£50M"
+  /** Real API-Football photo URL, when available. Never synthesized from `id`. */
+  photo?: string | null;
   // Ability stats (0–100). If absent, defaults computed by position.
   pace?: number;
   shooting?: number;
@@ -57,7 +63,7 @@ function toKRW(value?: string): string | null {
   if (!match) return null;
   const num = parseFloat(match[1]);
   const unit = (match[2] ?? "M").toUpperCase();
-  let eurValue = unit === "B" ? num * 1000 : unit === "K" ? num / 1000 : num; // in millions EUR
+  const eurValue = unit === "B" ? num * 1000 : unit === "K" ? num / 1000 : num; // in millions EUR
   // EUR → KRW ≈ 1,480 (2025 rate)
   const krwBillion = eurValue * 1480 / 100; // → 억원
   if (krwBillion >= 10000) return `약 ${(krwBillion / 10000).toFixed(1)}조원`;
@@ -191,10 +197,9 @@ export default function PlayerModal({ player, onClose, locale, teamName, teamFla
 
   const krw = isKo ? toKRW(player.marketValue) : null;
 
-  // Player photo: use api-sports CDN if we have a numeric id
-  const photoUrl = player.id
-    ? `https://media.api-sports.io/football/players/${player.id}.png`
-    : null;
+  // Player photo: use the real API photo when available — never synthesized
+  // from the numeric id (a valid id is not evidence a real photo exists).
+  const photoUrl = getPlayerPhotoUrl(player.photo);
 
   return (
     <div

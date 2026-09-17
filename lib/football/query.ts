@@ -17,7 +17,9 @@
  *   const standings = await queryStandings("premier-league");
  */
 
+import { cache } from "react";
 import type { Fixture, Standings, MatchDetail, LeagueSlug, H2HData } from "./types";
+import type { PlayerDetail, PlayerDetailResult, SquadMembershipStatus } from "./player";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, LIVE_STATUSES } from "./constants";
 import { getFootballProvider } from "./provider";
 import { fixtureDateKey } from "./date-helpers";
@@ -326,6 +328,87 @@ export async function queryFixturePlayers(fixtureId: number) {
   } catch {
     return [];
   }
+}
+
+// ---------------------------------------------------------------------------
+// Player detail query
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch a player's profile and season stats, with a single previous-season
+ * fallback when the requested season's response is completely empty (the
+ * provider returns null — i.e. the API's `/players?id=&season=` had zero
+ * results, not merely sparse stats). Wrapped in React `cache()` so
+ * `generateMetadata` and the page body — both of which need the same player —
+ * share the same fallback chain (at most 2 provider calls) per request
+ * instead of running it twice.
+ *
+ * Fallback rules (Phase 4-C1 §2): only fires on a fully-empty current-season
+ * response; never fires because stats fields are null/0 within an otherwise
+ * populated response (e.g. K League 2's sparse detail stats); tries exactly
+ * one season back, never further; never merges the two seasons' data.
+ */
+export const queryPlayerDetail = cache(
+  async (playerId: number, season: number): Promise<PlayerDetailResult | null> => {
+    const provider = getFootballProvider();
+
+    let current: PlayerDetail | null = null;
+    try {
+      current = await provider.fetchPlayerProfile(playerId, season);
+    } catch {
+      current = null;
+    }
+    if (current) {
+      return { requestedSeason: season, resolvedSeason: season, usedFallback: false, detail: current };
+    }
+
+    const previousSeason = season - 1;
+    let previous: PlayerDetail | null = null;
+    try {
+      previous = await provider.fetchPlayerProfile(playerId, previousSeason);
+    } catch {
+      previous = null;
+    }
+    if (previous) {
+      return { requestedSeason: season, resolvedSeason: previousSeason, usedFallback: true, detail: previous };
+    }
+
+    return null;
+  }
+);
+
+/**
+ * Fetch one team's current squad player IDs, wrapped in React `cache()` so
+ * multiple membership checks against the same team within one request (rare,
+ * but possible if the page ever needs it twice) share a single provider
+ * call. Cross-request reuse for the same team across different players'
+ * detail pages is handled a layer down, by the provider's own fetch cache
+ * (Next.js Data Cache, `CACHE_TTL.SQUAD` = 24h) — this function itself is
+ * only a per-request memoization, never a persistent store, and is never
+ * keyed by playerId (Phase 4-C4.3 §5).
+ */
+export const queryTeamSquadPlayerIds = cache(
+  async (teamId: number): Promise<number[] | null> => {
+    try {
+      return await getFootballProvider().fetchTeamSquadPlayerIds(teamId);
+    } catch {
+      return null;
+    }
+  }
+);
+
+/**
+ * Resolves whether `playerId` is a confirmed member of `teamId`'s current
+ * squad. Only ever queries the ONE requested team (no full-league or
+ * cross-team reverse lookup) and never falls back to a name comparison.
+ * "unknown" (API error, malformed/empty response, no squad data for this
+ * team) is never coerced to "not-member" — see SquadMembershipStatus's own
+ * doc comment for why that distinction matters (Phase 4-C4.3).
+ */
+export async function queryTeamSquadMembership(teamId: number, playerId: number): Promise<SquadMembershipStatus> {
+  const ids = await queryTeamSquadPlayerIds(teamId);
+  if (ids === null) return "unknown";
+  return ids.includes(playerId) ? "member" : "not-member";
 }
 
 // ---------------------------------------------------------------------------

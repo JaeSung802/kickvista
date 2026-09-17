@@ -37,6 +37,8 @@ export const CACHE_TTL = {
   TEAM: 3_600,
   /** Squad roster — changes infrequently, refresh daily */
   SQUAD: 86_400,
+  /** Player profile + season stats — biographical data is near-static, stats update after each match; refresh daily */
+  PLAYER: 86_400,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -53,7 +55,7 @@ export const CACHE_TTL = {
  *   cacheTags("standings", 39).forEach(revalidateTag);
  */
 export function cacheTags(
-  type: "fixtures" | "standings" | "match" | "team" | "squad",
+  type: "fixtures" | "standings" | "match" | "team" | "squad" | "player",
   id?: number | string
 ): string[] {
   const base: string[] = [type];

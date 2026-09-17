@@ -432,6 +432,7 @@ export default async function TeamPage({
               locale={loc}
               isLive={!!process.env.API_FOOTBALL_KEY && squad.length > 0}
               updatedAt={new Date().toISOString()}
+              teamSlug={entry.slug}
             />
 
             {/* Fan Discussions */}

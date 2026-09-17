@@ -1,5 +1,7 @@
 import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats, LineupPlayer } from "../types";
 import type { IFootballProvider } from "./types";
+import type { PlayerDetail, RawPlayerResponseItem } from "../player";
+import { normalizePlayerDetail } from "../player";
 import { SUPPORTED_LEAGUES, currentFootballSeason } from "../constants";
 import {
   normalizeFixtures,
@@ -439,6 +441,61 @@ export class RealFootballProvider implements IFootballProvider {
       cacheTags("team", teamId),
     );
     return normalizeFixtures(data?.response ?? [], currentFootballSeason());
+  }
+
+  /**
+   * Fetch a player's profile and per-competition season stats.
+   * Endpoint: /players?id={playerId}&season={season} — returns one player
+   * object plus a `statistics` array with one entry per team+competition the
+   * player featured in that season. Cache key/tag includes both playerId and
+   * season so different seasons never collide.
+   */
+  async fetchPlayerProfile(playerId: number, season: number): Promise<PlayerDetail | null> {
+    const data = await this.apiFetch<{ response: RawPlayerResponseItem[] }>(
+      `/players?id=${playerId}&season=${season}`,
+      CACHE_TTL.PLAYER,
+      cacheTags("player", `${playerId}:${season}`),
+    );
+
+    const item = data?.response?.[0];
+    if (!item) return null;
+
+    return normalizePlayerDetail(item, season);
+  }
+
+  /**
+   * Fetch the current squad's player IDs for one team, for squad-membership
+   * checks only (Phase 4-C4.3) — not the full merged squad view used by the
+   * team page (see lib/football/squads.ts's getLiveSquad, which additionally
+   * merges season stats + mock enrichment and is deliberately NOT reused
+   * here: its "any error -> fall back to MOCK_SQUADS" behavior would silently
+   * turn a real API failure into a false "member"/"not-member" verdict from
+   * stale demo data, instead of the "unknown" this needs).
+   *
+   * Same endpoint + cache tag as getLiveSquad's own squad fetch
+   * (`/players/squads?team={teamId}`, `squad:{teamId}`) so Next's Data Cache
+   * naturally shares one entry between the team page and every player-detail
+   * request that checks this team — no separate persistent cache structure,
+   * and nothing keyed by playerId (a team's squad is the same regardless of
+   * which player is being looked up).
+   *
+   * `apiFetch` already collapses every failure mode (network error, timeout,
+   * HTTP error, rate limit, JSON parse failure, API-level `errors` field) to
+   * `{ response: [] }` — which this method treats identically to a genuinely
+   * empty response: both return `null` ("unknown"), never `[]` standing in
+   * for "confirmed empty roster".
+   */
+  async fetchTeamSquadPlayerIds(teamId: number): Promise<number[] | null> {
+    const data = await this.apiFetch<{ response: Array<{ players: Array<{ id: number }> }> }>(
+      `/players/squads?team=${teamId}`,
+      CACHE_TTL.SQUAD,
+      [`squad:${teamId}`],
+    );
+
+    const players = data?.response?.[0]?.players;
+    if (!Array.isArray(players) || players.length === 0) return null;
+
+    return players.map((p) => p.id);
   }
 
   async fetchHeadToHead(team1Id: number, team2Id: number): Promise<H2HData> {

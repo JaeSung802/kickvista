@@ -1,7 +1,9 @@
 import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats } from "../types";
 import type { IFootballProvider } from "./types";
-import { MOCK_FIXTURES, MOCK_STANDINGS } from "../mock-data";
+import type { PlayerDetail } from "../player";
+import { MOCK_FIXTURES, MOCK_STANDINGS, MOCK_SQUADS } from "../mock-data";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, FINISHED_STATUSES } from "../constants";
+import { TEAM_REGISTRY, getTeamSlugById } from "../teamRegistry";
 
 const FINISHED_SET = new Set(FINISHED_STATUSES);
 
@@ -198,6 +200,104 @@ export class MockFootballProvider implements IFootballProvider {
   async fetchFixturePlayers(_fixtureId: number): Promise<FixturePlayerStats[]> {
     void _fixtureId;
     return [];
+  }
+
+  /**
+   * Mock player detail — built from MOCK_SQUADS, identified by player ID
+   * (never by name or array position). Only fields MOCK_SQUADS actually
+   * curates (goals/assists/appearances/nationality/height/weight/age) are
+   * populated; everything the mock data doesn't have (birth date/place,
+   * rating, minutes, cards, shots, passes, tackles, photo, injured) stays
+   * `null` rather than being invented. Returns null if no mock squad
+   * contains this player ID.
+   */
+  async fetchPlayerProfile(playerId: number, season: number): Promise<PlayerDetail | null> {
+    void season; // mock data has no per-season variation
+
+    for (const teamSlug of Object.keys(MOCK_SQUADS)) {
+      const found = MOCK_SQUADS[teamSlug].find((p) => p.id === playerId);
+      if (!found) continue;
+
+      const entry = TEAM_REGISTRY[teamSlug];
+      const league = entry ? LEAGUE_BY_SLUG[entry.leagueSlug] : undefined;
+
+      return {
+        profile: {
+          id: found.id,
+          name: found.name,
+          nationality: found.nationality ?? null,
+          birthDate: null,
+          birthPlace: null,
+          age: found.age ?? null,
+          height: found.height ?? null,
+          weight: found.weight ?? null,
+          injured: null,
+          photo: null,
+        },
+        seasonStats: [
+          {
+            teamId: entry?.id ?? 0,
+            teamName: entry?.nameEn ?? teamSlug,
+            teamLogo: null,
+            leagueId: league?.id ?? 0,
+            leagueName: league?.name ?? "",
+            leagueLogo: null,
+            season: league?.season ?? season,
+            appearances: found.appearances ?? null,
+            lineups: null,
+            substituteIn: null,
+            substituteOut: null,
+            minutes: null,
+            position: found.position,
+            rating: null,
+            goals: found.goals ?? null,
+            assists: found.assists ?? null,
+            yellowCards: null,
+            redCards: null,
+            saves: null,
+            conceded: null,
+            shotsTotal: null,
+            shotsOn: null,
+            passesTotal: null,
+            passesKey: null,
+            passAccuracy: null,
+            tacklesTotal: null,
+            interceptions: null,
+            dribbleAttempts: null,
+            dribbleSuccess: null,
+            duelsTotal: null,
+            duelsWon: null,
+            foulsDrawn: null,
+            foulsCommitted: null,
+            penaltyScored: null,
+            penaltyMissed: null,
+            penaltySaved: null,
+          },
+        ],
+        season: league?.season ?? season,
+      };
+    }
+
+    return null;
+  }
+
+  /**
+   * Mock squad membership (Phase 4-C4.3) — mirrors RealFootballProvider's
+   * contract exactly: `null` means "can't judge" (no MOCK_SQUADS entry for
+   * this team, or an empty one), never a stand-in for "not a member". Uses
+   * only the numeric team ID via getTeamSlugById -> MOCK_SQUADS lookup, the
+   * same reverse-lookup helper already used elsewhere (e.g.
+   * PlayerSeasonStats.tsx) — never a name comparison, never a fabricated
+   * membership.
+   */
+  async fetchTeamSquadPlayerIds(teamId: number): Promise<number[] | null> {
+    const slug = getTeamSlugById(teamId);
+    if (!slug) return null;
+
+    const squad = MOCK_SQUADS[slug];
+    if (!squad || squad.length === 0) return null;
+
+    return squad.map((p) => p.id);
   }
 }
 
