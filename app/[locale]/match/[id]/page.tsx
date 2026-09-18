@@ -21,7 +21,7 @@ import MatchSidebar from "@/components/match/MatchSidebar";
 import { getServerUser, getServerProfile } from "@/lib/auth";
 import { getUserPrediction, getPredictionStats } from "@/lib/predictions";
 import type { MatchDetail, FixturePlayerStats } from "@/lib/football/types";
-import type { LineupPlayerSlot } from "@/lib/football/match-detail";
+import type { LineupTeamSide } from "@/lib/football/match-detail";
 import { selectManOfTheMatch, statisticsSectionToRows } from "@/lib/football/match-detail";
 import { MOCK_MATCHES } from "@/lib/football/mock-matches";
 import { flattenApiStats, formatMatchTime, normaliseEvent, canonicalEventsToTickerEvents } from "@/lib/match/helpers";
@@ -351,15 +351,21 @@ export default async function MatchDetailPage({
   // keeps both paths correctly typed.
   let safeEvents: Array<{ minute: number; type: string; team: "home" | "away"; player: string; assist?: string }>;
   let safeStatistics: Array<{ label: string; labelKo: string; home: string | number | null; away: string | number | null }>;
-  let safeLineupHome: LineupPlayerSlot[];
-  let safeLineupAway: LineupPlayerSlot[];
+  // Phase 4-D2: the full canonical `LineupTeamSide` (formation/coach/colors/
+  // startXI/substitutes), not just a flat player list — MatchLineup needs
+  // this to decide pitch-vs-list and to render substitutes/coach. The
+  // legacy mock branch constructs the same shape from its own name-only
+  // data with formation/coachName/colors/substitutes left null/empty
+  // (never fabricated) so both branches share one component contract.
+  let homeSide: LineupTeamSide | null;
+  let awaySide: LineupTeamSide | null;
   let fixturePlayers: FixturePlayerStats[];
 
   if (providerMatch) {
     safeEvents = canonicalEventsToTickerEvents(providerMatch.events.items, providerMatch.homeTeam.id);
     safeStatistics = statisticsSectionToRows(providerMatch.statistics);
-    safeLineupHome = providerMatch.lineups.home?.startXI ?? [];
-    safeLineupAway = providerMatch.lineups.away?.startXI ?? [];
+    homeSide = providerMatch.lineups.home;
+    awaySide = providerMatch.lineups.away;
     // Reuses the same /fixtures/players fetch queryMatchDetail already made
     // (Phase 4-D1 §9) — never a second request for the same fixture.
     fixturePlayers = providerMatch.players.items;
@@ -376,12 +382,18 @@ export default async function MatchDetailPage({
       ? flattenApiStats(rawStatistics, legacyMock.homeTeam.id)
       : rawStatistics as Array<{ label: string; labelKo: string; home: string | number; away: string | number }>;
 
-    safeLineupHome = (Array.isArray(legacyMock.lineupHome) ? legacyMock.lineupHome : []).map((p) => ({
+    const legacyHomeXI = (Array.isArray(legacyMock.lineupHome) ? legacyMock.lineupHome : []).map((p) => ({
       playerId: null, name: p.name, number: p.number ?? null, pos: p.pos ?? null, grid: null,
     }));
-    safeLineupAway = (Array.isArray(legacyMock.lineupAway) ? legacyMock.lineupAway : []).map((p) => ({
+    const legacyAwayXI = (Array.isArray(legacyMock.lineupAway) ? legacyMock.lineupAway : []).map((p) => ({
       playerId: null, name: p.name, number: p.number ?? null, pos: p.pos ?? null, grid: null,
     }));
+    homeSide = legacyHomeXI.length > 0
+      ? { teamId: legacyMock.homeTeam.id, teamName: legacyMock.homeTeam.name, teamLogo: legacyMock.homeTeam.logo ?? null, formation: null, coachName: null, colors: null, startXI: legacyHomeXI, substitutes: [] }
+      : null;
+    awaySide = legacyAwayXI.length > 0
+      ? { teamId: legacyMock.awayTeam.id, teamName: legacyMock.awayTeam.name, teamLogo: legacyMock.awayTeam.logo ?? null, formation: null, coachName: null, colors: null, startXI: legacyAwayXI, substitutes: [] }
+      : null;
     fixturePlayers = [];
   }
 
@@ -538,12 +550,13 @@ export default async function MatchDetailPage({
               ══════════════════════════════════════════════════════════════ */}
               {activeTab === "lineup" && (
                 <MatchLineup
-                  lineupHome={safeLineupHome}
-                  lineupAway={safeLineupAway}
+                  homeSide={homeSide}
+                  awaySide={awaySide}
                   homeTeamName={homeName}
                   awayTeamName={awayName}
                   homeTeamFlag={match.homeTeam.flag}
                   awayTeamFlag={match.awayTeam.flag}
+                  fixturePlayers={fixturePlayers}
                   locale={loc}
                   lineupTitle={t.tabs.lineup}
                 />

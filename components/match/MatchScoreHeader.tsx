@@ -62,7 +62,7 @@ export default function MatchScoreHeader({
           {/* Home team */}
           <div className="flex flex-col items-center" style={{ flex: "0 1 120px", width: 120, minWidth: 0 }}>
             <div className="bg-white rounded-2xl border border-gray-100 shadow-md flex items-center justify-center p-2 mb-3" style={{ width: 72, height: 72 }}>
-              <Image src={homeLogo} alt={homeTeamName} width={52} height={52} className="object-contain" unoptimized />
+              <Image src={homeLogo} alt={homeTeamName} width={52} height={52} className="object-contain" unoptimized priority />
             </div>
             <h2 className="text-sm font-bold text-gray-800 text-center leading-tight" style={{ wordBreak: "break-word", width: "100%" }}>
               {homeTeamName}
@@ -95,7 +95,7 @@ export default function MatchScoreHeader({
           {/* Away team */}
           <div className="flex flex-col items-center" style={{ flex: "0 1 120px", width: 120, minWidth: 0 }}>
             <div className="bg-white rounded-2xl border border-gray-100 shadow-md flex items-center justify-center p-2 mb-3" style={{ width: 72, height: 72 }}>
-              <Image src={awayLogo} alt={awayTeamName} width={52} height={52} className="object-contain" unoptimized />
+              <Image src={awayLogo} alt={awayTeamName} width={52} height={52} className="object-contain" unoptimized priority />
             </div>
             <h2 className="text-sm font-bold text-gray-800 text-center leading-tight" style={{ wordBreak: "break-word", width: "100%" }}>
               {awayTeamName}
