@@ -1,6 +1,8 @@
 // Core domain types for football data
 // These mirror the structure of football-data.org / api-football.com APIs
 
+import type { MatchLineups, MatchEvents, MatchStatisticsSection, MatchFixturePlayers } from "./match-detail";
+
 export type LeagueSlug =
   | "premier-league"
   | "la-liga"
@@ -70,6 +72,7 @@ export interface Fixture {
   round: string;
   date: string;       // ISO date string
   venue?: string;
+  referee?: string;
   status: FixtureStatus;
   minute?: number;
   homeTeam: Team;
@@ -105,21 +108,6 @@ export interface Standings {
   updatedAt: string;  // ISO date string
 }
 
-export interface MatchEvent {
-  minute: number;
-  type: "goal" | "yellow-card" | "red-card" | "substitution" | "var";
-  teamId: number;
-  playerName: string;
-  assistName?: string;
-  detail?: string;
-}
-
-export interface MatchStatistic {
-  type: string;
-  home: number | string;
-  away: number | string;
-}
-
 /** A single player in a starting XI or substitute list */
 export interface LineupPlayer {
   name: string;
@@ -127,9 +115,21 @@ export interface LineupPlayer {
   pos?: string;     // "G" | "D" | "M" | "F"  (from API)
 }
 
+/**
+ * Phase 4-D1: `events`/`statistics`/`lineups`/`players` are now the
+ * canonical, per-section types from `./match-detail` (each independently
+ * "available" or "unavailable" — see `MatchSectionStatus`). Previously this
+ * interface declared `events: MatchEvent[]` / `statistics: MatchStatistic[]`,
+ * but nothing in the real provider path ever populated those shapes
+ * correctly (Phase 4-D0 confirmed `/fixtures?id=` does not embed events or
+ * statistics at all) — those aspirational types are removed rather than
+ * kept alongside working ones.
+ */
 export interface MatchDetail extends Fixture {
-  events: MatchEvent[];
-  statistics: MatchStatistic[];
+  lineups: MatchLineups;
+  events: MatchEvents;
+  statistics: MatchStatisticsSection;
+  players: MatchFixturePlayers;
 }
 
 export type SyncResult =
@@ -186,23 +186,54 @@ export interface TeamStatistics {
   avgGoalsAgainst: number;
 }
 
-/** Per-player stats for a single fixture (from /fixtures/players) */
+/**
+ * Per-player stats for a single fixture (from /fixtures/players).
+ *
+ * Phase 4-D1: extended in place (never renamed — `lib/ai-analysis.ts`,
+ * `components/match/MatchRecap.tsx`, and the admin/cron analysis routes all
+ * depend on the existing field names) with the fuller field set the real
+ * endpoint actually returns (Phase 4-D0 confirmed EPL/K League 1 samples are
+ * structurally identical). `goals`/`assists`/`shotsTotal`/`shotsOnTarget`/
+ * `duelsWon` widen from `number` to `number | null` to stop silently
+ * treating "not provided" the same as "confirmed zero" — existing `> 0`
+ * comparisons in MatchRecap.tsx remain safe against `null`.
+ */
 export interface FixturePlayerStats {
   playerId: number;
   playerName: string;
+  playerPhoto: string | null;
   teamId: number;
   teamName: string;
   position: string;
   rating: number | null;
   minutesPlayed: number;
-  goals: number;
-  assists: number;
-  shotsTotal: number;
-  shotsOnTarget: number;
+  captain: boolean;
+  substitute: boolean;
+  goals: number | null;
+  assists: number | null;
+  goalsConceded: number | null;
+  saves: number | null;
+  shotsTotal: number | null;
+  shotsOnTarget: number | null;
+  passesTotal: number | null;
+  passesKey: number | null;
   passAccuracy: number | null;
-  duelsWon: number;
+  tacklesTotal: number | null;
+  tacklesBlocks: number | null;
+  interceptions: number | null;
+  duelsTotal: number | null;
+  duelsWon: number | null;
+  dribbleAttempts: number | null;
+  dribbleSuccess: number | null;
+  foulsDrawn: number | null;
+  foulsCommitted: number | null;
   yellowCard: boolean;
   redCard: boolean;
+  penaltyWon: number | null;
+  penaltyCommitted: number | null;
+  penaltyScored: number | null;
+  penaltyMissed: number | null;
+  penaltySaved: number | null;
 }
 
 export interface Player {

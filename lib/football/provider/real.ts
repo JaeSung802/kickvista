@@ -1,8 +1,8 @@
-import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats, LineupPlayer } from "../types";
+import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats } from "../types";
 import type { IFootballProvider } from "./types";
 import type { PlayerDetail, RawPlayerResponseItem } from "../player";
 import { normalizePlayerDetail } from "../player";
-import { SUPPORTED_LEAGUES, currentFootballSeason } from "../constants";
+import { SUPPORTED_LEAGUES, currentFootballSeason, FINISHED_STATUSES } from "../constants";
 import {
   normalizeFixtures,
   normalizeStandings,
@@ -10,6 +10,15 @@ import {
   normalizeTeam,
 } from "../normalizer";
 import { CACHE_TTL, cacheTags } from "../cache";
+import {
+  PRE_MATCH_STATUS_CODES,
+  normalizeLineups,
+  orientLineups,
+  normalizeEvents,
+  normalizeStatistics,
+  orientStatistics,
+  normalizeFixturePlayers,
+} from "../match-detail";
 
 // ---------------------------------------------------------------------------
 // KST date helper (UTC+9)
@@ -278,66 +287,80 @@ export class RealFootballProvider implements IFootballProvider {
     };
   }
 
+  /**
+   * Fetches a fixture's full detail: base fixture first (its status decides
+   * everything else), then only the supplemental endpoints that could
+   * possibly have data (Phase 4-D1). `/fixtures?id=` does NOT embed
+   * `events`/`statistics`/`lineups`/`players` — each is fetched from its own
+   * dedicated endpoint, confirmed via live API responses in Phase 4-D0.
+   *
+   * Sequencing: the base fixture is awaited alone first — supplemental
+   * endpoints are never fired before we know the fixture exists and what
+   * its status is. A pre-match/inactive status (see PRE_MATCH_STATUS_CODES)
+   * only checks lineups (which can legitimately be announced ahead of
+   * kickoff, or legitimately still be empty); a live/finished status
+   * (SUPPLEMENTAL_FETCH_STATUS_CODES) fetches all four supplemental
+   * endpoints via `Promise.allSettled`, so one endpoint failing (or
+   * genuinely returning nothing — Phase 4-D0's confirmed K League 2 case,
+   * where lineups/statistics/players were empty but events were not) never
+   * prevents the others, or the base fixture, from rendering.
+   */
   async fetchMatchDetail(fixtureId: number): Promise<MatchDetail | null> {
-    const [matchData, lineupData] = await Promise.all([
-      this.apiFetch<{ response: unknown[] }>(
-        `/fixtures?id=${fixtureId}`,
-        CACHE_TTL.MATCH_DETAIL_LIVE,
-        cacheTags("match", fixtureId),
-        // noStore = false — match detail page has its own revalidate logic
-      ),
-      this.apiFetch<{ response: unknown[] }>(
-        `/fixtures/lineups?fixture=${fixtureId}`,
-        CACHE_TTL.MATCH_DETAIL_FINISHED, // lineups are immutable once published
-        cacheTags("match", fixtureId),
-      ).catch(() => ({ response: [] as unknown[] })),
-    ]);
+    const matchData = await this.apiFetch<{ response: unknown[] }>(
+      `/fixtures?id=${fixtureId}`,
+      CACHE_TTL.MATCH_DETAIL_LIVE,
+      cacheTags("match", fixtureId),
+    );
 
     if (!matchData?.response?.length) return null;
 
-    const raw     = matchData.response[0] as Record<string, unknown>;
-    const season  = (raw?.league as Record<string, unknown>)?.season as number ?? new Date().getFullYear();
-    const fixture = normalizeFixture(raw as unknown as Parameters<typeof normalizeFixture>[0], season);
+    const raw        = matchData.response[0] as Record<string, unknown>;
+    const rawStatus   = ((raw?.fixture as Record<string, unknown>)?.status as Record<string, unknown>)?.short as string | undefined;
+    const season      = (raw?.league as Record<string, unknown>)?.season as number ?? new Date().getFullYear();
+    const fixture     = normalizeFixture(raw as unknown as Parameters<typeof normalizeFixture>[0], season);
     if (!fixture) return null;
 
-    const lineupItems = lineupData?.response ?? [];
-    let lineupHome: LineupPlayer[] = [];
-    let lineupAway: LineupPlayer[] = [];
+    const isPreMatch = !rawStatus || PRE_MATCH_STATUS_CODES.has(rawStatus);
+    const detailTtl  = FINISHED_STATUSES.includes(fixture.status) ? CACHE_TTL.MATCH_DETAIL_FINISHED : CACHE_TTL.MATCH_DETAIL_LIVE;
+    const lineupsTtl = FINISHED_STATUSES.includes(fixture.status) ? CACHE_TTL.MATCH_DETAIL_FINISHED : CACHE_TTL.MATCH_LINEUPS_PENDING;
+    const playersTtl = FINISHED_STATUSES.includes(fixture.status) ? CACHE_TTL.MATCH_DETAIL_FINISHED : CACHE_TTL.MATCH_PLAYERS_LIVE;
 
-    if (lineupItems.length >= 2) {
-      const extractPlayers = (item: unknown): LineupPlayer[] => {
-        const xi = ((item as Record<string, unknown>)?.startXI) as Array<{
-          player?: { name?: string; number?: number; pos?: string };
-        }> | undefined;
-        if (!Array.isArray(xi)) return [];
-        return xi
-          .map((e) => ({
-            name:   e?.player?.name   ?? "",
-            number: e?.player?.number ?? undefined,
-            pos:    e?.player?.pos    ?? undefined,
-          }))
-          .filter((p) => p.name.length > 0);
+    const emptyResponse = { response: [] as unknown[] };
+    const fetchLineups = () =>
+      this.apiFetch<{ response: unknown[] }>(`/fixtures/lineups?fixture=${fixtureId}`, lineupsTtl, cacheTags("match", fixtureId))
+        .catch(() => emptyResponse);
+
+    if (isPreMatch) {
+      const lineupsResult = await fetchLineups();
+      return {
+        ...fixture,
+        lineups: orientLineups(normalizeLineups(lineupsResult.response), fixture.homeTeam.id),
+        events: { status: "unavailable", items: [] },
+        statistics: { status: "unavailable", home: null, away: null },
+        players: { status: "unavailable", items: [] },
       };
-
-      const item0  = lineupItems[0] as Record<string, unknown>;
-      const item1  = lineupItems[1] as Record<string, unknown>;
-      const teamId0 = ((item0?.team) as Record<string, unknown>)?.id as number | undefined;
-
-      if (teamId0 === fixture.homeTeam.id) {
-        lineupHome = extractPlayers(item0);
-        lineupAway = extractPlayers(item1);
-      } else {
-        lineupHome = extractPlayers(item1);
-        lineupAway = extractPlayers(item0);
-      }
     }
+
+    const [lineupsSettled, eventsSettled, statisticsSettled, playersSettled] = await Promise.allSettled([
+      fetchLineups(),
+      this.apiFetch<{ response: unknown[] }>(`/fixtures/events?fixture=${fixtureId}`, detailTtl, cacheTags("match", fixtureId))
+        .catch(() => emptyResponse),
+      this.apiFetch<{ response: unknown[] }>(`/fixtures/statistics?fixture=${fixtureId}`, detailTtl, cacheTags("match", fixtureId))
+        .catch(() => emptyResponse),
+      this.fetchFixturePlayers(fixtureId, playersTtl).catch(() => []),
+    ]);
+
+    const lineupsResponse    = lineupsSettled.status    === "fulfilled" ? lineupsSettled.value.response    : [];
+    const eventsResponse     = eventsSettled.status     === "fulfilled" ? eventsSettled.value.response     : [];
+    const statisticsResponse = statisticsSettled.status === "fulfilled" ? statisticsSettled.value.response : [];
+    const players            = playersSettled.status    === "fulfilled" ? playersSettled.value            : [];
 
     return {
       ...fixture,
-      events:     Array.isArray(raw.events)     ? raw.events     : [],
-      statistics: Array.isArray(raw.statistics) ? raw.statistics : [],
-      lineupHome,
-      lineupAway,
+      lineups: orientLineups(normalizeLineups(lineupsResponse), fixture.homeTeam.id),
+      events: normalizeEvents(eventsResponse, fixture.homeTeam.id),
+      statistics: orientStatistics(normalizeStatistics(statisticsResponse), fixture.homeTeam.id),
+      players: players.length > 0 ? { status: "available", items: players } : { status: "unavailable", items: [] },
     };
   }
 
@@ -609,58 +632,23 @@ export class RealFootballProvider implements IFootballProvider {
     };
   }
 
-  async fetchFixturePlayers(fixtureId: number): Promise<FixturePlayerStats[]> {
+  /**
+   * Fetches and normalizes `/fixtures/players` into the full field set the
+   * endpoint actually returns (Phase 4-D0/D1 — captain/substitute/saves/
+   * tackles/duels/dribbles/fouls/penalty, not just the narrow subset used
+   * for MOM selection). Reused by `fetchMatchDetail` (as one of the four
+   * supplemental endpoints, called at most once per request) as well as by
+   * the standalone callers on `IFootballProvider` (admin/cron analysis
+   * routes) — `ttl` defaults to the finished-match TTL for those callers,
+   * which only ever request this after a match has concluded.
+   */
+  async fetchFixturePlayers(fixtureId: number, ttl: number = CACHE_TTL.MATCH_DETAIL_FINISHED): Promise<FixturePlayerStats[]> {
     const data = await this.apiFetch<{ response: unknown[] }>(
       `/fixtures/players?fixture=${fixtureId}`,
-      CACHE_TTL.MATCH_DETAIL_FINISHED,
+      ttl,
       cacheTags("match", fixtureId),
     );
 
-    const raw = data?.response ?? [];
-    const players: FixturePlayerStats[] = [];
-
-    for (const teamEntry of raw) {
-      const t        = teamEntry as Record<string, unknown>;
-      const team     = t.team as Record<string, unknown>;
-      const teamId   = team?.id as number;
-      const teamName = team?.name as string ?? "";
-
-      for (const playerEntry of (t.players as unknown[] ?? [])) {
-        const pe    = playerEntry as Record<string, unknown>;
-        const p     = pe.player as Record<string, unknown>;
-        const stats = (pe.statistics as Record<string, unknown>[])?.[0];
-        if (!stats) continue;
-
-        const games     = stats.games    as Record<string, unknown>;
-        const shotsObj  = stats.shots    as Record<string, number>;
-        const goalsObj  = stats.goals    as Record<string, number>;
-        const passesObj = stats.passes   as Record<string, unknown>;
-        const duelsObj  = stats.duels    as Record<string, number>;
-        const cardsObj  = stats.cards    as Record<string, number>;
-
-        const ratingStr = games?.rating;
-        const rating    = ratingStr ? parseFloat(ratingStr as string) : null;
-
-        players.push({
-          playerId:       p?.id as number,
-          playerName:     p?.name as string ?? "",
-          teamId,
-          teamName,
-          position:       (games?.position as string) ?? "",
-          rating:         isNaN(rating as number) ? null : rating,
-          minutesPlayed:  (games?.minutes as number) ?? 0,
-          goals:          goalsObj?.total  ?? 0,
-          assists:        goalsObj?.assists ?? 0,
-          shotsTotal:     shotsObj?.total  ?? 0,
-          shotsOnTarget:  shotsObj?.on     ?? 0,
-          passAccuracy:   passesObj?.accuracy ? parseFloat(passesObj.accuracy as string) : null,
-          duelsWon:       duelsObj?.won ?? 0,
-          yellowCard:     (cardsObj?.yellow ?? 0) > 0,
-          redCard:        (cardsObj?.red    ?? 0) > 0,
-        });
-      }
-    }
-
-    return players;
+    return normalizeFixturePlayers(data?.response ?? []).items;
   }
 }

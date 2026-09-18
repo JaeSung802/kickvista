@@ -33,6 +33,20 @@ export const CACHE_TTL = {
   MATCH_DETAIL_LIVE: 30,
   /** Match detail for a finished match (immutable) */
   MATCH_DETAIL_FINISHED: 3_600,
+  /**
+   * Lineups before kickoff or while the match is live — may not be
+   * announced yet, or (once live) could still be revised; short enough to
+   * pick up an announcement/correction quickly without re-fetching on
+   * every request. Finished matches reuse MATCH_DETAIL_FINISHED (lineups
+   * are immutable once the match has concluded).
+   */
+  MATCH_LINEUPS_PENDING: 300,
+  /**
+   * Per-player match stats (ratings, minutes) while the match is live —
+   * these update more slowly than the live score/events themselves.
+   * Finished matches reuse MATCH_DETAIL_FINISHED.
+   */
+  MATCH_PLAYERS_LIVE: 90,
   /** Team info — badge URL, venue */
   TEAM: 3_600,
   /** Squad roster — changes infrequently, refresh daily */

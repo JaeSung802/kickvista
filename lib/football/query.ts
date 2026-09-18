@@ -310,17 +310,30 @@ export async function queryAllStandings(): Promise<
 // ---------------------------------------------------------------------------
 
 /**
- * Fetch full match detail including events and statistics.
+ * Fetch full match detail: base fixture plus lineups/events/statistics/
+ * players (each independently available/unavailable — see
+ * `MatchSectionStatus`). Wrapped in React `cache()` (Phase 4-D1) so
+ * `generateMetadata` and the page body — both of which need the same
+ * fixture — share one provider call per request instead of running the
+ * whole fetch-and-normalize flow twice. Keyed on the primitive `fixtureId`
+ * only, per React's cache() requirement for stable argument identity.
  */
-export async function queryMatchDetail(
-  fixtureId: number
-): Promise<MatchDetail | null> {
-  return getFootballProvider().fetchMatchDetail(fixtureId);
-}
+export const queryMatchDetail = cache(
+  async (fixtureId: number): Promise<MatchDetail | null> => {
+    return getFootballProvider().fetchMatchDetail(fixtureId);
+  }
+);
 
 /**
  * Fetch per-player statistics for a finished fixture (ratings, goals, assists).
- * Used for Man of the Match selection. Returns [] on error.
+ *
+ * Phase 4-D1: `queryMatchDetail` now fetches `/fixtures/players` itself (as
+ * one of match detail's four supplemental endpoints) and exposes it via
+ * `MatchDetail.players` — the match-detail page reads MOM/player data from
+ * there instead of calling this separately, so `/fixtures/players` is never
+ * requested twice for the same fixture in one page render. This function is
+ * kept for other call sites (admin/cron analysis routes) that only need
+ * player stats, independent of full match detail. Returns [] on error.
  */
 export async function queryFixturePlayers(fixtureId: number) {
   try {

@@ -81,13 +81,13 @@ export default function MatchRecap({
             </p>
             {momPlayer ? (
               <div className="flex items-center gap-3 mt-2 flex-wrap">
-                {momPlayer.goals > 0 && (
+                {(momPlayer.goals ?? 0) > 0 && (
                   <span className="flex items-center gap-1 text-sm text-emerald-100">⚽ {momPlayer.goals}{isKo ? "골" : "G"}</span>
                 )}
-                {momPlayer.assists > 0 && (
+                {(momPlayer.assists ?? 0) > 0 && (
                   <span className="flex items-center gap-1 text-sm text-emerald-100">🎯 {momPlayer.assists}{isKo ? "어시스트" : "A"}</span>
                 )}
-                {momPlayer.shotsTotal > 0 && (
+                {(momPlayer.shotsTotal ?? 0) > 0 && (
                   <span className="flex items-center gap-1 text-sm text-emerald-100">🎯 {momPlayer.shotsOnTarget}/{momPlayer.shotsTotal} {isKo ? "유효슈팅" : "SOT"}</span>
                 )}
                 <span className="text-sm text-amber-200">{momPlayer.minutesPlayed}{isKo ? "분 출전" : "min"}</span>

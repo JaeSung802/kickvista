@@ -1,6 +1,7 @@
-import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats } from "../types";
+import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats, LineupPlayer } from "../types";
 import type { IFootballProvider } from "./types";
 import type { PlayerDetail } from "../player";
+import type { MatchLineups, LineupPlayerSlot } from "../match-detail";
 import { MOCK_FIXTURES, MOCK_STANDINGS, MOCK_SQUADS } from "../mock-data";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, FINISHED_STATUSES } from "../constants";
 import { TEAM_REGISTRY, getTeamSlugById } from "../teamRegistry";
@@ -32,13 +33,66 @@ export class MockFootballProvider implements IFootballProvider {
     };
   }
 
+  /**
+   * Phase 4-D1: builds the same canonical `MatchDetail` shape the real
+   * provider returns, using ONLY values `MOCK_FIXTURES` actually holds. Its
+   * `lineupHome`/`lineupAway` (name/number/pos only, populated for 6 of the
+   * mock fixtures) are mapped into `MatchLineups`' richer per-team
+   * structure with `playerId`/`grid`/`formation`/`coachName`/`colors`/
+   * `substitutes` all `null`/empty rather than fabricated — mock data
+   * simply doesn't have them, and this must never pretend otherwise.
+   * `events`/`statistics`/`players` are "unavailable": MOCK_FIXTURES never
+   * carried real values for them, and inventing plausible-looking ones
+   * here would defeat the purpose of a build/UI-regression fixture (it
+   * must reveal that this data is missing, not hide it).
+   */
   async fetchMatchDetail(fixtureId: number): Promise<MatchDetail | null> {
     const fixture = MOCK_FIXTURES.find((f) => f.id === fixtureId);
     if (!fixture) return null;
+
+    const toSlot = (p: LineupPlayer): LineupPlayerSlot => ({
+      playerId: null,
+      name: p.name,
+      number: p.number ?? null,
+      pos: p.pos ?? null,
+      grid: null,
+    });
+
+    const homeXI = fixture.lineupHome ?? [];
+    const awayXI = fixture.lineupAway ?? [];
+    const lineups: MatchLineups =
+      homeXI.length > 0 && awayXI.length > 0
+        ? {
+            status: "available",
+            home: {
+              teamId: fixture.homeTeam.id,
+              teamName: fixture.homeTeam.name,
+              teamLogo: fixture.homeTeam.logo ?? null,
+              formation: null,
+              coachName: null,
+              colors: null,
+              startXI: homeXI.map(toSlot),
+              substitutes: [],
+            },
+            away: {
+              teamId: fixture.awayTeam.id,
+              teamName: fixture.awayTeam.name,
+              teamLogo: fixture.awayTeam.logo ?? null,
+              formation: null,
+              coachName: null,
+              colors: null,
+              startXI: awayXI.map(toSlot),
+              substitutes: [],
+            },
+          }
+        : { status: "unavailable", home: null, away: null };
+
     return {
       ...fixture,
-      events: [],
-      statistics: [],
+      lineups,
+      events: { status: "unavailable", items: [] },
+      statistics: { status: "unavailable", home: null, away: null },
+      players: { status: "unavailable", items: [] },
     };
   }
 

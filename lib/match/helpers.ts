@@ -100,3 +100,24 @@ export function flattenApiStats(
 export function formatMatchTime(dateStr: string, locale: Locale): string {
   return formatMatchDateTime(dateStr, locale);
 }
+
+/**
+ * Converts canonical `MatchEventItem[]` (Phase 4-D1, already-classified via
+ * `normaliseEvent` at normalization time) into the flat shape `MatchTicker`
+ * expects. A pure re-shape — no new classification logic, no fabricated
+ * fields. Kept in this file (not match-detail.ts) since it only depends on
+ * a plain object shape, avoiding a component-type import into a data-layer
+ * module.
+ */
+export function canonicalEventsToTickerEvents(
+  items: Array<{ minute: number; teamId: number; playerName: string; assistName: string | null; type: string }>,
+  homeTeamId: number
+): Array<{ team: "home" | "away"; player: string; assist?: string; type: string; minute: number }> {
+  return items.map((e) => ({
+    minute: e.minute,
+    type: e.type,
+    team: e.teamId === homeTeamId ? "home" : "away",
+    player: e.playerName,
+    assist: e.assistName ?? undefined,
+  }));
+}

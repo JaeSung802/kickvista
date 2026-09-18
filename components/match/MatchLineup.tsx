@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/i18n";
-import type { LineupPlayer } from "@/lib/football/types";
+import type { LineupPlayerSlot } from "@/lib/football/match-detail";
 
 function posLabel(i: number, total: number): string {
   if (i === 0) return "GK";
@@ -20,7 +20,7 @@ function LineupCard({
   accent,
   bg,
 }: {
-  players: LineupPlayer[];
+  players: LineupPlayerSlot[];
   teamName: string;
   teamFlag: string;
   accent: string;
@@ -58,8 +58,8 @@ function LineupCard({
 }
 
 interface MatchLineupProps {
-  lineupHome: LineupPlayer[];
-  lineupAway: LineupPlayer[];
+  lineupHome: LineupPlayerSlot[];
+  lineupAway: LineupPlayerSlot[];
   homeTeamName: string;
   awayTeamName: string;
   homeTeamFlag: string;

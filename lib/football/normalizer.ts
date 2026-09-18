@@ -32,6 +32,7 @@ interface RawFixture {
     date: string;
     status: { short: string; elapsed?: number };
     venue?: { name?: string };
+    referee?: string | null;
   };
   league: { id: number; name: string; round: string; season?: number };
   teams: { home: RawTeam; away: RawTeam };
@@ -92,6 +93,7 @@ export function normalizeFixture(raw: RawFixture, fallbackSeason: number): Fixtu
     round: raw.league.round,
     date: raw.fixture.date,
     venue: raw.fixture.venue?.name,
+    referee: raw.fixture.referee ?? undefined,
     status,
     minute: raw.fixture.status.elapsed ?? undefined,
     homeTeam: normalizeTeam(raw.teams.home),

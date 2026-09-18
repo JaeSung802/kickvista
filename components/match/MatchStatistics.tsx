@@ -3,15 +3,17 @@ import type { Locale } from "@/lib/i18n";
 interface StatRow {
   label: string;
   labelKo: string;
-  home: string | number;
-  away: string | number;
+  /** `null` means the API didn't provide this value for this fixture —
+   *  never coerced to 0; rendered as "-" rather than hidden or fabricated. */
+  home: string | number | null;
+  away: string | number | null;
 }
 
 interface KeyStatRow {
   label: string;
   labelKo: string;
-  home: string | number;
-  away: string | number;
+  home: string | number | null;
+  away: string | number | null;
   winner: "home" | "away" | "draw";
 }
 
@@ -51,16 +53,16 @@ export default function MatchStatistics({
             </p>
           ) : null}
           {statistics.map((stat, idx) => {
-            const homeNum = typeof stat.home === "string" ? parseInt(stat.home) : stat.home;
-            const awayNum = typeof stat.away === "string" ? parseInt(stat.away) : stat.away;
+            const homeNum = (typeof stat.home === "string" ? parseInt(stat.home) : stat.home) ?? 0;
+            const awayNum = (typeof stat.away === "string" ? parseInt(stat.away) : stat.away) ?? 0;
             const total = homeNum + awayNum || 1;
             const homePercent = Math.round((homeNum / total) * 100);
             return (
               <div key={idx} style={{ padding: "12px 20px", borderBottom: idx < statistics.length - 1 ? "1px solid #f3f4f6" : "none" }}>
                 <div className="flex items-center justify-between" style={{ marginBottom: 8 }}>
-                  <span style={{ color: "#111827", fontSize: 13, fontWeight: 700 }}>{stat.home}</span>
+                  <span style={{ color: "#111827", fontSize: 13, fontWeight: 700 }}>{stat.home ?? "-"}</span>
                   <span style={{ color: "#6b7280", fontSize: 12 }}>{isKo ? stat.labelKo : stat.label}</span>
-                  <span style={{ color: "#111827", fontSize: 13, fontWeight: 700 }}>{stat.away}</span>
+                  <span style={{ color: "#111827", fontSize: 13, fontWeight: 700 }}>{stat.away ?? "-"}</span>
                 </div>
                 <div style={{ height: 6, backgroundColor: "#f3f4f6", borderRadius: 999, overflow: "hidden", display: "flex" }}>
                   <div style={{ height: "100%", width: `${homePercent}%`, background: "linear-gradient(90deg, #059669, #059669)", borderRadius: "999px 0 0 999px", transition: "width 0.6s ease" }} />
@@ -81,16 +83,16 @@ export default function MatchStatistics({
             </p>
             <div className="flex flex-col gap-4">
               {keyStats.map((stat) => {
-                const hv = typeof stat.home === "string" ? parseFloat(stat.home) : stat.home;
-                const av = typeof stat.away === "string" ? parseFloat(stat.away) : stat.away;
+                const hv = (typeof stat.home === "string" ? parseFloat(stat.home) : stat.home) ?? 0;
+                const av = (typeof stat.away === "string" ? parseFloat(stat.away) : stat.away) ?? 0;
                 const total = hv + av || 1;
                 const homePct = Math.round((hv / total) * 100);
                 return (
                   <div key={stat.label}>
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-sm font-bold" style={{ color: stat.winner === "home" ? "#059669" : "#374151" }}>{stat.home}</span>
+                      <span className="text-sm font-bold" style={{ color: stat.winner === "home" ? "#059669" : "#374151" }}>{stat.home ?? "-"}</span>
                       <span className="text-xs text-gray-500 font-medium">{isKo ? stat.labelKo : stat.label}</span>
-                      <span className="text-sm font-bold" style={{ color: stat.winner === "away" ? "#2563eb" : "#374151" }}>{stat.away}</span>
+                      <span className="text-sm font-bold" style={{ color: stat.winner === "away" ? "#2563eb" : "#374151" }}>{stat.away ?? "-"}</span>
                     </div>
                     <div className="h-2 bg-gray-100 rounded-full overflow-hidden flex">
                       <div style={{ width: `${homePct}%`, background: stat.winner === "home" ? "linear-gradient(90deg,#059669,#059669)" : "linear-gradient(90deg,#d1d5db,#9ca3af)", borderRadius: "999px 0 0 999px" }} />

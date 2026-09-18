@@ -10,6 +10,7 @@
  */
 
 import type { Fixture, MatchDetail, H2HData, TeamStatistics, FixturePlayerStats } from "./football/types";
+import { statisticsSectionToRows } from "./football/match-detail";
 
 export type AnalysisLocale = "en" | "ko";
 
@@ -246,24 +247,21 @@ Rules:
     ? `Man of the Match (highest rating): ${mom.playerName} (${mom.teamName}) — Rating: ${mom.rating}, Goals: ${mom.goals}, Assists: ${mom.assists}, Shots on target: ${mom.shotsOnTarget}`
     : "MOM data not available.";
 
-  // Match statistics summary
-  const statsLines: string[] = [];
-  if (md.statistics?.length) {
-    for (const s of md.statistics) {
-      statsLines.push(`${s.type}: Home=${s.home} Away=${s.away}`);
-    }
-  }
+  // Match statistics summary (Phase 4-D1: md.statistics is now a per-team
+  // section object, not a flat array — statisticsSectionToRows() reuses the
+  // same STAT_LABEL_MAP pairing logic the match-detail UI relies on, never
+  // deriving a new metric or coercing a real null to 0).
+  const statsLines: string[] = statisticsSectionToRows(md.statistics)
+    .map((s) => `${s.label}: Home=${s.home ?? "N/A"} Away=${s.away ?? "N/A"}`);
   const statsBlock = statsLines.length
     ? statsLines.join("\n")
     : "Match statistics not available.";
 
-  // Timeline events
+  // Timeline events (Phase 4-D1: md.events is now { status, items } — iterate items)
   const eventLines: string[] = [];
-  if (md.events?.length) {
-    for (const e of (md as MatchDetail).events) {
-      if (e.type === "goal") eventLines.push(`${e.minute}' GOAL — ${e.playerName} (${e.assistName ? `assist: ${e.assistName}` : "no assist"})`);
-      else if (e.type === "red-card") eventLines.push(`${e.minute}' RED CARD — ${e.playerName}`);
-    }
+  for (const e of md.events.items) {
+    if (e.type === "goal") eventLines.push(`${e.minute}' GOAL — ${e.playerName} (${e.assistName ? `assist: ${e.assistName}` : "no assist"})`);
+    else if (e.type === "red-card") eventLines.push(`${e.minute}' RED CARD — ${e.playerName}`);
   }
   const eventsBlock = eventLines.length ? eventLines.join("\n") : "No key events recorded.";
 

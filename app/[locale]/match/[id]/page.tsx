@@ -7,7 +7,7 @@ import MatchLineup from "@/components/match/MatchLineup";
 import MatchStatistics from "@/components/match/MatchStatistics";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { sportsEventJsonLd } from "@/lib/seo/jsonld";
-import { queryMatchDetail, queryFixturePlayers, queryStandings, queryHeadToHead } from "@/lib/football/query";
+import { queryMatchDetail, queryStandings, queryHeadToHead } from "@/lib/football/query";
 import { standingsToRows } from "@/lib/football/adapters";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
 import { getAnalysesByFixture } from "@/lib/analysis/db";
@@ -20,9 +20,11 @@ import MatchTabNav from "@/components/match/MatchTabNav";
 import MatchSidebar from "@/components/match/MatchSidebar";
 import { getServerUser, getServerProfile } from "@/lib/auth";
 import { getUserPrediction, getPredictionStats } from "@/lib/predictions";
-import type { MatchDetail, LineupPlayer } from "@/lib/football/types";
+import type { MatchDetail, FixturePlayerStats } from "@/lib/football/types";
+import type { LineupPlayerSlot } from "@/lib/football/match-detail";
+import { selectManOfTheMatch, statisticsSectionToRows } from "@/lib/football/match-detail";
 import { MOCK_MATCHES } from "@/lib/football/mock-matches";
-import { flattenApiStats, formatMatchTime, normaliseEvent } from "@/lib/match/helpers";
+import { flattenApiStats, formatMatchTime, normaliseEvent, canonicalEventsToTickerEvents } from "@/lib/match/helpers";
 
 export const revalidate = 300; // 5분 ISR
 
@@ -69,19 +71,29 @@ interface RecapData {
   narrative: Array<{ en: string; ko: string }>;
   keyStats: Array<{
     label: string; labelKo: string;
-    home: string | number; away: string | number;
+    home: string | number | null; away: string | number | null;
     winner: "home" | "away" | "draw";
   }>;
 }
 
+/**
+ * Phase 4-D1: takes already-normalized `events`/`flatStats` (the exact same
+ * arrays the Ticker/Statistics tabs render) instead of a raw `match` object
+ * it used to re-normalize internally via `Array.isArray`/`isApiFormat`
+ * checks. `match.events`/`match.statistics` are no longer arrays on the
+ * canonical `MatchDetail` type (they're per-section objects — see
+ * `MatchEvents`/`MatchStatisticsSection`), so re-normalizing here would
+ * silently produce nothing; the caller now does that normalization once and
+ * shares the result with every consumer (Ticker, Statistics, and this).
+ */
 function generateRecap(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  match: any
+  match: { status: string; homeTeam: { name: string; nameKo?: string }; awayTeam: { name: string; nameKo?: string }; homeScore?: number; awayScore?: number },
+  events: Array<{ minute: number; type: string; team: "home" | "away"; player: string; assist?: string }>,
+  flatStats: Array<{ label: string; labelKo: string; home: string | number | null; away: string | number | null }>
 ): RecapData | null {
-  const isFinished = ["FT", "AET", "PEN"].includes(match.status as string);
+  const isFinished = ["FT", "AET", "PEN"].includes(match.status);
   if (!isFinished) return null;
 
-  const homeId: number  = match.homeTeam?.id ?? 0;
   const home  = String(match.homeTeam?.name  ?? "Home");
   const homeKo = String(match.homeTeam?.nameKo ?? home);
   const away  = String(match.awayTeam?.name  ?? "Away");
@@ -94,18 +106,6 @@ function generateRecap(
   const winnerKo   = winner === "home" ? homeKo : winner === "away" ? awayKo : null;
   const resultEn = winner === "draw" ? "draw" : `${winnerName} win`;
   const resultKo = winner === "draw" ? "무승부" : `${winnerKo} 승리`;
-
-  const rawEvents: unknown[] = Array.isArray(match.events) ? match.events : [];
-  const events = rawEvents
-    .map((e) => normaliseEvent(e, homeId))
-    .filter((e): e is NonNullable<typeof e> => e !== null);
-
-  const rawStats: unknown[] = Array.isArray(match.statistics) ? match.statistics : [];
-  const isApiFormat = (rawStats[0] as Record<string, unknown> | undefined)?.statistics !== undefined;
-  const flatStats: Array<{ label: string; labelKo: string; home: string | number; away: string | number }> =
-    isApiFormat
-      ? flattenApiStats(rawStats, homeId)
-      : rawStats as Array<{ label: string; labelKo: string; home: string | number; away: string | number }>;
 
   const firstGoal = events.find((e) => e.type === "goal");
   const redCard   = events.find((e) => e.type === "red-card");
@@ -211,8 +211,8 @@ function generateRecap(
   const keyStats: RecapData["keyStats"] = flatStats
     .filter((s) => statLabels.includes(s.label))
     .map((s) => {
-      const hv = typeof s.home === "string" ? parseFloat(s.home) : s.home;
-      const av = typeof s.away === "string" ? parseFloat(s.away) : s.away;
+      const hv = typeof s.home === "string" ? parseFloat(s.home) : s.home ?? 0;
+      const av = typeof s.away === "string" ? parseFloat(s.away) : s.away ?? 0;
       return {
         label:   s.label,
         labelKo: (s as Record<string, unknown>).labelKo as string ?? labelKoMap[s.label] ?? s.label,
@@ -342,37 +342,56 @@ export default async function MatchDetailPage({
     ? (loc === "ko" ? "취소됨" : "Cancelled")
     : formatMatchTime(match.date, loc);
 
-  const rawEvents     = Array.isArray(match.events)     ? match.events     : [];
-  const rawStatistics = Array.isArray(match.statistics) ? match.statistics : [];
+  // Phase 4-D1: `providerMatch` (real MatchDetail) carries canonical,
+  // per-section data; the legacy `MOCK_MATCHES` fallback (only ever reached
+  // when even the provider returns null) keeps its own pre-existing ad-hoc
+  // shape and normalization path (`normaliseEvent`/`flattenApiStats`)
+  // completely unchanged — the two are never mixed, and branching
+  // explicitly on `providerMatch` (rather than on the merged `match` union)
+  // keeps both paths correctly typed.
+  let safeEvents: Array<{ minute: number; type: string; team: "home" | "away"; player: string; assist?: string }>;
+  let safeStatistics: Array<{ label: string; labelKo: string; home: string | number | null; away: string | number | null }>;
+  let safeLineupHome: LineupPlayerSlot[];
+  let safeLineupAway: LineupPlayerSlot[];
+  let fixturePlayers: FixturePlayerStats[];
 
-  const safeLineupHome: LineupPlayer[] = Array.isArray(match.lineupHome) ? match.lineupHome : [];
-  const safeLineupAway: LineupPlayer[] = Array.isArray(match.lineupAway) ? match.lineupAway : [];
+  if (providerMatch) {
+    safeEvents = canonicalEventsToTickerEvents(providerMatch.events.items, providerMatch.homeTeam.id);
+    safeStatistics = statisticsSectionToRows(providerMatch.statistics);
+    safeLineupHome = providerMatch.lineups.home?.startXI ?? [];
+    safeLineupAway = providerMatch.lineups.away?.startXI ?? [];
+    // Reuses the same /fixtures/players fetch queryMatchDetail already made
+    // (Phase 4-D1 §9) — never a second request for the same fixture.
+    fixturePlayers = providerMatch.players.items;
+  } else {
+    const legacyMock = match as (typeof MOCK_MATCHES)[string];
+    const rawEvents = Array.isArray(legacyMock.events) ? legacyMock.events : [];
+    safeEvents = rawEvents
+      .map((e) => normaliseEvent(e, legacyMock.homeTeam.id))
+      .filter((e): e is NonNullable<typeof e> => e !== null);
 
-  const safeEvents = rawEvents
-    .map((e) => normaliseEvent(e, match.homeTeam.id))
-    .filter((e): e is NonNullable<typeof e> => e !== null);
-
-  const isApiStatsFormat = (rawStatistics[0] as Record<string, unknown> | undefined)?.statistics !== undefined;
-  const safeStatistics: Array<{ label: string; labelKo: string; home: string | number; away: string | number }> =
-    isApiStatsFormat
-      ? flattenApiStats(rawStatistics, match.homeTeam.id)
+    const rawStatistics = Array.isArray(legacyMock.statistics) ? legacyMock.statistics : [];
+    const isApiStatsFormat = (rawStatistics[0] as Record<string, unknown> | undefined)?.statistics !== undefined;
+    safeStatistics = isApiStatsFormat
+      ? flattenApiStats(rawStatistics, legacyMock.homeTeam.id)
       : rawStatistics as Array<{ label: string; labelKo: string; home: string | number; away: string | number }>;
+
+    safeLineupHome = (Array.isArray(legacyMock.lineupHome) ? legacyMock.lineupHome : []).map((p) => ({
+      playerId: null, name: p.name, number: p.number ?? null, pos: p.pos ?? null, grid: null,
+    }));
+    safeLineupAway = (Array.isArray(legacyMock.lineupAway) ? legacyMock.lineupAway : []).map((p) => ({
+      playerId: null, name: p.name, number: p.number ?? null, pos: p.pos ?? null, grid: null,
+    }));
+    fixturePlayers = [];
+  }
 
   const homeLogo = match.homeTeam.logo ?? `https://media.api-sports.io/football/teams/${match.homeTeam.id}.png`;
   const awayLogo = match.awayTeam.logo ?? `https://media.api-sports.io/football/teams/${match.awayTeam.id}.png`;
 
-  // ── Lazy queries: only fetch when the Facts tab is active ──────────────────
-
-  // Player stats for MOM — only Facts tab, finished matches
-  const fixturePlayers = (activeTab === "facts" && isFinished && !isInactive)
-    ? await queryFixturePlayers(Number(id))
-    : [];
-
-  const momPlayer = fixturePlayers.length > 0
-    ? fixturePlayers
-        .filter((p) => p.minutesPlayed >= 45 && (p.rating ?? 0) > 0)
-        .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.goals - a.goals || b.assists - a.assists)[0] ?? null
-    : null;
+  // MOM: pure selection over already-fetched player stats — no extra I/O,
+  // never falls back to an arbitrary player when no one has a valid rating
+  // (see selectManOfTheMatch's own doc comment).
+  const momPlayer = selectManOfTheMatch(fixturePlayers);
 
   // Standings — only fetched when Standings tab is active (unsupported-league fixtures have no standings)
   const standings = activeTab === "standings" && match.leagueSlug
@@ -407,7 +426,7 @@ export default async function MatchDetailPage({
   const dbRecap   = dbAnalyses.recap;
 
   // Local AI recap (pure computation — no API call)
-  const recap = isFinished ? generateRecap(match) : null;
+  const recap = isFinished ? generateRecap(match, safeEvents, safeStatistics) : null;
 
   // ── Nav tabs ───────────────────────────────────────────────────────────────
 
