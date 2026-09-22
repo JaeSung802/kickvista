@@ -21,10 +21,10 @@ import MatchSidebar from "@/components/match/MatchSidebar";
 import { getServerUser, getServerProfile } from "@/lib/auth";
 import { getUserPrediction, getPredictionStats } from "@/lib/predictions";
 import type { MatchDetail, FixturePlayerStats } from "@/lib/football/types";
-import type { LineupTeamSide } from "@/lib/football/match-detail";
+import type { LineupTeamSide, MatchEventItem } from "@/lib/football/match-detail";
 import { selectManOfTheMatch, statisticsSectionToRows } from "@/lib/football/match-detail";
 import { MOCK_MATCHES } from "@/lib/football/mock-matches";
-import { flattenApiStats, formatMatchTime, normaliseEvent, canonicalEventsToTickerEvents } from "@/lib/match/helpers";
+import { flattenApiStats, formatMatchTime, normaliseEvent, canonicalEventsToTickerEvents, legacyEventsToMatchEvents } from "@/lib/match/helpers";
 
 export const revalidate = 300; // 5분 ISR
 
@@ -329,6 +329,12 @@ export default async function MatchDetailPage({
   const isPostponed = match.status === "PST";
   const isCancelled = ["CANC", "ABD"].includes(match.status);
   const isInactive  = isPostponed || isCancelled;
+  // Phase 4-D3: distinct from the events section's own fetch status — a
+  // pre-match fixture's events are deliberately never fetched at all (see
+  // `fetchMatchDetail`'s pre-match branch), which would otherwise be
+  // indistinguishable from a genuinely failed/empty in-progress fetch if the
+  // ticker only looked at `events.status`.
+  const isPreMatch  = !isLive && !isFinished && !isInactive;
 
   const jsonLd = sportsEventJsonLd(match, loc);
 
@@ -351,6 +357,11 @@ export default async function MatchDetailPage({
   // keeps both paths correctly typed.
   let safeEvents: Array<{ minute: number; type: string; team: "home" | "away"; player: string; assist?: string }>;
   let safeStatistics: Array<{ label: string; labelKo: string; home: string | number | null; away: string | number | null }>;
+  // Phase 4-D3: the full canonical `MatchEventItem[]` (extraMinute/ids/
+  // detail/comments) for the new timeline UI — kept SEPARATE from
+  // `safeEvents` above, which `generateRecap` (AI recap) still consumes
+  // unchanged in its original flattened shape.
+  let canonicalTickerEvents: MatchEventItem[];
   // Phase 4-D2: the full canonical `LineupTeamSide` (formation/coach/colors/
   // startXI/substitutes), not just a flat player list — MatchLineup needs
   // this to decide pitch-vs-list and to render substitutes/coach. The
@@ -363,6 +374,7 @@ export default async function MatchDetailPage({
 
   if (providerMatch) {
     safeEvents = canonicalEventsToTickerEvents(providerMatch.events.items, providerMatch.homeTeam.id);
+    canonicalTickerEvents = providerMatch.events.items;
     safeStatistics = statisticsSectionToRows(providerMatch.statistics);
     homeSide = providerMatch.lineups.home;
     awaySide = providerMatch.lineups.away;
@@ -375,6 +387,7 @@ export default async function MatchDetailPage({
     safeEvents = rawEvents
       .map((e) => normaliseEvent(e, legacyMock.homeTeam.id))
       .filter((e): e is NonNullable<typeof e> => e !== null);
+    canonicalTickerEvents = legacyEventsToMatchEvents(rawEvents, legacyMock.homeTeam, legacyMock.awayTeam);
 
     const rawStatistics = Array.isArray(legacyMock.statistics) ? legacyMock.statistics : [];
     const isApiStatsFormat = (rawStatistics[0] as Record<string, unknown> | undefined)?.statistics !== undefined;
@@ -537,11 +550,12 @@ export default async function MatchDetailPage({
               ══════════════════════════════════════════════════════════════ */}
               {activeTab === "ticker" && (
                 <MatchTicker
-                  events={safeEvents}
-                  isFinished={isFinished}
+                  events={canonicalTickerEvents}
+                  homeTeamId={match.homeTeam.id}
+                  awayTeamId={match.awayTeam.id}
+                  isPreMatch={isPreMatch}
                   locale={loc}
                   tickerTitle={t.tabs.ticker}
-                  assistLabel={t.assist}
                 />
               )}
 

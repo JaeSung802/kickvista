@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 import { formatMatchDateTime } from "@/lib/football/date-helpers";
+import type { MatchEventItem } from "@/lib/football/match-detail";
 
 export function normaliseEvent(
   e: unknown,
@@ -120,4 +121,39 @@ export function canonicalEventsToTickerEvents(
     player: e.playerName,
     assist: e.assistName ?? undefined,
   }));
+}
+
+/**
+ * Phase 4-D3: reshapes the legacy `MOCK_MATCHES` events array (its own
+ * pre-existing ad-hoc shape — `team: "home"|"away"` string, no numeric ids,
+ * no extra time/detail/comments) into the SAME canonical `MatchEventItem`
+ * shape `providerMatch.events.items` already uses, so the new timeline
+ * component (`MatchTicker`) can consume one shape regardless of which
+ * branch built it. A pure re-shape — every field this legacy data doesn't
+ * actually carry (extraMinute, playerId, assistId, detail, comments) is
+ * left `null`, never fabricated. `team` is already an unambiguous
+ * "home"|"away" string in this data (unlike the real API's raw team
+ * object), so no id-matching/guessing is needed to resolve it.
+ */
+export function legacyEventsToMatchEvents(
+  rawEvents: Array<{ minute: number; type: "goal" | "yellow-card" | "red-card" | "substitution"; team: "home" | "away"; player: string; assist?: string }>,
+  homeTeam: { id: number; name: string },
+  awayTeam: { id: number; name: string }
+): MatchEventItem[] {
+  return rawEvents.map((e) => {
+    const isHome = e.team === "home";
+    return {
+      minute: e.minute,
+      extraMinute: null,
+      teamId: isHome ? homeTeam.id : awayTeam.id,
+      teamName: isHome ? homeTeam.name : awayTeam.name,
+      playerId: null,
+      playerName: e.player,
+      assistId: null,
+      assistName: e.assist ?? null,
+      type: e.type,
+      detail: null,
+      comments: null,
+    };
+  });
 }
