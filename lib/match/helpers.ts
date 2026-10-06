@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 import { formatMatchDateTime } from "@/lib/football/date-helpers";
-import type { MatchEventItem } from "@/lib/football/match-detail";
+import type { MatchEventItem, MatchStatisticsSection } from "@/lib/football/match-detail";
 
 export function normaliseEvent(
   e: unknown,
@@ -156,4 +156,38 @@ export function legacyEventsToMatchEvents(
       comments: null,
     };
   });
+}
+
+/**
+ * Phase 4-D4: reshapes the legacy `MOCK_MATCHES` statistics array (its own
+ * pre-existing flat, ALREADY-labeled shape — `{label, labelKo, home, away}`,
+ * no raw `type`/per-team split) into the SAME canonical `MatchStatisticsSection`
+ * shape `providerMatch.statistics` already uses, so the new grouped/
+ * comparison statistics UI can consume one shape regardless of which branch
+ * built it. The legacy `label` (English) becomes the canonical `type` field
+ * — not a guess: it is one of a small, fixed, already-verified set of exact
+ * strings ("Possession", "Shots", "Shots on Target", "Corners", "Fouls",
+ * "Yellow Cards", "Red Cards", "Offsides", "Passes", "Pass Accuracy") that
+ * literally appear in `mock-matches.ts`'s own static data, matched by the
+ * statistics UI's allowlist as legacy-spelling aliases of the real API's
+ * equivalent types. Every legacy match's statistics are non-empty in
+ * today's data, but an empty array is still handled the same way
+ * `normalizeStatistics` handles zero API entries — `unavailable`, never a
+ * fabricated available-but-empty state. `labelKo` is intentionally dropped
+ * here (the canonical `TeamStatisticEntry` has no room for a pre-localized
+ * label) since the statistics UI's own allowlist already provides the KO
+ * label for every legacy alias type — never a second, competing source of
+ * translation for the same value.
+ */
+export function legacyStatisticsToMatchStatistics(
+  rawStats: Array<{ label: string; labelKo: string; home: string | number; away: string | number }>,
+  homeTeam: { id: number; name: string },
+  awayTeam: { id: number; name: string }
+): MatchStatisticsSection {
+  if (rawStats.length === 0) return { status: "unavailable", home: null, away: null };
+  return {
+    status: "available",
+    home: { teamId: homeTeam.id, teamName: homeTeam.name, statistics: rawStats.map((s) => ({ type: s.label, value: s.home })) },
+    away: { teamId: awayTeam.id, teamName: awayTeam.name, statistics: rawStats.map((s) => ({ type: s.label, value: s.away })) },
+  };
 }

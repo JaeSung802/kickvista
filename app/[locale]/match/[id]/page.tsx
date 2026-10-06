@@ -21,10 +21,10 @@ import MatchSidebar from "@/components/match/MatchSidebar";
 import { getServerUser, getServerProfile } from "@/lib/auth";
 import { getUserPrediction, getPredictionStats } from "@/lib/predictions";
 import type { MatchDetail, FixturePlayerStats } from "@/lib/football/types";
-import type { LineupTeamSide, MatchEventItem } from "@/lib/football/match-detail";
+import type { LineupTeamSide, MatchEventItem, MatchStatisticsSection } from "@/lib/football/match-detail";
 import { selectManOfTheMatch, statisticsSectionToRows } from "@/lib/football/match-detail";
 import { MOCK_MATCHES } from "@/lib/football/mock-matches";
-import { flattenApiStats, formatMatchTime, normaliseEvent, canonicalEventsToTickerEvents, legacyEventsToMatchEvents } from "@/lib/match/helpers";
+import { flattenApiStats, formatMatchTime, normaliseEvent, canonicalEventsToTickerEvents, legacyEventsToMatchEvents, legacyStatisticsToMatchStatistics } from "@/lib/match/helpers";
 
 export const revalidate = 300; // 5분 ISR
 
@@ -362,6 +362,12 @@ export default async function MatchDetailPage({
   // `safeEvents` above, which `generateRecap` (AI recap) still consumes
   // unchanged in its original flattened shape.
   let canonicalTickerEvents: MatchEventItem[];
+  // Phase 4-D4: the full canonical `MatchStatisticsSection` (per-team
+  // teamId/teamName/raw type-value pairs) for the new grouped/comparison
+  // statistics UI — kept SEPARATE from `safeStatistics` above, which
+  // `generateRecap` (AI recap's "Decisive Stats") still consumes unchanged
+  // in its original flattened shape.
+  let canonicalStatistics: MatchStatisticsSection;
   // Phase 4-D2: the full canonical `LineupTeamSide` (formation/coach/colors/
   // startXI/substitutes), not just a flat player list — MatchLineup needs
   // this to decide pitch-vs-list and to render substitutes/coach. The
@@ -376,6 +382,7 @@ export default async function MatchDetailPage({
     safeEvents = canonicalEventsToTickerEvents(providerMatch.events.items, providerMatch.homeTeam.id);
     canonicalTickerEvents = providerMatch.events.items;
     safeStatistics = statisticsSectionToRows(providerMatch.statistics);
+    canonicalStatistics = providerMatch.statistics;
     homeSide = providerMatch.lineups.home;
     awaySide = providerMatch.lineups.away;
     // Reuses the same /fixtures/players fetch queryMatchDetail already made
@@ -394,6 +401,7 @@ export default async function MatchDetailPage({
     safeStatistics = isApiStatsFormat
       ? flattenApiStats(rawStatistics, legacyMock.homeTeam.id)
       : rawStatistics as Array<{ label: string; labelKo: string; home: string | number; away: string | number }>;
+    canonicalStatistics = legacyStatisticsToMatchStatistics(rawStatistics, legacyMock.homeTeam, legacyMock.awayTeam);
 
     const legacyHomeXI = (Array.isArray(legacyMock.lineupHome) ? legacyMock.lineupHome : []).map((p) => ({
       playerId: null, name: p.name, number: p.number ?? null, pos: p.pos ?? null, grid: null,
@@ -622,7 +630,8 @@ export default async function MatchDetailPage({
               ══════════════════════════════════════════════════════════════ */}
               {activeTab === "statistics" && (
                 <MatchStatistics
-                  statistics={safeStatistics}
+                  statistics={canonicalStatistics}
+                  isPreMatch={isPreMatch}
                   keyStats={recap?.keyStats ?? null}
                   isFinished={isFinished}
                   locale={loc}
