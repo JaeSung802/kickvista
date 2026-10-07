@@ -124,9 +124,12 @@ export interface StandingRowViewModel {
 }
 
 /**
- * Format goal difference as a signed string.
+ * Format goal difference as a signed string: "+5", "0", "-3". A missing or
+ * non-finite value (null/undefined/NaN/Infinity, or a non-number) is "-",
+ * never "null"/"NaN" and never parsed out of a string.
  */
-function formatGD(gd: number): string {
+export function formatGD(gd: unknown): string {
+  if (typeof gd !== "number" || !Number.isFinite(gd)) return "-";
   if (gd > 0) return `+${gd}`;
   return String(gd);
 }
@@ -158,16 +161,50 @@ export function standingEntryToRow(
 }
 
 /**
- * Convert domain Standings to an array of view-model rows.
- * Optionally limit to the top N entries.
+ * Compatibility adapter for flat, single-table consumers (home, league,
+ * team pages): returns ONLY the first group's entries, exactly what those
+ * pages showed before groups were preserved. Correct for every single-table
+ * league; for a multi-group competition it deliberately ignores the other
+ * groups — use `standings.groups` directly when every group matters.
+ */
+export function firstGroupStandingsTable(standings: Standings): StandingEntry[] {
+  return standings.groups[0]?.entries ?? [];
+}
+
+function isValidRank(rank: unknown): rank is number {
+  return typeof rank === "number" && Number.isInteger(rank) && rank > 0;
+}
+
+/**
+ * Returns a NEW array sorted by valid `rank` ascending (positive integers);
+ * ties keep their original order, and entries with a missing/invalid rank
+ * follow in their original order. The input array is never mutated.
+ */
+export function sortStandingEntriesByRank<T extends { rank: unknown }>(entries: readonly T[]): T[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      const aValid = isValidRank(a.entry.rank);
+      const bValid = isValidRank(b.entry.rank);
+      if (aValid && bValid && a.entry.rank !== b.entry.rank) {
+        return (a.entry.rank as number) - (b.entry.rank as number);
+      }
+      if (aValid !== bValid) return aValid ? -1 : 1;
+      return a.index - b.index;
+    })
+    .map(({ entry }) => entry);
+}
+
+/**
+ * Convert one table's entries to view-model rows, rank-sorted (stable,
+ * non-mutating). Optionally limit to the top N entries.
  */
 export function standingsToRows(
-  standings: Standings,
+  entries: readonly StandingEntry[],
   locale: Locale,
   limit?: number
 ): StandingRowViewModel[] {
-  const rows = standings.table
-    .sort((a, b) => a.rank - b.rank)
+  const rows = sortStandingEntriesByRank(entries)
     .map((entry) => standingEntryToRow(entry, locale));
 
   return limit !== undefined ? rows.slice(0, limit) : rows;

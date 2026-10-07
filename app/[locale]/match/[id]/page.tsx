@@ -7,8 +7,8 @@ import MatchLineup from "@/components/match/MatchLineup";
 import MatchStatistics from "@/components/match/MatchStatistics";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { sportsEventJsonLd } from "@/lib/seo/jsonld";
-import { queryMatchDetail, queryStandings, queryHeadToHead } from "@/lib/football/query";
-import { standingsToRows } from "@/lib/football/adapters";
+import { queryMatchDetail, queryMatchStandings, queryHeadToHead } from "@/lib/football/query";
+import { buildMatchStandingsView } from "@/lib/match/standings";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
 import { getAnalysesByFixture } from "@/lib/analysis/db";
 import MatchStandingsTable from "@/components/match/MatchStandingsTable";
@@ -426,11 +426,21 @@ export default async function MatchDetailPage({
   // (see selectManOfTheMatch's own doc comment).
   const momPlayer = selectManOfTheMatch(fixturePlayers);
 
-  // Standings — only fetched when Standings tab is active (unsupported-league fixtures have no standings)
-  const standings = activeTab === "standings" && match.leagueSlug
-    ? await queryStandings(match.leagueSlug)
+  // Standings — only fetched when the Standings tab is active, with the
+  // FIXTURE's own leagueId/season (Phase 4-D5). `queryMatchStandings` itself
+  // skips the request for a non-positive-integer id/season. `leagueSlug`
+  // gates only the "full standings" link, never whether data is fetched.
+  const standings = activeTab === "standings"
+    ? await queryMatchStandings(match.leagueId, match.season)
     : null;
-  const standingRows = standings ? standingsToRows(standings, loc) : [];
+  const standingsView = activeTab === "standings"
+    ? buildMatchStandingsView(standings, {
+        homeTeamId: match.homeTeam.id,
+        awayTeamId: match.awayTeam.id,
+        locale: loc,
+        leagueSlug: match.leagueSlug,
+      })
+    : null;
 
   // H2H — only fetched when H2H tab is active
   const h2hData = activeTab === "h2h"
@@ -590,34 +600,11 @@ export default async function MatchDetailPage({
                   <h3 style={{ color: "#111827", fontSize: 16, fontWeight: 700, margin: "0 0 16px" }}>
                     {t.tabs.standings}
                   </h3>
-                  {standings === null ? (
-                    <div
-                      style={{
-                        backgroundColor: "#ffffff",
-                        border: "1px solid #e5e7eb",
-                        borderRadius: 12,
-                        padding: "40px 24px",
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: 10,
-                        textAlign: "center",
-                      }}
-                    >
-                      <span style={{ fontSize: 32 }}>📊</span>
-                      <p style={{ color: "#9ca3af", fontSize: 13, margin: 0 }}>
-                        {isKo
-                          ? "순위표를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요."
-                          : "Standings are currently unavailable. Please try again later."}
-                      </p>
-                    </div>
-                  ) : (
+                  {standingsView && (
                     <MatchStandingsTable
-                      rows={standingRows}
-                      homeTeamId={match.homeTeam.id}
-                      awayTeamId={match.awayTeam.id}
+                      view={standingsView}
                       locale={loc}
-                      leagueSlug={match.leagueSlug}
+                      competitionName={"leagueName" in match ? match.leagueName : null}
                     />
                   )}
                 </section>

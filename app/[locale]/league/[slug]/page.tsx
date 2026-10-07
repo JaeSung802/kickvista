@@ -14,7 +14,7 @@ import {
   queryUpcomingFixtures,
   queryStandings,
 } from "@/lib/football/query";
-import { fixturesToMatches, standingsToRows } from "@/lib/football/adapters";
+import { fixturesToMatches, standingsToRows, firstGroupStandingsTable } from "@/lib/football/adapters";
 import { determineStandingZone } from "@/lib/football/standingZones";
 import { formatFixtureDate } from "@/lib/football/date-helpers";
 import LeagueHeader from "@/components/league/LeagueHeader";
@@ -180,7 +180,7 @@ export default async function LeagueOverviewPage({
 
   const recentMatches   = fixturesToMatches(results, loc);
   const upcomingMatches = fixturesToMatches(upcoming, loc);
-  const standingRows    = standings ? standingsToRows(standings, loc) : [];
+  const standingRows    = standings ? standingsToRows(firstGroupStandingsTable(standings), loc) : [];
   const topRows         = standingRows.slice(0, 20);
 
   // League teams: prefer live standings (current-season accurate) over static registry

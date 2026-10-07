@@ -4,7 +4,7 @@ import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { getFootballProvider } from "@/lib/football/provider";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
-import { fixturesToMatches, standingsToRows } from "@/lib/football/adapters";
+import { fixturesToMatches, standingsToRows, firstGroupStandingsTable } from "@/lib/football/adapters";
 import { determineStandingZone } from "@/lib/football/standingZones";
 import { formatFixtureDate } from "@/lib/football/date-helpers";
 import { queryStandings } from "@/lib/football/query";
@@ -169,14 +169,14 @@ export default async function TeamPage({
   const upcomingMatches = fixturesToMatches(upcomingFixtures, loc);
 
   const standingRow = standings
-    ? standingsToRows(standings, loc).find((r) => r.team === entry.nameEn || r.teamKo === entry.nameKo)
+    ? standingsToRows(firstGroupStandingsTable(standings), loc).find((r) => r.team === entry.nameEn || r.teamKo === entry.nameKo)
     : null;
 
   // Zone (Final A/B, promotion, continental qualification, etc.) is derived from
   // the raw API standings row matched by teamId — kept independent of the
   // name-based `standingRow` lookup above, which is left unchanged for its
   // existing pts/played/won/drawn/lost/form display uses.
-  const rawStandingEntry = standings?.table.find((row) => row.team.id === entry.id) ?? null;
+  const rawStandingEntry = (standings ? firstGroupStandingsTable(standings) : []).find((row) => row.team.id === entry.id) ?? null;
   const standingZone = rawStandingEntry
     ? determineStandingZone({
         leagueSlug: entry.leagueSlug,

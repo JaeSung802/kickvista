@@ -285,6 +285,31 @@ export async function queryStandings(
 }
 
 /**
+ * Standings for one fixture's competition, using the fixture's OWN
+ * `leagueId`/`season` (Phase 4-D5) — unlike `queryStandings`, which uses the
+ * configured current season for a league page. Reuses the same
+ * `fetchStandings(leagueId, season)` endpoint. Non-positive-integer inputs
+ * return null without any request. Wrapped in React `cache()` (primitive
+ * args only) so one render never requests the same table twice.
+ *
+ * The API returns the season's current/final table, not a snapshot from the
+ * fixture's kickoff — callers must not label it "standings at match time".
+ */
+export const queryMatchStandings = cache(
+  async (leagueId: number, season: number): Promise<Standings | null> => {
+    if (!Number.isInteger(leagueId) || leagueId <= 0 || !Number.isInteger(season) || season <= 0) {
+      return null;
+    }
+    try {
+      return await getFootballProvider().fetchStandings(leagueId, season);
+    } catch (err) {
+      console.error(`[query] fetchStandings failed for league=${leagueId} season=${season}:`, err);
+      return null;
+    }
+  }
+);
+
+/**
  * Fetch standings for all supported leagues in parallel.
  * Returns a map of slug → Standings (omits leagues that returned null).
  */

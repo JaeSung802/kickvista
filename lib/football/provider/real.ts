@@ -5,7 +5,7 @@ import { normalizePlayerDetail } from "../player";
 import { SUPPORTED_LEAGUES, currentFootballSeason, FINISHED_STATUSES } from "../constants";
 import {
   normalizeFixtures,
-  normalizeStandings,
+  normalizeStandingGroups,
   normalizeFixture,
   normalizeTeam,
 } from "../normalizer";
@@ -272,17 +272,19 @@ export class RealFootballProvider implements IFootballProvider {
     }
 
     const rawLeague = (data.response[0] as Record<string, unknown>)?.league as Record<string, unknown> | undefined;
-    const rawTable: unknown[] = (rawLeague?.standings as unknown[][])?.[0] ?? [];
-
-    const table = normalizeStandings(rawTable);
+    // Every group is kept (multi-group cups return one inner array per group);
+    // first-group-only consumers opt in via `firstGroupStandingsTable()`.
+    const groups = normalizeStandingGroups(rawLeague?.standings);
 
     const league = SUPPORTED_LEAGUES.find((l) => l.id === leagueId);
 
     return {
       leagueId,
-      leagueSlug: league?.slug ?? "premier-league",
+      // Exact registry match only — an unsupported league stays null rather
+      // than being mislabeled as another competition.
+      leagueSlug: league?.slug ?? null,
       season,
-      table,
+      groups,
       updatedAt: new Date().toISOString(),
     };
   }

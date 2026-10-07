@@ -4,6 +4,7 @@ import { buildLeagueMetadata } from "@/lib/seo/metadata";
 import type { LeagueSlug, StandingEntry } from "@/lib/football/types";
 import { LEAGUE_BY_SLUG, formatSeasonLabel } from "@/lib/football/constants";
 import { queryStandings } from "@/lib/football/query";
+import { firstGroupStandingsTable } from "@/lib/football/adapters";
 import {
   determineStandingZone,
   collectLegendZones,
@@ -249,7 +250,7 @@ export default async function LeagueStandingsPage({
 
   // Fetch standings via provider abstraction
   const standings = await queryStandings(internalSlug);
-  const rows      = standings ? [...standings.table].sort((a, b) => a.rank - b.rank) : [];
+  const rows      = standings ? [...firstGroupStandingsTable(standings)].sort((a, b) => a.rank - b.rank) : [];
 
   const leagueName = isKo ? league.nameKo : league.name;
   const seasonLabel = formatSeasonLabel(internalSlug, league.season, loc);

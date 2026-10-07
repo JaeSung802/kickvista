@@ -98,13 +98,31 @@ export interface StandingEntry {
   goalDifference: number;
   form?: string;      // e.g. "WWDLW"
   description?: string; // "Champions League", "Relegation"
+  /** API `group` string for this entry ("Premier League", "Group A", …);
+   *  null when the API sent none. Never synthesized. Optional only because
+   *  static mock tables predate it. */
+  group?: string | null;
+}
+
+/** One table from the API's `league.standings` array-of-arrays. */
+export interface StandingGroup {
+  /** The group's API name (its first entry's non-empty `group`), or null —
+   *  never a made-up "Group A". */
+  name: string | null;
+  /** Entries in the API's original order. */
+  entries: StandingEntry[];
 }
 
 export interface Standings {
   leagueId: number;
-  leagueSlug: LeagueSlug;
+  /** The supported league's slug for `leagueId`, or null when `leagueId`
+   *  isn't a supported league — never a stand-in slug. */
+  leagueSlug: LeagueSlug | null;
   season: number;
-  table: StandingEntry[];
+  /** EVERY group the API returned, in API order (single-table leagues have
+   *  exactly one). Flat, first-group-only consumers must go through
+   *  `firstGroupStandingsTable()` in `adapters.ts`, never index `[0]` here. */
+  groups: StandingGroup[];
   updatedAt: string;  // ISO date string
 }
 

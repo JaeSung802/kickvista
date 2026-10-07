@@ -5,7 +5,7 @@ import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { websiteJsonLd } from "@/lib/seo/jsonld";
 import { queryHomeMatches, queryStandings } from "@/lib/football/query";
-import { fixturesToMatches, standingsToRows } from "@/lib/football/adapters";
+import { fixturesToMatches, standingsToRows, firstGroupStandingsTable } from "@/lib/football/adapters";
 
 import { listHotPosts } from "@/lib/community/hotPosts";
 import { QuickLinksBar } from "@/components/home/HomePageContent";
@@ -65,10 +65,10 @@ async function HomeContent({
   const hotPosts    = hotPostsResult.status  === "fulfilled" ? hotPostsResult.value.posts : [];
 
   const standingsData: StandingsMap = {
-    ...(plStandings && { "premier-league": standingsToRows(plStandings, locale) }),
-    ...(laLiga      && { "la-liga":        standingsToRows(laLiga,      locale) }),
-    ...(bundesliga  && { "bundesliga":     standingsToRows(bundesliga,  locale) }),
-    ...(serieA      && { "serie-a":        standingsToRows(serieA,      locale) }),
+    ...(plStandings && { "premier-league": standingsToRows(firstGroupStandingsTable(plStandings), locale) }),
+    ...(laLiga      && { "la-liga":        standingsToRows(firstGroupStandingsTable(laLiga),      locale) }),
+    ...(bundesliga  && { "bundesliga":     standingsToRows(firstGroupStandingsTable(bundesliga),  locale) }),
+    ...(serieA      && { "serie-a":        standingsToRows(firstGroupStandingsTable(serieA),      locale) }),
   };
 
   return (

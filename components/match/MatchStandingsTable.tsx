@@ -1,260 +1,252 @@
 import Image from "next/image";
-import type { StandingRowViewModel } from "@/lib/football/adapters";
-import type { LeagueSlug } from "@/lib/football/types";
 import type { Locale } from "@/lib/i18n";
+import type {
+  MatchStandingGroupView,
+  MatchStandingRow,
+  MatchStandingsView,
+  StandingFormItem,
+} from "@/lib/match/standings";
+
+// ---------------------------------------------------------------------------
+// Phase 4-D5: FotMob-style match standings. Renders the server-built
+// `MatchStandingsView` (plain data) as one semantic <table> per shown group.
+// Mobile (< md) keeps # / Team / P / GD / Pts; W / D / L / Form appear from
+// md up — header and body cells hide together, so header↔cell mapping holds.
+// Plain Server Component — no interactivity, so no "use client".
+// ---------------------------------------------------------------------------
 
 interface MatchStandingsTableProps {
-  rows: StandingRowViewModel[];
-  homeTeamId: number;
-  awayTeamId: number;
+  view: MatchStandingsView;
   locale: Locale;
-  leagueSlug: LeagueSlug | null;
+  /** Competition name for the screen-reader caption. */
+  competitionName?: string | null;
 }
 
-const HEADERS = {
-  en: { pos: "#", team: "Team", mp: "P", w: "W", d: "D", l: "L", pts: "Pts" },
-  ko: { pos: "#", team: "팀",   mp: "경기", w: "승", d: "무", l: "패", pts: "승점" },
+const LABELS = {
+  ko: {
+    rank: "순위", team: "팀", played: "경기", won: "승", drawn: "무", lost: "패",
+    gd: "득실", pts: "승점", form: "최근 폼",
+    home: "홈", away: "원정", homeFull: "홈팀", awayFull: "원정팀",
+    caption: "순위표", formSr: "최근 경기 결과",
+    unavailable: "순위 정보가 제공되지 않았습니다.",
+    fullStandings: "전체 순위표 보기",
+  },
+  en: {
+    rank: "#", team: "Team", played: "P", won: "W", drawn: "D", lost: "L",
+    gd: "GD", pts: "Pts", form: "Form",
+    home: "Home", away: "Away", homeFull: "Home team", awayFull: "Away team",
+    caption: "Standings", formSr: "Recent results",
+    unavailable: "Standings are unavailable.",
+    fullStandings: "View full standings",
+  },
+} as const;
+
+/** Full words for abbreviated EN headers (exposed via <abbr title>). */
+const EN_ABBR: Partial<Record<keyof typeof LABELS.en, string>> = {
+  rank: "Position", played: "Played", won: "Won", drawn: "Drawn", lost: "Lost",
+  gd: "Goal difference", pts: "Points",
 };
 
-const TEAM_BADGE = {
-  en: { home: "H", away: "A" },
-  ko: { home: "홈", away: "원정" },
+const FORM_WORD: Record<Locale, Record<"W" | "D" | "L", string>> = {
+  ko: { W: "승", D: "무", L: "패" },
+  en: { W: "Win", D: "Draw", L: "Loss" },
+};
+const FORM_UNKNOWN: Record<Locale, string> = { ko: "알 수 없음", en: "Unknown" };
+
+const FORM_STYLE: Record<"W" | "D" | "L" | "unknown", string> = {
+  W: "bg-emerald-600 text-white",
+  D: "bg-gray-400 text-white",
+  L: "bg-red-500 text-white",
+  unknown: "bg-white text-gray-500 border border-gray-300",
 };
 
-// 7 columns: # (28) | Team (1fr) | P (36) | W (30) | D (30) | L (30) | Pts (42)
-const GRID = "28px 1fr 36px 30px 30px 30px 42px";
+const SIDE_STYLE = {
+  home: {
+    row: "bg-emerald-50",
+    accent: "shadow-[inset_3px_0_0_#059669]",
+    badge: "text-emerald-700 bg-emerald-100 border-emerald-300",
+  },
+  away: {
+    row: "bg-blue-50",
+    accent: "shadow-[inset_3px_0_0_#2563eb]",
+    badge: "text-blue-700 bg-blue-100 border-blue-300",
+  },
+} as const;
 
-export default function MatchStandingsTable({
-  rows,
-  homeTeamId,
-  awayTeamId,
-  locale,
-  leagueSlug,
-}: MatchStandingsTableProps) {
-  const isKo = locale === "ko";
-  const h = HEADERS[locale];
-  const badge = TEAM_BADGE[locale];
+const FOCUS_RING =
+  "rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600";
+
+const NUM = "px-1 py-2 text-center text-xs tabular-nums whitespace-nowrap";
+const DESKTOP_ONLY = "hidden md:table-cell";
+
+function FormCell({ form, locale }: { form: StandingFormItem[]; locale: Locale }) {
+  if (form.length === 0) return <span aria-hidden="true" className="text-gray-300">-</span>;
+  const words = form.map((f) => (f.result ? FORM_WORD[locale][f.result] : FORM_UNKNOWN[locale]));
+  return (
+    <>
+      <span className="sr-only">{`${LABELS[locale].formSr}: ${words.join(", ")}`}</span>
+      <span aria-hidden="true" className="inline-flex gap-0.5 align-middle">
+        {form.map((f, i) => (
+          <span
+            key={i}
+            className={`inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[10px] font-bold leading-none ${FORM_STYLE[f.result ?? "unknown"]}`}
+          >
+            {f.raw}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+function StandingRow({ row, locale }: { row: MatchStandingRow; locale: Locale }) {
+  const t = LABELS[locale];
+  const side = row.side ? SIDE_STYLE[row.side] : null;
+  const isMatchTeam = side !== null;
+  const nameClass = `min-w-0 truncate text-xs ${isMatchTeam ? "font-semibold" : "font-normal"} text-gray-900`;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-
-      {/* Table */}
-      <div style={{ overflowX: "auto", WebkitOverflowScrolling: "touch" } as React.CSSProperties}>
-        <div style={{ minWidth: 320 }}>
-          {rows.length === 0 ? (
-            <div
-              style={{
-                backgroundColor: "#ffffff",
-                border: "1px solid #e5e7eb",
-                borderRadius: 12,
-                padding: "40px 24px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 10,
-                textAlign: "center",
-              }}
-            >
-              <span style={{ fontSize: 32 }}>📊</span>
-              <p style={{ color: "#9ca3af", fontSize: 13, margin: 0 }}>
-                {isKo
-                  ? "현재 제공되는 순위 데이터가 없습니다."
-                  : "No standings data is currently available."}
-              </p>
-            </div>
+    <tr className={`border-b border-gray-100 last:border-b-0 ${side?.row ?? ""}`}>
+      <td className={`${NUM} ${side?.accent ?? ""} ${isMatchTeam ? "font-bold text-gray-900" : "text-gray-500"}`}>
+        {row.rank}
+      </td>
+      <th scope="row" className="py-2 pl-1 pr-2 text-left font-normal">
+        <div className="flex min-w-0 items-center gap-2">
+          {row.logo ? (
+            <Image
+              src={row.logo}
+              alt=""
+              width={18}
+              height={18}
+              className="h-[18px] w-[18px] shrink-0 object-contain"
+              unoptimized
+            />
           ) : (
-            <div
-              style={{
-                backgroundColor: "#ffffff",
-                border: "1px solid #e5e7eb",
-                borderRadius: 12,
-                overflow: "hidden",
-              }}
+            <span aria-hidden="true" className="h-[18px] w-[18px] shrink-0" />
+          )}
+          {row.teamHref ? (
+            <a href={row.teamHref} className={`${nameClass} hover:underline ${FOCUS_RING}`}>
+              {row.teamName}
+            </a>
+          ) : (
+            <span className={nameClass}>{row.teamName}</span>
+          )}
+          {side && (
+            <span
+              className={`shrink-0 rounded border px-1 text-[10px] font-bold leading-4 ${side.badge}`}
             >
-              {/* Header */}
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: GRID,
-                  padding: "9px 16px",
-                  borderBottom: "1px solid #e5e7eb",
-                  backgroundColor: "#f9fafb",
-                }}
-              >
-                {[h.pos, h.team, h.mp, h.w, h.d, h.l, h.pts].map((label, i) => (
-                  <span
-                    key={i}
-                    style={{
-                      color: "#9ca3af",
-                      fontSize: 10,
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.05em",
-                      textAlign: i === 1 ? "left" : "center",
-                    }}
-                  >
-                    {label}
-                  </span>
-                ))}
-              </div>
-
-              {/* Rows */}
-              {rows.map((row, idx) => {
-                const isHome   = row.teamId === homeTeamId;
-                const isAway   = row.teamId === awayTeamId;
-                const isMatch  = isHome || isAway;
-
-                const bgColor = isHome
-                  ? "rgba(5,150,105,0.06)"
-                  : isAway
-                  ? "rgba(37,99,235,0.05)"
-                  : undefined;
-
-                const accentColor = isHome ? "#059669" : isAway ? "#2563eb" : "#6b7280";
-
-                return (
-                  <div
-                    key={row.teamId}
-                    style={{
-                      display: "grid",
-                      gridTemplateColumns: GRID,
-                      padding: "10px 16px",
-                      borderBottom: idx < rows.length - 1 ? "1px solid #f3f4f6" : "none",
-                      alignItems: "center",
-                      backgroundColor: bgColor,
-                      borderLeft: isMatch ? `3px solid ${accentColor}` : "3px solid transparent",
-                    }}
-                  >
-                    {/* Rank */}
-                    <span
-                      style={{
-                        fontSize: 12,
-                        fontWeight: isMatch ? 700 : 500,
-                        color: isMatch ? accentColor : "#9ca3af",
-                        textAlign: "center",
-                      }}
-                    >
-                      {row.pos}
-                    </span>
-
-                    {/* Team */}
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 7,
-                        minWidth: 0,
-                      }}
-                    >
-                      {row.logo ? (
-                        <Image
-                          src={row.logo}
-                          alt={row.displayName}
-                          width={18}
-                          height={18}
-                          style={{ objectFit: "contain", flexShrink: 0 }}
-                          unoptimized
-                        />
-                      ) : (
-                        <span style={{ fontSize: 14, flexShrink: 0 }}>{row.flag}</span>
-                      )}
-                      <span
-                        style={{
-                          fontSize: 12,
-                          fontWeight: isMatch ? 600 : 400,
-                          color: "#111827",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {row.displayName}
-                      </span>
-                      {/* Accessible team-role badge (avoids color-only distinction) */}
-                      {isHome && (
-                        <span
-                          aria-label={isKo ? "홈팀" : "Home team"}
-                          style={{
-                            flexShrink: 0,
-                            fontSize: 9,
-                            fontWeight: 700,
-                            color: "#059669",
-                            backgroundColor: "rgba(5,150,105,0.12)",
-                            border: "1px solid rgba(5,150,105,0.25)",
-                            borderRadius: 3,
-                            padding: "1px 4px",
-                            lineHeight: 1.5,
-                          }}
-                        >
-                          {badge.home}
-                        </span>
-                      )}
-                      {isAway && (
-                        <span
-                          aria-label={isKo ? "원정팀" : "Away team"}
-                          style={{
-                            flexShrink: 0,
-                            fontSize: 9,
-                            fontWeight: 700,
-                            color: "#2563eb",
-                            backgroundColor: "rgba(37,99,235,0.1)",
-                            border: "1px solid rgba(37,99,235,0.22)",
-                            borderRadius: 3,
-                            padding: "1px 4px",
-                            lineHeight: 1.5,
-                          }}
-                        >
-                          {badge.away}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* P W D L Pts */}
-                    {[row.played, row.won, row.drawn, row.lost, row.pts].map((val, i) => (
-                      <span
-                        key={i}
-                        style={{
-                          fontSize: 12,
-                          fontWeight: i === 4 ? (isMatch ? 800 : 700) : isMatch ? 600 : 400,
-                          color:
-                            i === 4
-                              ? "#111827"
-                              : i === 1
-                              ? "#059669"
-                              : i === 3
-                              ? "#ef4444"
-                              : "#6b7280",
-                          textAlign: "center",
-                        }}
-                      >
-                        {val}
-                      </span>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
+              <span aria-hidden="true">{row.side === "home" ? t.home : t.away}</span>
+              <span className="sr-only">{row.side === "home" ? t.homeFull : t.awayFull}</span>
+            </span>
           )}
         </div>
-      </div>
+      </th>
+      <td className={`${NUM} text-gray-600`}>{row.played}</td>
+      <td className={`${NUM} ${DESKTOP_ONLY} text-gray-600`}>{row.won}</td>
+      <td className={`${NUM} ${DESKTOP_ONLY} text-gray-600`}>{row.drawn}</td>
+      <td className={`${NUM} ${DESKTOP_ONLY} text-gray-600`}>{row.lost}</td>
+      <td className={`${NUM} text-gray-600`}>{row.goalDifference}</td>
+      <td className={`${NUM} text-sm font-extrabold text-gray-900`}>{row.points}</td>
+      <td className={`${DESKTOP_ONLY} py-2 pl-2 pr-3 text-left whitespace-nowrap`}>
+        <FormCell form={row.form} locale={locale} />
+      </td>
+    </tr>
+  );
+}
 
-      {/* Full standings link — only for supported leagues */}
-      {leagueSlug && (
-        <div style={{ textAlign: "right" }}>
+function HeaderCell({
+  label,
+  locale,
+  className,
+}: {
+  label: keyof typeof LABELS.en;
+  locale: Locale;
+  className: string;
+}) {
+  const text = LABELS[locale][label];
+  const full = locale === "en" ? EN_ABBR[label] : undefined;
+  return (
+    <th scope="col" className={`py-2 text-[10px] font-bold uppercase tracking-wide text-gray-500 ${className}`}>
+      {full ? <abbr title={full} className="no-underline">{text}</abbr> : text}
+    </th>
+  );
+}
+
+function GroupTable({
+  group,
+  locale,
+  caption,
+  showTitle,
+}: {
+  group: MatchStandingGroupView;
+  locale: Locale;
+  caption: string;
+  showTitle: boolean;
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+      {showTitle && group.name && (
+        <h4 className="border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-bold text-gray-700">{group.name}</h4>
+      )}
+      <table className="w-full table-fixed border-collapse">
+        <caption className="sr-only">{caption}</caption>
+        <thead className="border-b border-gray-200 bg-gray-50">
+          <tr>
+            <HeaderCell label="rank" locale={locale} className="w-9 px-1 text-center whitespace-nowrap" />
+            <HeaderCell label="team" locale={locale} className="pl-1 pr-2 text-left" />
+            <HeaderCell label="played" locale={locale} className="w-9 px-1 text-center whitespace-nowrap" />
+            <HeaderCell label="won" locale={locale} className={`w-8 px-1 text-center whitespace-nowrap ${DESKTOP_ONLY}`} />
+            <HeaderCell label="drawn" locale={locale} className={`w-8 px-1 text-center whitespace-nowrap ${DESKTOP_ONLY}`} />
+            <HeaderCell label="lost" locale={locale} className={`w-8 px-1 text-center whitespace-nowrap ${DESKTOP_ONLY}`} />
+            <HeaderCell label="gd" locale={locale} className="w-10 px-1 text-center whitespace-nowrap" />
+            <HeaderCell label="pts" locale={locale} className="w-10 px-1 text-center whitespace-nowrap" />
+            <HeaderCell label="form" locale={locale} className={`w-[118px] pl-2 pr-3 text-left whitespace-nowrap ${DESKTOP_ONLY}`} />
+          </tr>
+        </thead>
+        <tbody>
+          {group.rows.map((row) => (
+            <StandingRow key={row.key} row={row} locale={locale} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default function MatchStandingsTable({ view, locale, competitionName }: MatchStandingsTableProps) {
+  const t = LABELS[locale];
+
+  if (view.status === "unavailable") {
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+        <span aria-hidden="true" className="text-3xl">📊</span>
+        <p className="m-0 text-[13px] text-gray-500">{t.unavailable}</p>
+      </div>
+    );
+  }
+
+  const baseCaption = competitionName ? `${competitionName} ${t.caption}` : t.caption;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {view.groups.map((group) => (
+        <GroupTable
+          key={group.key}
+          group={group}
+          locale={locale}
+          showTitle={view.multipleGroups}
+          caption={view.multipleGroups && group.name ? `${baseCaption} — ${group.name}` : baseCaption}
+        />
+      ))}
+
+      {view.fullStandingsHref && (
+        <div className="text-right">
           <a
-            href={`/${locale}/league/${leagueSlug}/standings`}
-            style={{
-              color: "#059669",
-              fontSize: 12,
-              fontWeight: 600,
-              textDecoration: "none",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-            }}
+            href={view.fullStandingsHref}
+            className={`inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline ${FOCUS_RING}`}
           >
-            {isKo ? "전체 순위표 보기" : "View full standings"}
-            <span aria-hidden>→</span>
+            {t.fullStandings}
+            <span aria-hidden="true">→</span>
           </a>
         </div>
       )}

@@ -7,7 +7,7 @@
  * Usage: call these functions inside RealFootballProvider after fetching
  */
 
-import type { Fixture, Team, StandingEntry, FixtureStatus } from "./types";
+import type { Fixture, Team, StandingEntry, StandingGroup, FixtureStatus } from "./types";
 import type { LeagueSlug } from "./types";
 import { TEAM_REGISTRY, getTeamNameKo } from "./teamRegistry";
 import { SUPPORTED_LEAGUES } from "./constants";
@@ -48,6 +48,7 @@ interface RawStandingEntry {
   description?: string;
   all: { played: number; win: number; draw: number; lose: number; goals: { for: number; against: number } };
   form?: string;
+  group?: string | null;
 }
 
 // Status mapping from API codes to domain FixtureStatus
@@ -119,6 +120,7 @@ export function normalizeStandingEntry(raw: RawStandingEntry): StandingEntry {
     goalDifference: raw.goalsDiff,
     form: raw.form ?? undefined,
     description: raw.description ?? undefined,
+    group: typeof raw.group === "string" && raw.group.trim() !== "" ? raw.group : null,
   };
 }
 
@@ -130,4 +132,21 @@ export function normalizeFixtures(rawList: unknown[], fallbackSeason: number): F
 
 export function normalizeStandings(rawList: unknown[]): StandingEntry[] {
   return (rawList as RawStandingEntry[]).map(normalizeStandingEntry);
+}
+
+/**
+ * Normalizes the API's `league.standings` array-of-arrays into one
+ * `StandingGroup` per inner array — outer and inner order preserved, no
+ * group dropped, merged or renamed. A non-array input or non-array inner
+ * item yields no group for it (never a fabricated empty "Group").
+ */
+export function normalizeStandingGroups(rawGroups: unknown): StandingGroup[] {
+  if (!Array.isArray(rawGroups)) return [];
+  return rawGroups
+    .filter((rawGroup): rawGroup is unknown[] => Array.isArray(rawGroup))
+    .map((rawGroup) => {
+      const entries = normalizeStandings(rawGroup);
+      const name = entries.find((e) => typeof e.group === "string")?.group ?? null;
+      return { name, entries };
+    });
 }

@@ -28,7 +28,8 @@ export class MockFootballProvider implements IFootballProvider {
       leagueId: league.id,
       leagueSlug: league.slug,
       season,
-      table,
+      // Static mock tables are single, unnamed tables — no group is invented.
+      groups: [{ name: null, entries: table }],
       updatedAt: new Date().toISOString(),
     };
   }
