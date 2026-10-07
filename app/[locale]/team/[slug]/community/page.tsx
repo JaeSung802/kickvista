@@ -217,9 +217,7 @@ export default async function TeamCommunityPage({
         </div>
 
         {/* Top ad */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-          <AdSlot slotId={`team-${slug}-comm-top`} size="leaderboard" />
-        </div>
+        <AdSlot slotId={`team-${slug}-comm-top`} size="leaderboard" wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5" />
 
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 flex flex-col gap-6">
 

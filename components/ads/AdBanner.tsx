@@ -1,23 +1,17 @@
 /**
  * AdBanner — full-width leaderboard banner (728 × 90 on desktop, responsive).
  *
- * Env vars (set in Vercel Dashboard → Environment Variables):
- *   NEXT_PUBLIC_ADSENSE_ID          → publisher ID  (ca-pub-XXXXXXXXXXXXXXXX)
- *   NEXT_PUBLIC_ADSENSE_SLOT_BANNER → slot ID for this unit
+ * Env vars — see `lib/ads/config.ts` for the full activation policy:
+ *   NEXT_PUBLIC_ADSENSE_SLOT_BANNER → default slot ID for this unit
  *
  * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_BANNER.
- * When either env var is absent the component shows a dev placeholder instead
- * of throwing, so local development and staging environments are unaffected.
- *
- * Policy compliance:
- *  - "Advertisement" label always visible above the unit
- *  - 16px vertical margin isolates the ad from surrounding content
- *  - Fixed min-height reserves space before load → zero layout shift
- *  - Never placed adjacent to navigation or clickable logo areas
+ * Renders NOTHING (no label, wrapper or reserved space) unless the unit
+ * resolves; `wrapperClassName` lets a call site's spacing wrapper disappear
+ * together with the ad instead of being left behind empty.
  */
 
-import AdLabel from "./AdLabel";
-import GoogleAdUnit from "./GoogleAdUnit";
+import { getAdUnit } from "@/lib/ads/config";
+import AdBannerFrame from "./AdBannerFrame";
 
 interface AdBannerProps {
   /**
@@ -26,82 +20,14 @@ interface AdBannerProps {
    */
   slot?: string;
   className?: string;
+  /** Outer spacing wrapper, rendered only when the ad itself renders. */
+  wrapperClassName?: string;
 }
 
-// Read env vars once at module level (evaluated at server render time).
-const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID            ?? "";
-const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER   ?? "";
+export default function AdBanner({ slot, className = "", wrapperClassName }: AdBannerProps) {
+  const unit = getAdUnit("banner", slot);
+  if (!unit) return null;
 
-export default function AdBanner({ slot = DEFAULT_SLOT, className = "" }: AdBannerProps) {
-  // Both the publisher ID and the slot must be present to render a real ad.
-  const isConfigured = Boolean(CLIENT_ID) && Boolean(slot);
-
-  // Placeholder label helps developers diagnose which env var is missing.
-  const missingVar = !CLIENT_ID
-    ? "NEXT_PUBLIC_ADSENSE_ID"
-    : !slot
-    ? "NEXT_PUBLIC_ADSENSE_SLOT_BANNER"
-    : null;
-
-  return (
-    <div
-      className={className}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 4,
-        margin: "16px 0",
-      }}
-    >
-      <AdLabel />
-
-      {/* Reserved container — fixed min-height prevents layout shift */}
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 728,
-          minHeight: 90,
-          borderRadius: 6,
-          overflow: "hidden",
-          position: "relative",
-        }}
-      >
-        {isConfigured ? (
-          <GoogleAdUnit
-            slot={slot}
-            format="horizontal"
-            style={{ minHeight: 90, width: "100%" }}
-          />
-        ) : (
-          <div
-            data-ad-slot={slot || "unset"}
-            style={{
-              width: "100%",
-              height: 90,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 6,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-              position: "relative",
-              overflow: "hidden",
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 12, fontWeight: 500 }}>
-              Google AdSense — 728 × 90 Banner
-            </span>
-            {missingVar && (
-              <span style={{ color: "#fca5a5", fontSize: 10, fontFamily: "monospace" }}>
-                env missing: {missingVar}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const ad = <AdBannerFrame unit={unit} className={className} />;
+  return wrapperClassName ? <div className={wrapperClassName}>{ad}</div> : ad;
 }

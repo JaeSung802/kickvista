@@ -918,9 +918,7 @@ export default async function AnalysisDetailPage({
         </div>
 
         {/* ── Top ad ──────────────────────────────────────────────────── */}
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <AdSlot slotId={`analysis-article-${slug}-top`} size="leaderboard" />
-        </div>
+        <AdSlot slotId={`analysis-article-${slug}-top`} size="leaderboard" wrapperClassName="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6" />
 
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
           <div className="flex flex-col gap-8">

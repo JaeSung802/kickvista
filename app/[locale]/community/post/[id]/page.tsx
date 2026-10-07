@@ -224,15 +224,11 @@ export default async function CommunityPostPage({
                   </p>
                   {/* In-content ad after paragraph 1 — only if article is long enough */}
                   {idx === 0 && paragraphs.length > 2 && (
-                    <AdInContent
-                      slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT ?? "2222222222"}
-                    />
+                    <AdInContent />
                   )}
                   {/* In-content ad after paragraph 3 */}
                   {idx === 2 && paragraphs.length > 4 && (
-                    <AdInContent
-                      slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT ?? "2222222222"}
-                    />
+                    <AdInContent />
                   )}
                 </Fragment>
               ))}
@@ -266,9 +262,7 @@ export default async function CommunityPostPage({
           )}
 
           {/* Post-end banner — after content, before actions */}
-          <div style={{ padding: "0 28px 20px" }}>
-            <AdBanner slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000"} />
-          </div>
+          <AdBanner wrapperClassName="px-7 pb-5" />
 
           {/* PostActions — interactive like / bookmark / share / report */}
           <PostActions

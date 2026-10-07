@@ -502,9 +502,7 @@ export default async function MatchDetailPage({
         />
 
         {/* Top ad */}
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-          <AdSlot slotId={`match-${id}-top`} size="leaderboard" />
-        </div>
+        <AdSlot slotId={`match-${id}-top`} size="leaderboard" wrapperClassName="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6" />
 
         {/* Tab navigation */}
         <MatchTabNav tabs={navTabs} activeTab={activeTab} matchId={id} locale={loc} />

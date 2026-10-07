@@ -209,9 +209,7 @@ export default async function LeagueOverviewPage({
       </div>
 
       {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        <AdBanner slot="league-top" />
-      </div>
+      <AdBanner wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -611,7 +609,7 @@ export default async function LeagueOverviewPage({
             )}
 
             {/* Sidebar ad */}
-            <AdSidebar slot="league-sidebar" />
+            <AdSidebar />
           </div>
         </div>
       </div>

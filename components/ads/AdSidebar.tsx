@@ -1,11 +1,11 @@
 /**
  * AdSidebar — sticky desktop sidebar rectangle.
  *
- * Env vars (set in Vercel Dashboard → Environment Variables):
- *   NEXT_PUBLIC_ADSENSE_ID             → publisher ID
- *   NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE → slot ID for this unit
+ * Env vars — see `lib/ads/config.ts` for the full activation policy:
+ *   NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE → default slot ID for this unit
  *
  * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE.
+ * Renders NOTHING unless the unit resolves.
  *
  * Placement rules:
  *  - Use inside a sidebar <div> that is at least 300px wide
@@ -14,6 +14,7 @@
  *    widget (e.g., standings card) to avoid accidental clicks on load
  */
 
+import { getAdUnit } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
@@ -25,19 +26,11 @@ interface AdSidebarProps {
   className?: string;
 }
 
-const CLIENT_ID       = process.env.NEXT_PUBLIC_ADSENSE_ID               ?? "";
-const DEFAULT_SLOT    = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE   ?? "";
+export default function AdSidebar({ slot, variant = "medium", className = "" }: AdSidebarProps) {
+  const unit = getAdUnit("rectangle", slot);
+  if (!unit) return null;
 
-export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", className = "" }: AdSidebarProps) {
   const height = variant === "tall" ? 600 : 250;
-  const label  = variant === "tall" ? "300 × 600 — Half Page" : "300 × 250 — Rectangle";
-
-  const isConfigured = Boolean(CLIENT_ID) && Boolean(slot);
-  const missingVar   = !CLIENT_ID
-    ? "NEXT_PUBLIC_ADSENSE_ID"
-    : !slot
-    ? "NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE"
-    : null;
 
   return (
     <div
@@ -64,40 +57,12 @@ export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", cla
           maxWidth: "100%",
         }}
       >
-        {isConfigured ? (
-          <GoogleAdUnit
-            slot={slot}
-            format="vertical"
-            style={{ minHeight: height, width: 300 }}
-          />
-        ) : (
-          <div
-            data-ad-slot={slot || "unset"}
-            style={{
-              width: "100%",
-              height,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 6,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-              position: "relative",
-              overflow: "hidden",
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 12, fontWeight: 500 }}>
-              Google AdSense — {label}
-            </span>
-            {missingVar && (
-              <span style={{ color: "#fca5a5", fontSize: 10, fontFamily: "monospace" }}>
-                env missing: {missingVar}
-              </span>
-            )}
-          </div>
-        )}
+        <GoogleAdUnit
+          clientId={unit.clientId}
+          slot={unit.slot}
+          format="vertical"
+          style={{ minHeight: height, width: 300 }}
+        />
       </div>
     </div>
   );

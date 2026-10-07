@@ -218,9 +218,6 @@ export default async function CommunityPage({
     { key: "trending", label: tx.sortTrending, href: activeCategory ? `/${loc}/community?category=${activeCategory}&sort=trending` : `/${loc}/community?sort=trending` },
   ];
 
-  const BANNER_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000";
-  const RECT_SLOT   = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111";
-
   return (
     <main className="bg-gray-50 min-h-screen">
       {/* ── Page hero ─────────────────────────────────────────────── */}
@@ -254,9 +251,7 @@ export default async function CommunityPage({
       </div>
 
       {/* ── Top ad ──────────────────────────────────────────────────── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-        <AdBanner slot={BANNER_SLOT} />
-      </div>
+      <AdBanner wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -407,7 +402,7 @@ export default async function CommunityPage({
                           imageUrl={post.imageUrl}
                         />
                         {(idx === 3 || idx === 7) && regularPosts.length > idx + 1 && (
-                          <AdBanner slot={BANNER_SLOT} />
+                          <AdBanner />
                         )}
                       </Fragment>
                     );
@@ -446,7 +441,7 @@ export default async function CommunityPage({
               </div>
             )}
 
-            <AdBanner slot={BANNER_SLOT} />
+            <AdBanner />
           </div>
 
           {/* ── Sidebar (1/3) ─────────────────────────────────────── */}
@@ -570,7 +565,7 @@ export default async function CommunityPage({
             )}
 
             {/* Sticky sidebar ad */}
-            <AdSidebar slot={RECT_SLOT} />
+            <AdSidebar />
           </div>
         </div>
       </div>

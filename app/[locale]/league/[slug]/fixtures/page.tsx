@@ -89,9 +89,7 @@ export default async function LeagueFixturesPage({
       </div>
 
       {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        <AdSlot slotId={`league-${slug}-fixtures-top`} size="leaderboard" />
-      </div>
+      <AdSlot slotId={`league-${slug}-fixtures-top`} size="leaderboard" wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* Page title bar */}
@@ -127,9 +125,7 @@ export default async function LeagueFixturesPage({
         <FixturesTabView matches={matches} locale={loc} />
 
         {/* Bottom ad */}
-        <div className="mt-10">
-          <AdSlot slotId={`league-${slug}-fixtures-bottom`} size="leaderboard" />
-        </div>
+        <AdSlot slotId={`league-${slug}-fixtures-bottom`} size="leaderboard" wrapperClassName="mt-10" />
       </div>
     </main>
   );

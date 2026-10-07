@@ -238,9 +238,7 @@ export default async function AnalysisListPage({
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <AdBanner slot="analysis" />
-      </div>
+      <AdBanner wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* Filter tabs + section title */}
@@ -296,9 +294,7 @@ export default async function AnalysisListPage({
 
             {analyses.length > 3 && (
               <>
-                <div className="my-8">
-                  <AdBanner slot="analysis" />
-                </div>
+                <AdBanner wrapperClassName="my-8" />
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                   {analyses.slice(3).map((item) => (
                     <AnalysisCard
@@ -373,9 +369,7 @@ export default async function AnalysisListPage({
           </div>
         </section>
 
-        <div className="mt-10">
-          <AdBanner slot="analysis" />
-        </div>
+        <AdBanner wrapperClassName="mt-10" />
       </div>
     </main>
   );

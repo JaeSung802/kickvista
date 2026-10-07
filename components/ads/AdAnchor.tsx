@@ -8,46 +8,30 @@
  *  - Fixed to viewport bottom so it never overlaps scrollable content mid-page
  *  - "Advertisement" label always visible above the unit
  *  - Dismiss (✕) button lets the user close it — required for good UX score
- *  - `useEffect` mounts on client only → zero SSR output, no hydration mismatch
+ *  - `unit` is server-resolved plain data, so SSR and client render the same
+ *    markup — no client-only mount gate is needed to avoid hydration mismatch
  *  - `env(safe-area-inset-bottom)` respects iPhone notch / home-indicator area
  *
- * Parent layout should add `pb-14 md:pb-0` to the main content wrapper so
- * the anchor never covers body content before the user dismisses it.
+ * Rendered by the locale layout ONLY when `getAdUnit("anchor")` resolves —
+ * the layout passes that plain `AdUnit` in and adds its `pb-14 md:pb-0`
+ * bottom reservation only in the same case, so a missing/invalid anchor
+ * config leaves no fixed wrapper, label, close button or bottom gap.
  */
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import type { AdUnit } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
 interface AdAnchorProps {
-  /**
-   * AdSense slot ID. Defaults to NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR env var.
-   * NEXT_PUBLIC_* vars are inlined at build time — safe to use in client components.
-   */
-  slot?: string;
+  /** Server-resolved anchor unit (validated client + slot IDs). */
+  unit: AdUnit;
 }
 
-// Evaluated at build time (Next.js inlines NEXT_PUBLIC_* into the client bundle).
-const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID           ?? "";
-const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR  ?? "";
-
-export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
-  const [mounted, setMounted] = useState(false);
+export default function AdAnchor({ unit }: AdAnchorProps) {
   const [dismissed, setDismissed] = useState(false);
 
-  // Render nothing on the server — avoids hydration mismatch and SSR ad calls
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  if (!mounted || dismissed) return null;
-
-  const isConfigured = Boolean(CLIENT_ID) && Boolean(slot);
-  const missingVar   = !CLIENT_ID
-    ? "NEXT_PUBLIC_ADSENSE_ID"
-    : !slot
-    ? "NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR"
-    : null;
+  if (dismissed) return null;
 
   return (
     <div
@@ -113,38 +97,12 @@ export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
           borderRadius: 4,
         }}
       >
-        {isConfigured ? (
-          <GoogleAdUnit
-            slot={slot}
-            format="horizontal"
-            style={{ minHeight: 50, width: "100%", display: "block" }}
-          />
-        ) : (
-          <div
-            data-ad-slot={slot || "unset"}
-            style={{
-              width: "100%",
-              height: 50,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 4,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 2,
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 11, fontWeight: 500 }}>
-              Google AdSense — 320 × 50 Mobile Anchor
-            </span>
-            {missingVar && (
-              <span style={{ color: "#fca5a5", fontSize: 9, fontFamily: "monospace" }}>
-                env missing: {missingVar}
-              </span>
-            )}
-          </div>
-        )}
+        <GoogleAdUnit
+          clientId={unit.clientId}
+          slot={unit.slot}
+          format="horizontal"
+          style={{ minHeight: 50, width: "100%", display: "block" }}
+        />
       </div>
     </div>
   );

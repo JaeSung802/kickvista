@@ -761,7 +761,7 @@ export default async function MyPage({
             )}
 
             {/* Ad slot */}
-            <AdSidebar slot="mypage-sidebar" />
+            <AdSidebar />
           </div>
         </div>
       </div>

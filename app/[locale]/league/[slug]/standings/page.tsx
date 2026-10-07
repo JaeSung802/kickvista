@@ -282,9 +282,7 @@ export default async function LeagueStandingsPage({
       </div>
 
       {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        <AdSlot slotId={`league-${slug}-standings-top`} size="leaderboard" />
-      </div>
+      <AdSlot slotId={`league-${slug}-standings-top`} size="leaderboard" wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* Page title */}
@@ -398,15 +396,11 @@ export default async function LeagueStandingsPage({
           </div>
 
           {/* Sidebar */}
-          <div className="flex flex-col gap-6">
-            <AdSlot slotId={`league-${slug}-standings-sidebar`} size="rectangle" />
-          </div>
+          <AdSlot slotId={`league-${slug}-standings-sidebar`} size="rectangle" wrapperClassName="flex flex-col gap-6" />
         </div>
 
         {/* Bottom ad */}
-        <div className="mt-10">
-          <AdSlot slotId={`league-${slug}-standings-bottom`} size="leaderboard" />
-        </div>
+        <AdSlot slotId={`league-${slug}-standings-bottom`} size="leaderboard" wrapperClassName="mt-10" />
       </div>
     </main>
   );

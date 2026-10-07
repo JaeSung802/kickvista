@@ -302,9 +302,7 @@ export default async function AttendancePage({
       </div>
 
       {/* ── Top ad ──────────────────────────────────────────────────────── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <AdBanner slot="attendance-top" />
-      </div>
+      <AdBanner wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* ── Two-column grid: main + sidebar ─────────────────────────── */}
@@ -414,7 +412,7 @@ export default async function AttendancePage({
             </div>
 
             {/* Sidebar ad */}
-            <AdSidebar slot="attendance-sidebar" />
+            <AdSidebar />
           </div>
         </div>
 
@@ -483,7 +481,7 @@ export default async function AttendancePage({
         </section>
 
         {/* ── Bottom ad ───────────────────────────────────────────────── */}
-        <AdBanner slot="attendance-bottom" />
+        <AdBanner />
       </div>
     </main>
   );

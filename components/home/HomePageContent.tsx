@@ -16,6 +16,7 @@ import type { PostListItem } from "@/lib/community/actions";
 import NoticeWidget from "./NoticeWidget";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
+import { getAdUnit } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
 import StandingsMiniClient from "./StandingsMiniClient";
@@ -516,8 +517,9 @@ export default function HomePageContent({
   viewFilter,
 }: HomePageContentProps) {
   const isKo = locale === "ko";
-  const adBanner = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000";
-  const adRect   = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111";
+  // Top banner's two-level wrapper (border strip + container) must vanish
+  // with the ad, so it is gated here rather than via `wrapperClassName`.
+  const hasBannerAd = getAdUnit("banner") !== null;
 
   const uniqueDates = [...new Set(matches.map((m) => m.date ?? "").filter(Boolean))].sort();
   const validDate   = dateFilter && uniqueDates.includes(dateFilter) ? dateFilter : undefined;
@@ -544,11 +546,13 @@ export default function HomePageContent({
   return (
     <>
       {/* ── Top ad ── */}
-      <div className="bg-gray-50 border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <AdBanner slot={adBanner} />
+      {hasBannerAd && (
+        <div className="bg-gray-50 border-b border-gray-200">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <AdBanner />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── Main 3-col portal layout ── */}
       <div className="bg-gray-50 min-h-screen">
@@ -654,7 +658,7 @@ export default function HomePageContent({
               </section>
 
               {/* Mid ad */}
-              <AdBanner slot={adBanner} />
+              <AdBanner />
 
               {/* Community Hot Posts */}
               <section>
@@ -686,7 +690,7 @@ export default function HomePageContent({
                 </div>
               </section>
 
-              <AdBanner slot={adBanner} />
+              <AdBanner />
             </div>
 
             {/* ── RIGHT — sidebar ── */}
@@ -746,7 +750,7 @@ export default function HomePageContent({
               </a>
 
               {/* Sticky ad */}
-              <AdSidebar slot={adRect} />
+              <AdSidebar />
             </div>
           </div>
         </div>

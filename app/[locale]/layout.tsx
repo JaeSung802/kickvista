@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import AdAnchor from "@/components/ads/AdAnchor";
+import { getAdUnit } from "@/lib/ads/config";
 import SettlementModal from "@/components/notifications/SettlementModal";
 import { getDictionary, isValidLocale, type Locale } from "@/lib/i18n";
 import { getServerUser, getServerProfile } from "@/lib/auth";
@@ -82,22 +83,26 @@ export default async function LocaleLayout({
     }
   }
 
+  // null unless production + ADSENSE_ENABLED + valid client/anchor slot IDs
+  const anchorAd = getAdUnit("anchor");
+
   return (
     <>
       <Navbar locale={locale as Locale} user={navUser} />
       {/*
        * pb-14 md:pb-0 — reserves 56px at the bottom on mobile so the sticky
        * AdAnchor never covers the last line of body content or the footer.
-       * On desktop the anchor is hidden, so no padding is needed.
+       * Only when the anchor actually renders; on desktop it is hidden, so
+       * no padding is needed.
        */}
-      <div className="bg-gray-50 min-h-screen pb-14 md:pb-0">
+      <div className={`bg-gray-50 min-h-screen${anchorAd ? " pb-14 md:pb-0" : ""}`}>
         {children}
       </div>
       <Footer locale={locale as Locale} />
       {/* Settlement notification — renders null on server, checks for wins on client */}
       {supabaseUser && <SettlementModal locale={locale as Locale} />}
-      {/* Mobile sticky anchor ad — reads NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR internally */}
-      <AdAnchor />
+      {/* Mobile sticky anchor ad — NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR, resolved above */}
+      {anchorAd && <AdAnchor unit={anchorAd} />}
     </>
   );
 }
