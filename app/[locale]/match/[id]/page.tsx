@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import MatchScoreHeader from "@/components/match/MatchScoreHeader";
@@ -12,6 +13,7 @@ import { buildMatchStandingsView } from "@/lib/match/standings";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
 import { getAnalysesByFixture } from "@/lib/analysis/db";
 import MatchStandingsTable from "@/components/match/MatchStandingsTable";
+import MatchStandingsSkeleton from "@/components/match/MatchStandingsSkeleton";
 import MatchHeadToHead from "@/components/match/MatchHeadToHead";
 import MatchAIAnalysis from "@/components/match/MatchAIAnalysis";
 import MatchRecap from "@/components/match/MatchRecap";
@@ -601,11 +603,13 @@ export default async function MatchDetailPage({
                     {t.tabs.standings}
                   </h3>
                   {standingsView && (
-                    <MatchStandingsTable
-                      view={standingsView}
-                      locale={loc}
-                      competitionName={"leagueName" in match ? match.leagueName : null}
-                    />
+                    <Suspense fallback={<MatchStandingsSkeleton view={standingsView} />}>
+                      <MatchStandingsTable
+                        view={standingsView}
+                        locale={loc}
+                        competitionName={"leagueName" in match ? match.leagueName : null}
+                      />
+                    </Suspense>
                   )}
                 </section>
               )}
