@@ -1,6 +1,8 @@
 /**
  * Cron endpoint: Google News RSS → Claude AI 요약 → 커뮤니티 자동 포스팅
- * Schedule: 매시 정각 (0 * * * *) — vercel.json 참고
+ * Schedule: 현재 Vercel cron에 등록되어 있지 않음 (vercel.json에서 제거됨).
+ *   이 endpoint는 인증된 수동 실행 또는 향후 스케줄 재등록을 위해 유지합니다.
+ *   처리 흐름은 변경하지 않았습니다.
  *
  * Flow:
  *  1. rss-parser로 Google News RSS 수집 (손흥민, 토트넘, 프리미어리그)
