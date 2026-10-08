@@ -241,9 +241,14 @@ function extractImageUrl(item: any): string | null {
 // ─── Cron handler ─────────────────────────────────────────────────────────────
 
 export async function GET(request: NextRequest) {
-  const authHeader = request.headers.get("authorization");
+  // Fail closed: without a configured secret the job never runs, so the
+  // endpoint can't be triggered anonymously (RSS + Anthropic cost, posting).
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret) {
+    return NextResponse.json({ error: "Cron is not configured." }, { status: 503 });
+  }
+  const authHeader = request.headers.get("authorization");
+  if (authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -319,7 +324,6 @@ export async function GET(request: NextRequest) {
         // worldcup 카테고리는 kwPrefix([월드컵])로 커버되므로 [KOR] 중복 생략
         const korPrefix  = isKorea && category !== "worldcup-2026" ? "[KOR] " : "";
         const finalTitle = `${kwPrefix}${ddayPrefix}${korPrefix}${post.title}`.slice(0, 120);
-        const slug       = titleToSlug(finalTitle); // DB migration 후 사용: slug 컬럼에 저장
 
         // DB insert
         const { error: dbError } = await supabase.from("community_posts").insert({
