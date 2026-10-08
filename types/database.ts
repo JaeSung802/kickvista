@@ -227,7 +227,12 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      increment_post_view: {
+        Args: { p_post_id: string };
+        Returns: undefined;
+      };
+    };
     Enums: Record<string, never>;
   };
 };

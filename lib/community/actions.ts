@@ -266,13 +266,13 @@ export async function getPost(id: string): Promise<PostDetail | null> {
 
   if (error || !data) return null;
 
-  // Fire-and-forget view increment
-  supabase
-    .from("community_posts")
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ view_count: ((data as any).view_count ?? 0) + 1 })
-    .eq("id", id)
-    .then(() => {});
+  // Atomic view increment via SECURITY DEFINER RPC (no UPDATE privilege on
+  // community_posts needed). A failure must never block rendering the post.
+  try {
+    await supabase.rpc("increment_post_view", { p_post_id: id });
+  } catch {
+    // ignore — the view count is best-effort
+  }
 
   let isLikedByUser = false;
   if (user) {

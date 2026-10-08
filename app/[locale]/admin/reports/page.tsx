@@ -73,6 +73,8 @@ export default async function AdminReportsPage({
   let reports: ReportRow[] = [];
   let total = 0;
   let openCount = 0;
+  // true when either report query failed — distinct from a successful empty result
+  let loadFailed = false;
 
   try {
     const supabase = await createClient();
@@ -88,7 +90,8 @@ export default async function AdminReportsPage({
            post:community_posts!post_id(id, title)`
         );
       if (statusFilter !== "all") q = q.eq("status", statusFilter);
-      const { data } = await q;
+      const { data, error } = await q;
+      if (error) throw new Error("post reports query failed");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (data as any[] ?? []).map((r: any) => {
         const reporter = Array.isArray(r.reporter) ? r.reporter[0] : r.reporter;
@@ -119,7 +122,8 @@ export default async function AdminReportsPage({
            comment:community_comments!comment_id(id, content, post_id)`
         );
       if (statusFilter !== "all") q = q.eq("status", statusFilter);
-      const { data } = await q;
+      const { data, error } = await q;
+      if (error) throw new Error("comment reports query failed");
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       return (data as any[] ?? []).map((r: any) => {
         const reporter = Array.isArray(r.reporter) ? r.reporter[0] : r.reporter;
@@ -153,7 +157,11 @@ export default async function AdminReportsPage({
     openCount  = merged.filter((r) => r.status === "open").length;
     reports    = merged.slice(offset, offset + PAGE_SIZE);
   } catch {
-    // Show empty state
+    // Never surface the raw Supabase error — show the generic failure state.
+    loadFailed = true;
+    reports = [];
+    total = 0;
+    openCount = 0;
   }
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -300,7 +308,13 @@ export default async function AdminReportsPage({
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {reports.length === 0 ? (
+        {loadFailed ? (
+          <div role="alert" style={{ textAlign: "center", color: "#b91c1c", padding: "60px 0", fontSize: 14 }}>
+            {isKo
+              ? "신고 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+              : "Failed to load reports. Please try again later."}
+          </div>
+        ) : reports.length === 0 ? (
           <div style={{ textAlign: "center", color: "#6b7280", padding: "60px 0", fontSize: 14 }}>
             {isKo ? "신고 내역이 없습니다." : "No reports found."}
           </div>
