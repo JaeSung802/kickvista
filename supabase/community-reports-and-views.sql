@@ -103,8 +103,8 @@ create index if not exists community_comment_reports_created_idx
 
 -- ─── 5. Table privileges: anon gets nothing ──────────────────────
 
-revoke all on table public.community_post_reports    from public, anon;
-revoke all on table public.community_comment_reports from public, anon;
+revoke all on table public.community_post_reports    from public, anon, authenticated;
+revoke all on table public.community_comment_reports from public, anon, authenticated;
 grant select, insert, update, delete on table public.community_post_reports    to authenticated;
 grant select, insert, update, delete on table public.community_comment_reports to authenticated;
 
@@ -131,6 +131,9 @@ create policy "community_post_reports: insert"
   to authenticated
   with check (
     reporter_id = auth.uid()
+    and status = 'open'
+    and reviewed_at is null
+    and reviewed_by is null
     and exists (
       select 1 from public.community_posts p
       where p.id = community_post_reports.post_id
@@ -174,6 +177,9 @@ create policy "community_comment_reports: insert"
   to authenticated
   with check (
     reporter_id = auth.uid()
+    and status = 'open'
+    and reviewed_at is null
+    and reviewed_by is null
     and exists (
       select 1 from public.community_comments c
       where c.id = community_comment_reports.comment_id
