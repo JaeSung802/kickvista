@@ -51,7 +51,7 @@ const CATEGORY_META: Record<
 };
 
 const ALL_CATEGORIES: PostCategory[] = [
-  "worldcup-2026", "match-discussion", "transfer-news", "tactics", "highlights", "predictions", "general",
+  "match-discussion", "transfer-news", "tactics", "highlights", "predictions", "general",
 ];
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -71,7 +71,7 @@ export default async function LatestPostsPage({
   const user = await getServerUser();
   const isLoggedIn = !!user;
 
-  const activeCategory = (sp.category as PostCategory | undefined) ?? null;
+  const activeCategory = sp.category && (ALL_CATEGORIES as string[]).includes(sp.category) ? (sp.category as PostCategory) : null;
   const activePage = Math.max(1, parseInt(sp.page ?? "1", 10));
 
   const { posts, total, hasMore } = await listLatestPosts({

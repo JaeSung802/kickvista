@@ -98,7 +98,7 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
     : BASE_CATEGORIES;
 
   const resolvedInitial = (
-    initialCategory && Object.keys(CATEGORY_META).includes(initialCategory)
+    initialCategory && (ALL_CATEGORIES as string[]).includes(initialCategory)
       ? initialCategory as PostCategory
       : null
   );

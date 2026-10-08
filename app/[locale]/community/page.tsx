@@ -8,8 +8,6 @@ import { getServerUser } from "@/lib/auth";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
 import PostCard from "@/components/community/PostCard";
-// ssr:false dynamic import는 Client Component 안에서만 가능 — WorldCupLoaders에서 담당
-import { WorldCupWidgetDynamic as WorldCupWidget, WorldCupInfoPanelDynamic as WorldCupInfoPanel } from "@/components/worldcup/WorldCupLoaders";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { listPosts } from "@/lib/community/actions";
 import { listHotPosts } from "@/lib/community/hotPosts";
@@ -27,7 +25,7 @@ export async function generateMetadata({
   const { locale }   = await params;
   const { category } = await searchParams;
   if (!isValidLocale(locale)) return {};
-  return buildCommunityMetadata(locale as Locale, category);
+  return buildCommunityMetadata(locale as Locale, toActiveCategory(category) ?? undefined);
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -61,8 +59,14 @@ const CATEGORY_META: Record<
 };
 
 const ALL_CATEGORIES: PostCategory[] = [
-  "worldcup-2026", "match-discussion", "transfer-news", "tactics", "highlights", "predictions", "general",
+  "match-discussion", "transfer-news", "tactics", "highlights", "predictions", "general",
 ];
+
+// Only user-selectable categories filter the list; anything else (incl. the
+// retired worldcup-2026) falls back to "all posts".
+function toActiveCategory(value: string | undefined): PostCategory | null {
+  return value && (ALL_CATEGORIES as string[]).includes(value) ? (value as PostCategory) : null;
+}
 
 // ─── Team boards ──────────────────────────────────────────────────────────────
 
@@ -195,7 +199,7 @@ export default async function CommunityPage({
   const user   = await getServerUser();
   const isLoggedIn = !!user;
 
-  const activeCategory = (sp.category as PostCategory | undefined) ?? null;
+  const activeCategory = toActiveCategory(sp.category);
   const activeSort     = (sp.sort as SortKey | undefined) ?? "hot";
   const activePage     = Math.max(1, parseInt(sp.page ?? "1", 10));
 
@@ -314,11 +318,6 @@ export default async function CommunityPage({
               </div>
             </div>
 
-            {/* 월드컵 정보 패널 — worldcup-2026 탭 선택 시 표시 */}
-            {activeCategory === "worldcup-2026" && (
-              <WorldCupInfoPanel isKo={isKo} />
-            )}
-
             {/* Pinned posts */}
             {pinnedPosts.length > 0 && (
               <section>
@@ -363,12 +362,8 @@ export default async function CommunityPage({
               />
               {regularPosts.length === 0 ? (
                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-12 text-center">
-                  <span className="text-4xl">{activeCategory === "worldcup-2026" ? "🏆" : "⚽"}</span>
-                  <p className="text-gray-400 text-sm mt-3">
-                    {activeCategory === "worldcup-2026"
-                      ? (isKo ? "월드컵 관련 글을 준비 중입니다. 잠시 후 다시 확인해주세요!" : "World Cup posts are being prepared. Check back soon!")
-                      : tx.noPosts}
-                  </p>
+                  <span className="text-4xl">⚽</span>
+                  <p className="text-gray-400 text-sm mt-3">{tx.noPosts}</p>
                   {isLoggedIn && (
                     <a
                       href={`/${loc}/community/write`}
@@ -459,9 +454,6 @@ export default async function CommunityPage({
               </div>
               <span className="text-xs font-semibold text-amber-700 shrink-0">{isKo ? "보기" : "View"} →</span>
             </a>
-
-            {/* 월드컵 D-Day 위젯 */}
-            <WorldCupWidget locale={loc} isKo={isKo} />
 
             {/* Community stats */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm grid grid-cols-3 divide-x divide-gray-100 overflow-hidden">
