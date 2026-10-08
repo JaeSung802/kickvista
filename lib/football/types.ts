@@ -171,7 +171,45 @@ export interface H2HRecord {
   awayTeamLogoUrl: string | null;
   homeScore:       number | null;  // null for NS/live — never coerced to 0
   awayScore:       number | null;
-  result?:         "home" | "away" | "draw"; // set only when FT/AET/PEN + both scores non-null
+  result?:         "home" | "away" | "draw"; // set only when the outcome is decided — see resolveH2HOutcome
+  /** API `teams.{home|away}.winner === true` → that team's ID; null when not explicit. */
+  winnerTeamId?:   number | null;
+  /** Shoot-out score (`score.penalty`); null unless the API sent a number. */
+  penaltyHome?:    number | null;
+  penaltyAway?:    number | null;
+  season?:         number | null;
+  round?:          string | null;
+}
+
+const H2H_FINISHED = new Set(["FT", "AET", "PEN"]);
+const isScore = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Single source of truth for an H2H record's outcome (used for both each
+ * record's `result` and the H2H summary). Only FT/AET/PEN are decided:
+ *   1. explicit API winner (`winnerTeamId`, must be one of the two sides)
+ *   2. PEN with both shoot-out scores valid and different
+ *   3. full-time score (`goals`, which already includes extra time)
+ *   4. level score with no winner → draw
+ * Returns null when the outcome can't be determined (never guessed).
+ */
+export function resolveH2HOutcome(m: H2HRecord): { result: "home" | "away" | "draw"; winnerTeamId: number | null } | null {
+  if (!H2H_FINISHED.has(m.status)) return null;
+  const w = m.winnerTeamId;
+  if (typeof w === "number" && w > 0 && (w === m.homeTeamId || w === m.awayTeamId) && m.homeTeamId !== m.awayTeamId) {
+    return { result: w === m.homeTeamId ? "home" : "away", winnerTeamId: w };
+  }
+  if (m.status === "PEN" && isScore(m.penaltyHome) && isScore(m.penaltyAway) && m.penaltyHome !== m.penaltyAway) {
+    return m.penaltyHome > m.penaltyAway
+      ? { result: "home", winnerTeamId: m.homeTeamId }
+      : { result: "away", winnerTeamId: m.awayTeamId };
+  }
+  if (isScore(m.homeScore) && isScore(m.awayScore)) {
+    if (m.homeScore > m.awayScore) return { result: "home", winnerTeamId: m.homeTeamId };
+    if (m.awayScore > m.homeScore) return { result: "away", winnerTeamId: m.awayTeamId };
+    return { result: "draw", winnerTeamId: null };
+  }
+  return null;
 }
 
 export interface H2HData {

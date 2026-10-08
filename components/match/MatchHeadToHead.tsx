@@ -1,9 +1,14 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { H2HData, Team } from "@/lib/football/types";
 import type { Locale } from "@/lib/i18n";
-import { LEAGUE_IDS } from "@/lib/football/constants";
+import { buildMatchH2HView, type H2HPerspectiveResult, type H2HRowView, type H2HTeamView } from "@/lib/match/h2h";
 
-const SUPPORTED_LEAGUE_IDS = new Set(LEAGUE_IDS);
+// ---------------------------------------------------------------------------
+// Phase 4-D6: H2H tab. All data/judgement comes from `buildMatchH2HView`
+// (outcomes via resolveH2HOutcome, KST dates, localized names, gated links,
+// ready-made aria sentences) — this file only renders it. Server Component.
+// ---------------------------------------------------------------------------
 
 interface MatchHeadToHeadProps {
   data: H2HData;
@@ -12,221 +17,130 @@ interface MatchHeadToHeadProps {
   locale: Locale;
 }
 
-export default function MatchHeadToHead({
-  data,
-  homeTeam,
-  awayTeam,
-  locale,
-}: MatchHeadToHeadProps) {
-  const isKo = locale === "ko";
+const RESULT_BADGE: Record<Locale, Record<H2HPerspectiveResult, string>> = {
+  ko: { win: "승", draw: "무", loss: "패" },
+  en: { win: "W", draw: "D", loss: "L" },
+};
+const RESULT_STYLE: Record<H2HPerspectiveResult, string> = {
+  win: "bg-emerald-600 text-white",
+  draw: "bg-gray-200 text-gray-700",
+  loss: "bg-red-500 text-white",
+};
 
-  // Summary ordered relative to the current match's home/away roles
-  const homeWins = data.team1Id === homeTeam.id ? data.summary.team1Wins : data.summary.team2Wins;
-  const awayWins = data.team1Id === homeTeam.id ? data.summary.team2Wins : data.summary.team1Wins;
-  const draws    = data.summary.draws;
-  const total    = homeWins + awayWins + draws;
+function Logo({ team }: { team: H2HTeamView }) {
+  return team.logo ? (
+    <Image src={team.logo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" unoptimized />
+  ) : (
+    <span className="h-[18px] w-[18px] shrink-0" />
+  );
+}
 
-  const homeName = isKo ? (homeTeam.nameKo ?? homeTeam.name) : homeTeam.name;
-  const awayName = isKo ? (awayTeam.nameKo ?? awayTeam.name) : awayTeam.name;
+function RowContent({ row, locale }: { row: H2HRowView; locale: Locale }) {
+  return (
+    <div aria-hidden="true" className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-4 py-3">
+      {/* Historical home side */}
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Logo team={row.home} />
+        <span className={`min-w-0 truncate text-xs text-gray-900 ${row.homeWon ? "font-semibold" : "font-normal"}`}>{row.home.name}</span>
+      </div>
 
-  if (data.matches.length === 0) {
+      {/* Score / status / date / league */}
+      <div className="flex shrink-0 flex-col items-center gap-0.5 whitespace-nowrap">
+        <div className="flex items-center gap-1.5">
+          {row.perspectiveResult && (
+            <span className={`inline-flex h-4 min-w-4 items-center justify-center rounded px-1 text-[10px] font-bold leading-none ${RESULT_STYLE[row.perspectiveResult]}`}>
+              {RESULT_BADGE[locale][row.perspectiveResult]}
+            </span>
+          )}
+          <span className="text-sm font-bold tabular-nums tracking-wide text-gray-900">
+            {row.homeScoreText}–{row.awayScoreText}
+          </span>
+        </div>
+        {row.statusLabel && (
+          <span className="rounded-full bg-gray-100 px-1.5 text-[10px] font-semibold leading-4 text-gray-600">
+            {row.statusLabel}
+            {row.penaltyScore && <span className="tabular-nums"> {row.penaltyScore.home}–{row.penaltyScore.away}</span>}
+          </span>
+        )}
+        <span className="text-[10px] tabular-nums text-gray-400">{row.dateText}</span>
+        <span className="max-w-[7rem] truncate text-[9px] text-gray-400">{row.leagueName}</span>
+      </div>
+
+      {/* Historical away side */}
+      <div className="flex min-w-0 items-center justify-end gap-1.5">
+        <span className={`min-w-0 truncate text-right text-xs text-gray-900 ${row.awayWon ? "font-semibold" : "font-normal"}`}>{row.away.name}</span>
+        <Logo team={row.away} />
+      </div>
+    </div>
+  );
+}
+
+// Label wraps as one text flow (whole words / Korean eojeol), up to 2 lines; all
+// three share the 2-line min height so the numbers stay aligned.
+function SummaryStat({ count, label, className }: { count: number; label: string; className: string }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center">
+      <span className={`shrink-0 text-[28px] font-extrabold leading-tight tabular-nums ${className}`}>{count}</span>
+      <span className="mt-1 line-clamp-2 min-h-8 w-full break-keep wrap-break-word text-center text-[11px] leading-4 text-gray-500">
+        {label}
+      </span>
+    </div>
+  );
+}
+
+export default function MatchHeadToHead({ data, homeTeam, awayTeam, locale }: MatchHeadToHeadProps) {
+  const ko = locale === "ko";
+  const view = buildMatchH2HView({ data, currentHomeTeam: homeTeam, currentAwayTeam: awayTeam, locale });
+  const winsSuffix = ko ? " 승" : " wins";
+
+  if (view.matchCount === 0 || view.rows.length === 0) {
     return (
-      <div
-        style={{
-          backgroundColor: "#ffffff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 12,
-          padding: "40px 24px",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: 10,
-          textAlign: "center",
-        }}
-      >
-        <span style={{ fontSize: 32 }}>⚽</span>
-        <p style={{ color: "#9ca3af", fontSize: 13, margin: 0 }}>
-          {isKo
-            ? "표시할 역대 맞대결 기록이 없습니다."
-            : "No head-to-head records are available."}
+      <div className="flex flex-col items-center gap-2.5 rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
+        <span aria-hidden="true" className="text-[32px]">⚽</span>
+        <p className="m-0 text-[13px] text-gray-400">
+          {ko ? "표시할 역대 맞대결 기록이 없습니다." : "No head-to-head records are available."}
         </p>
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-
-      {/* Summary bar */}
-      <div
-        style={{
-          backgroundColor: "#ffffff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 12,
-          padding: "20px 24px",
-        }}
-      >
-        <p style={{ color: "#9ca3af", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", margin: "0 0 14px" }}>
-          {isKo ? `최근 ${total}경기 맞대결` : `Last ${total} meetings`}
-        </p>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <p style={{ fontSize: 28, fontWeight: 800, color: "#059669", margin: 0 }}>{homeWins}</p>
-            <p style={{ fontSize: 11, color: "#6b7280", margin: "4px 0 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {homeName} {isKo ? "승" : "W"}
-            </p>
-          </div>
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <p style={{ fontSize: 28, fontWeight: 800, color: "#6b7280", margin: 0 }}>{draws}</p>
-            <p style={{ fontSize: 11, color: "#6b7280", margin: "4px 0 0" }}>
-              {isKo ? "무승부" : "Draw"}
-            </p>
-          </div>
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <p style={{ fontSize: 28, fontWeight: 800, color: "#2563eb", margin: 0 }}>{awayWins}</p>
-            <p style={{ fontSize: 11, color: "#6b7280", margin: "4px 0 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {awayName} {isKo ? "승" : "W"}
-            </p>
-          </div>
+    <div className="flex flex-col gap-4">
+      {/* Summary — numbers + text labels carry the meaning; the bar is decorative. */}
+      <div className="rounded-xl border border-gray-200 bg-white px-6 py-5">
+        <p className="mb-3.5 mt-0 text-[11px] font-bold uppercase tracking-wide text-gray-400">{view.summaryTitle}</p>
+        <div className="flex items-start gap-3">
+          <SummaryStat count={view.homeWins} label={`${view.homeTeam.name}${winsSuffix}`} className="text-emerald-600" />
+          <SummaryStat count={view.draws} label={ko ? "무승부" : "Draws"} className="text-gray-500" />
+          <SummaryStat count={view.awayWins} label={`${view.awayTeam.name}${winsSuffix}`} className="text-blue-600" />
         </div>
-
-        {total > 0 && (
-          <div style={{ height: 6, backgroundColor: "#f3f4f6", borderRadius: 999, overflow: "hidden", display: "flex", marginTop: 16 }}>
-            <div style={{ width: `${Math.round((homeWins / total) * 100)}%`, background: "#059669", borderRadius: "999px 0 0 999px" }} />
-            <div style={{ width: `${Math.round((draws / total) * 100)}%`, background: "#d1d5db" }} />
-            <div style={{ width: `${Math.round((awayWins / total) * 100)}%`, background: "#2563eb", borderRadius: "0 999px 999px 0" }} />
-          </div>
-        )}
+        <div aria-hidden="true" className="mt-4 flex h-1.5 overflow-hidden rounded-full bg-gray-100">
+          <div className="bg-emerald-600" style={{ width: `${view.ratios.homeWins}%` }} />
+          <div className="bg-gray-300" style={{ width: `${view.ratios.draws}%` }} />
+          <div className="bg-blue-600" style={{ width: `${view.ratios.awayWins}%` }} />
+        </div>
       </div>
 
-      {/* Match records — historical home/away positions preserved */}
-      <div
-        style={{
-          backgroundColor: "#ffffff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 12,
-          overflow: "hidden",
-        }}
-      >
-        {data.matches.map((m, idx) => {
-          const winnerTeamId =
-            m.homeScore !== null && m.awayScore !== null && m.homeScore !== m.awayScore
-              ? m.homeScore > m.awayScore ? m.homeTeamId : m.awayTeamId
-              : null;
-
-          // Resolve display name — ID-based lookup, fallback to raw string
-          const recHomeName =
-            m.homeTeamId === homeTeam.id
-              ? (isKo ? (homeTeam.nameKo ?? homeTeam.name) : homeTeam.name)
-              : m.homeTeamId === awayTeam.id
-              ? (isKo ? (awayTeam.nameKo ?? awayTeam.name) : awayTeam.name)
-              : m.homeTeam;
-
-          const recAwayName =
-            m.awayTeamId === homeTeam.id
-              ? (isKo ? (homeTeam.nameKo ?? homeTeam.name) : homeTeam.name)
-              : m.awayTeamId === awayTeam.id
-              ? (isKo ? (awayTeam.nameKo ?? awayTeam.name) : awayTeam.name)
-              : m.awayTeam;
-
-          // Logo — prefer team prop, then raw API logo
-          const recHomeLogo =
-            m.homeTeamId === homeTeam.id
-              ? (homeTeam.logo ?? m.homeTeamLogoUrl)
-              : m.homeTeamId === awayTeam.id
-              ? (awayTeam.logo ?? m.homeTeamLogoUrl)
-              : m.homeTeamLogoUrl;
-
-          const recAwayLogo =
-            m.awayTeamId === homeTeam.id
-              ? (homeTeam.logo ?? m.awayTeamLogoUrl)
-              : m.awayTeamId === awayTeam.id
-              ? (awayTeam.logo ?? m.awayTeamLogoUrl)
-              : m.awayTeamLogoUrl;
-
-          const safeHref = SUPPORTED_LEAGUE_IDS.has(m.leagueId)
-            ? `/${locale}/match/${m.fixtureId}`
-            : undefined;
-
-          const rowContent = (
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr auto 1fr",
-                alignItems: "center",
-                padding: "12px 16px",
-                borderBottom: idx < data.matches.length - 1 ? "1px solid #f3f4f6" : "none",
-                gap: 8,
-              }}
-            >
-              {/* Home team (historical) */}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                {recHomeLogo ? (
-                  <Image src={recHomeLogo} alt={recHomeName} width={18} height={18} style={{ objectFit: "contain", flexShrink: 0 }} unoptimized />
-                ) : (
-                  <span style={{ fontSize: 14, flexShrink: 0 }}>⚽</span>
-                )}
-                <span
-                  style={{
-                    fontSize: 12,
-                    fontWeight: winnerTeamId === m.homeTeamId ? 600 : 400,
-                    color: "#111827",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {recHomeName}
-                </span>
+      {/* Matches — historical home/away positions preserved */}
+      <ul role="list" className="m-0 list-none divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white p-0">
+        {view.rows.map((row) => (
+          <li key={row.key}>
+            {row.href ? (
+              <Link
+                href={row.href}
+                aria-label={row.ariaLabel}
+                className="block text-inherit no-underline hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600"
+              >
+                <RowContent row={row} locale={locale} />
+              </Link>
+            ) : (
+              <div role="group" aria-label={row.ariaLabel}>
+                <RowContent row={row} locale={locale} />
               </div>
-
-              {/* Score + date + league */}
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, flexShrink: 0 }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: "#111827", letterSpacing: "0.05em" }}>
-                  {m.homeScore !== null && m.awayScore !== null
-                    ? `${m.homeScore}–${m.awayScore}`
-                    : "–"}
-                </span>
-                <span style={{ fontSize: 10, color: "#9ca3af" }}>
-                  {m.date.split("T")[0]}
-                </span>
-                <span style={{ fontSize: 9, color: "#d1d5db", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {m.leagueName}
-                </span>
-              </div>
-
-              {/* Away team (historical) */}
-              <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, justifyContent: "flex-end" }}>
-                <span
-                  style={{
-                    fontSize: 12,
-                    fontWeight: winnerTeamId === m.awayTeamId ? 600 : 400,
-                    color: "#111827",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {recAwayName}
-                </span>
-                {recAwayLogo ? (
-                  <Image src={recAwayLogo} alt={recAwayName} width={18} height={18} style={{ objectFit: "contain", flexShrink: 0 }} unoptimized />
-                ) : (
-                  <span style={{ fontSize: 14, flexShrink: 0 }}>⚽</span>
-                )}
-              </div>
-            </div>
-          );
-
-          return safeHref ? (
-            <a key={m.fixtureId} href={safeHref} style={{ textDecoration: "none", display: "block", color: "inherit" }}>
-              {rowContent}
-            </a>
-          ) : (
-            <div key={m.fixtureId}>{rowContent}</div>
-          );
-        })}
-      </div>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

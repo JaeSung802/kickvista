@@ -634,7 +634,7 @@ export default async function MatchDetailPage({
                   H2H TAB
               ══════════════════════════════════════════════════════════════ */}
               {activeTab === "h2h" && h2hData && (
-                <section className="max-w-4xl mx-auto">
+                <section className="mx-auto w-full max-w-4xl">
                   <MatchHeadToHead
                     data={h2hData}
                     homeTeam={match.homeTeam}

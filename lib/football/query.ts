@@ -18,7 +18,8 @@
  */
 
 import { cache } from "react";
-import type { Fixture, Standings, MatchDetail, LeagueSlug, H2HData } from "./types";
+import type { Fixture, Standings, MatchDetail, LeagueSlug, H2HData, H2HRecord } from "./types";
+import { resolveH2HOutcome } from "./types";
 import type { PlayerDetail, PlayerDetailResult, SquadMembershipStatus } from "./player";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, LIVE_STATUSES } from "./constants";
 import { getFootballProvider } from "./provider";
@@ -491,52 +492,66 @@ export function countLiveByLeague(
 /**
  * Fetch and filter head-to-head records for two teams.
  *
- * Filters applied on top of the raw provider result:
- *   1. Excludes the current fixture (currentFixtureId)
+ * team1 = the current fixture's home team, team2 = its away team. Returns an
+ * empty result WITHOUT calling the provider unless both IDs are distinct
+ * positive integers. Filters applied on top of the raw provider result:
+ *   1. Excludes the current fixture (only when currentFixtureId is valid)
  *   2. Only FT / AET / PEN results (completed matches)
  *   3. Both scores must be non-null
  *   4. Exact team pair — both homeTeamId and awayTeamId must be {team1Id, team2Id}
  *      (eliminates third-team matches that happen to involve one of the two teams)
- * Sorts by date desc, slices to 10, then recalculates the summary.
+ *   5. One record per fixtureId (first occurrence kept)
+ * Sorts by date desc (stable; invalid dates last), slices to 10, then derives
+ * each record's `result` AND the summary from the same `resolveH2HOutcome`
+ * (explicit winner → shoot-out → score), so a PEN win is never a draw.
+ * Inputs are never mutated.
  */
 export async function queryHeadToHead(
   team1Id: number,
   team2Id: number,
   currentFixtureId: number,
 ): Promise<H2HData> {
+  const empty: H2HData = { team1Id, team2Id, matches: [], summary: { team1Wins: 0, team2Wins: 0, draws: 0 } };
+  const isId = (n: number) => Number.isInteger(n) && n > 0;
+  if (!isId(team1Id) || !isId(team2Id) || team1Id === team2Id) return empty;
   try {
     const raw = await getFootballProvider().fetchHeadToHead(team1Id, team2Id);
+    const excludeId = isId(currentFixtureId) ? currentFixtureId : null;
 
-    const filtered = raw.matches.filter(
-      (m) =>
-        m.fixtureId !== currentFixtureId &&
-        FINISHED_SET.has(m.status) &&
-        m.homeScore !== null &&
-        m.awayScore !== null &&
-        (
-          (m.homeTeamId === team1Id && m.awayTeamId === team2Id) ||
-          (m.homeTeamId === team2Id && m.awayTeamId === team1Id)
-        ),
-    );
+    const seen = new Set<number>();
+    const filtered = raw.matches.filter((m) => {
+      if (excludeId !== null && m.fixtureId === excludeId) return false;
+      if (!FINISHED_SET.has(m.status) || m.homeScore === null || m.awayScore === null) return false;
+      const isPair =
+        (m.homeTeamId === team1Id && m.awayTeamId === team2Id) ||
+        (m.homeTeamId === team2Id && m.awayTeamId === team1Id);
+      if (!isPair || seen.has(m.fixtureId)) return false;
+      seen.add(m.fixtureId);
+      return true;
+    });
 
-    filtered.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    const limited = filtered.slice(0, 10);
+    const time = (d: string) => { const t = new Date(d).getTime(); return Number.isFinite(t) ? t : -Infinity; };
+    const limited = filtered
+      .map((m, index) => ({ m, index, t: time(m.date) }))
+      .sort((a, b) => (b.t === a.t ? a.index - b.index : b.t > a.t ? 1 : -1))
+      .slice(0, 10)
+      .map(({ m }) => m);
 
     let team1Wins = 0, team2Wins = 0, draws = 0;
-    for (const m of limited) {
-      if (m.homeScore === null || m.awayScore === null) continue;
-      if (m.homeScore === m.awayScore) {
-        draws++;
-      } else {
-        const winId = m.homeScore > m.awayScore ? m.homeTeamId : m.awayTeamId;
-        if (winId === team1Id)      team1Wins++;
-        else if (winId === team2Id) team2Wins++;
-      }
-    }
+    const matches = limited.map((m) => {
+      const rest: H2HRecord = { ...m };
+      delete rest.result; // re-derived below; never trust a provider-side value
+      const outcome = resolveH2HOutcome(m);
+      if (!outcome) return rest;
+      if (outcome.result === "draw")             draws++;
+      else if (outcome.winnerTeamId === team1Id) team1Wins++;
+      else if (outcome.winnerTeamId === team2Id) team2Wins++;
+      return { ...rest, result: outcome.result };
+    });
 
-    return { team1Id, team2Id, matches: limited, summary: { team1Wins, team2Wins, draws } };
+    return { team1Id, team2Id, matches, summary: { team1Wins, team2Wins, draws } };
   } catch {
-    return { team1Id, team2Id, matches: [], summary: { team1Wins: 0, team2Wins: 0, draws: 0 } };
+    return empty;
   }
 }
 

@@ -1,4 +1,5 @@
 import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats } from "../types";
+import { resolveH2HOutcome } from "../types";
 import type { IFootballProvider } from "./types";
 import type { PlayerDetail, RawPlayerResponseItem } from "../player";
 import { normalizePlayerDetail } from "../player";
@@ -533,7 +534,7 @@ export class RealFootballProvider implements IFootballProvider {
     const matches: H2HRecord[] = [];
     let team1Wins = 0, team2Wins = 0, draws = 0;
 
-    const FINISHED_H2H = new Set(["FT", "AET", "PEN"]);
+    const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
     for (const item of raw) {
       const r       = item as Record<string, unknown>;
@@ -558,14 +559,16 @@ export class RealFootballProvider implements IFootballProvider {
       const homeScore = goals?.home ?? null;
       const awayScore = goals?.away ?? null;
 
-      let result: "home" | "away" | "draw" | undefined;
-      if (FINISHED_H2H.has(statusCode) && homeScore !== null && awayScore !== null) {
-        if (homeScore > awayScore)      result = "home";
-        else if (awayScore > homeScore) result = "away";
-        else                            result = "draw";
-      }
+      // Preserved as sent — never inferred. Winner only when exactly one side
+      // is flagged `winner === true`; shoot-out score only when numeric.
+      const homeWinner = teams?.home?.winner === true, awayWinner = teams?.away?.winner === true;
+      const winnerTeamId =
+        homeWinner !== awayWinner ? (homeWinner ? homeTeamId : awayTeamId) || null : null;
+      const penalty = (r.score as Record<string, Record<string, unknown> | undefined> | undefined)?.penalty;
+      const rawSeason = num(league?.season);
+      const rawRound  = league?.round;
 
-      matches.push({
+      const record: H2HRecord = {
         fixtureId,
         status: statusCode,
         date,
@@ -579,23 +582,23 @@ export class RealFootballProvider implements IFootballProvider {
         awayTeamLogoUrl: awayTeamLogo,
         homeScore,
         awayScore,
-        ...(result !== undefined ? { result } : {}),
-      });
+        winnerTeamId,
+        penaltyHome: num(penalty?.home),
+        penaltyAway: num(penalty?.away),
+        season: rawSeason !== null && Number.isInteger(rawSeason) && rawSeason > 0 ? rawSeason : null,
+        round: typeof rawRound === "string" && rawRound.trim() !== "" ? rawRound : null,
+      };
+      const outcome = resolveH2HOutcome(record);
+      matches.push(outcome ? { ...record, result: outcome.result } : record);
 
-      // Provider-level summary: exact pair check + score-based winId
+      // Provider-level summary: exact pair only, same outcome rule as `result`
       const isPair =
         (homeTeamId === team1Id && awayTeamId === team2Id) ||
         (homeTeamId === team2Id && awayTeamId === team1Id);
-      if (!isPair) continue;
-      if (!FINISHED_H2H.has(statusCode) || homeScore === null || awayScore === null) continue;
-
-      if (homeScore === awayScore) {
-        draws++;
-      } else {
-        const winId = homeScore > awayScore ? homeTeamId : awayTeamId;
-        if (winId === team1Id)      team1Wins++;
-        else if (winId === team2Id) team2Wins++;
-      }
+      if (!isPair || !outcome || homeScore === null || awayScore === null) continue;
+      if (outcome.result === "draw")                 draws++;
+      else if (outcome.winnerTeamId === team1Id)     team1Wins++;
+      else if (outcome.winnerTeamId === team2Id)     team2Wins++;
     }
 
     return { team1Id, team2Id, matches, summary: { team1Wins, team2Wins, draws } };
