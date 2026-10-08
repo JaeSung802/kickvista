@@ -5,8 +5,7 @@ export type PostCategory =
   | "highlights"
   | "predictions"
   | "general"
-  | "notice"
-  | "worldcup-2026";
+  | "notice";
 
 export interface PostAuthor {
   id: string;

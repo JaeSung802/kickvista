@@ -7,8 +7,7 @@ type PostCategory =
   | "highlights"
   | "predictions"
   | "general"
-  | "notice"
-  | "worldcup-2026";
+  | "notice";
 
 type CategoryOrAll = PostCategory | "all";
 
@@ -26,9 +25,7 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { key: "all",              label: "All",              labelKo: "전체" },
-  { key: "worldcup-2026",    label: "2026 World Cup",   labelKo: "2026 월드컵" },
-  { key: "match-discussion", label: "Match Discussion", labelKo: "경기 토론" },
+  { key: "all",              label: "All",              labelKo: "전체" },  { key: "match-discussion", label: "Match Discussion", labelKo: "경기 토론" },
   { key: "transfer-news",    label: "Transfer News",    labelKo: "이적 소식" },
   { key: "tactics",          label: "Tactics",          labelKo: "전술 분석" },
   { key: "highlights",       label: "Highlights",       labelKo: "하이라이트" },

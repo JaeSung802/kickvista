@@ -71,7 +71,7 @@ const USERS = [
   { nickname: "유벤투스팬",   league: "serie-a",        avatar: 11 },
   { nickname: "첼시블루스",   league: "premier-league", avatar: 21 },
   { nickname: "BVB도르트",    league: "bundesliga",     avatar: 31 },
-  { nickname: "월드컵광팬",   league: "premier-league", avatar: 41 },
+  { nickname: "축구광팬",     league: "premier-league", avatar: 41 },
   { nickname: "전술분석가",   league: "la-liga",        avatar: 51 },
   { nickname: "축구천재K",    league: "premier-league", avatar: 61 },
 ];
@@ -129,16 +129,6 @@ const COMMENTS: Record<string, string[]> = {
     "그래도 근거 있는 분석이라 설득력 있네요",
     "부상 변수가 가장 크죠 솔직히",
   ],
-  "worldcup-2026": [
-    "한국 이번엔 진짜 해볼만 하다고 봐요!",
-    "포르투갈전만 잘 버티면 16강 충분히 가능",
-    "현지 가고 싶은데 비용이 만만치 않네요 ㅠ",
-    "손흥민이 건강하게만 뛰어줘도 충분해요",
-    "가나전 3점이 절대적으로 필요하죠",
-    "북중미 대륙이라 시차 적응도 변수겠네요",
-    "이번엔 조별리그 탈락하면 안 됩니다 제발 ㅠㅠ",
-    "음... 생각보다 쉽지 않은 조 같은데요",
-  ],
   "general": [
     "정보 감사합니다 많이 도움됐어요!",
     "저도 비슷한 고민 했었는데 공감 가네요",
@@ -164,36 +154,6 @@ interface PostDraft {
 }
 
 const POST_POOL: PostDraft[] = [
-  // worldcup-2026
-  {
-    category: "worldcup-2026",
-    title: "2026 월드컵 조편성 최종 확정! 한국 조 분석",
-    content: "드디어 2026 북중미 월드컵 조편성이 확정됐습니다. 한국은 우루과이, 포르투갈, 가나와 같은 조에 편성됐는데요. 포르투갈전이 사실상 16강 진출의 분수령이 될 것 같습니다. 다들 어떻게 보시나요? 개인적으로는 가나전 승리 + 포르투갈전 무승부면 16강 가능하다고 봅니다.",
-    tags: ["월드컵2026", "조편성", "한국축구"],
-    maxViews: 48, maxLikes: 9, withImage: true,
-  },
-  {
-    category: "worldcup-2026",
-    title: "한국 16강 가능성 현실적으로 분석해봤습니다",
-    content: "2026 월드컵 기준 FIFA 랭킹과 최근 5경기 성적을 바탕으로 한국의 조별리그 통과 확률을 계산해봤습니다. 포르투갈 상대 승점 획득이 핵심 변수입니다. 손흥민의 컨디션과 김민재의 수비 안정감이 관건이 될 것 같네요. 여러분의 예측은 어떤가요?",
-    tags: ["월드컵2026", "한국축구", "16강"],
-    maxViews: 42, maxLikes: 8,
-  },
-  {
-    category: "worldcup-2026",
-    title: "북중미 월드컵 현지 관람 여행 계획 세우는 중",
-    content: "처음으로 월드컵 현지 관람을 계획 중입니다. 미국 LA와 뉴욕 경기를 보고 싶은데 티켓팅 노하우나 숙소 정보 아시는 분 계신가요? 한국 경기가 어디서 열릴지 아직 모르지만 일단 미국 비자부터 준비하고 있어요.",
-    tags: ["월드컵2026", "현지관람", "여행"],
-    maxViews: 35, maxLikes: 6,
-  },
-  {
-    category: "worldcup-2026",
-    title: "2026 월드컵 우승 후보 TOP 5 분석",
-    content: "프랑스, 잉글랜드, 브라질, 아르헨티나, 포르투갈. 개인적으로 이 다섯 팀이 2026 우승 후보라고 봅니다. 현 시점에서 프랑스 스쿼드 깊이가 압도적이고, 음바페가 다음 월드컵에서 주전으로 완전히 자리 잡으면 진짜 무서울 것 같습니다. 여러분 생각은?",
-    tags: ["월드컵2026", "우승후보", "분석"],
-    maxViews: 45, maxLikes: 9, withImage: true,
-  },
-
   // match-discussion
   {
     category: "match-discussion",
@@ -292,13 +252,6 @@ const POST_POOL: PostDraft[] = [
     tags: ["손흥민", "하이라이트", "EPL"],
     maxViews: 50, maxLikes: 10, withImage: true, teamSlug: "tottenham",
   },
-  {
-    category: "highlights",
-    title: "2026 월드컵 예선 최고의 골 모음",
-    content: "북중미 월드컵 예선에서 나온 명장면들을 정리했습니다. 브라질의 비시클킥, 아르헨티나 메시의 프리킥, 그리고 한국의 손흥민 중거리슛까지. 예선이지만 퀄리티가 본선 못지않네요.",
-    tags: ["월드컵2026", "하이라이트", "골모음"],
-    maxViews: 46, maxLikes: 9, withImage: true,
-  },
 
   // predictions
   {
@@ -314,13 +267,6 @@ const POST_POOL: PostDraft[] = [
     content: "현재 시점에서 홀란드 22골, 살라 19골로 홀란드가 앞서고 있습니다. 시즌 남은 경기 수를 고려하면 홀란드의 우위가 계속될 것으로 봅니다만, 살라의 집중력은 언제나 무섭죠. 홀란드 30골-살라 28골로 예측합니다.",
     tags: ["EPL", "득점왕", "홀란드"],
     maxViews: 35, maxLikes: 6,
-  },
-  {
-    category: "predictions",
-    title: "한국 2026 월드컵 16강 확률은 몇 %일까?",
-    content: "FIFA 랭킹과 최근 전적 등을 종합 분석한 결과 한국의 16강 진출 확률을 약 42%로 예측합니다. 포르투갈, 가나, 우루과이와 같은 조에서 최소 2위를 해야 하는데, 가나전 3점이 필수이고 우루과이전은 무승부도 나쁘지 않습니다.",
-    tags: ["한국축구", "월드컵2026", "예측"],
-    maxViews: 44, maxLikes: 8,
   },
 
   // general

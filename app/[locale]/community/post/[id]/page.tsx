@@ -23,9 +23,7 @@ const CATEGORY_META: Record<
   "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트", color: "#ef4444", bg: "rgba(239,68,68,0.1)"   },
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",       color: "#06b6d4", bg: "rgba(6,182,212,0.1)"   },
   "general":          { labelEn: "General",          labelKo: "일반",       color: "#8b949e", bg: "rgba(139,148,158,0.1)" },
-  "notice":           { labelEn: "Notice",           labelKo: "공지사항",   color: "#059669", bg: "rgba(22,163,74,0.08)"  },
-  "worldcup-2026":    { labelEn: "2026 World Cup",   labelKo: "2026 월드컵", color: "#dc2626", bg: "rgba(220,38,38,0.08)"  },
-};
+  "notice":           { labelEn: "Notice",           labelKo: "공지사항",   color: "#059669", bg: "rgba(22,163,74,0.08)"  },};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -202,6 +200,8 @@ export default async function CommunityPostPage({
           {/* Hero image */}
           {post.imageUrl && (
             <div style={{ padding: "0 28px 4px" }}>
+              {/* Native img: post images come from arbitrary external hosts (e.g. RSS), which next/image remotePatterns can't cover. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={post.imageUrl}
                 alt={post.title}

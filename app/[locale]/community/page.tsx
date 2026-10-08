@@ -17,15 +17,12 @@ import type { Metadata } from "next";
 
 export async function generateMetadata({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ category?: string }>;
 }): Promise<Metadata> {
-  const { locale }   = await params;
-  const { category } = await searchParams;
+  const { locale } = await params;
   if (!isValidLocale(locale)) return {};
-  return buildCommunityMetadata(locale as Locale, toActiveCategory(category) ?? undefined);
+  return buildCommunityMetadata(locale as Locale);
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -37,8 +34,7 @@ type PostCategory =
   | "highlights"
   | "predictions"
   | "general"
-  | "notice"
-  | "worldcup-2026";
+  | "notice";
 
 type SortKey = "hot" | "latest" | "trending";
 
@@ -54,16 +50,14 @@ const CATEGORY_META: Record<
   "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트", color: "#dc2626", bg: "#fef2f2", border: "#fecaca"   },
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",       color: "#0891b2", bg: "#ecfeff", border: "#a5f3fc"   },
   "general":          { labelEn: "General",          labelKo: "일반",       color: "#6b7280", bg: "#f9fafb", border: "#e5e7eb"   },
-  "notice":           { labelEn: "Notice",           labelKo: "공지사항",   color: "#b45309", bg: "#fefce8", border: "#fde68a"   },
-  "worldcup-2026":    { labelEn: "2026 World Cup",   labelKo: "2026 월드컵", color: "#dc2626", bg: "#fef2f2", border: "#fca5a5"   },
-};
+  "notice":           { labelEn: "Notice",           labelKo: "공지사항",   color: "#b45309", bg: "#fefce8", border: "#fde68a"   },};
 
 const ALL_CATEGORIES: PostCategory[] = [
   "match-discussion", "transfer-news", "tactics", "highlights", "predictions", "general",
 ];
 
-// Only user-selectable categories filter the list; anything else (incl. the
-// retired worldcup-2026) falls back to "all posts".
+// Only user-selectable categories filter the list; anything else (unknown
+// values, notice) falls back to "all posts".
 function toActiveCategory(value: string | undefined): PostCategory | null {
   return value && (ALL_CATEGORIES as string[]).includes(value) ? (value as PostCategory) : null;
 }
