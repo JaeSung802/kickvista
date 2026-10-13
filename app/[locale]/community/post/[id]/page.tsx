@@ -7,6 +7,7 @@ import AdBanner from "@/components/ads/AdBanner";
 import AdInContent from "@/components/ads/AdInContent";
 import PostActions from "@/components/community/PostActions";
 import CommentSection from "@/components/community/CommentSection";
+import PostViewTracker from "@/components/community/PostViewTracker";
 import { getPost, listPosts, listComments } from "@/lib/community/actions";
 import type { PostCategory } from "@/lib/community/types";
 import type { Metadata } from "next";
@@ -86,6 +87,7 @@ export default async function CommunityPostPage({
   return (
     <>
     <style>{`.kv-related-post:hover { border-color: rgba(34,197,94,0.2) !important; background-color: #ecfdf5 !important; }`}</style>
+    <PostViewTracker postId={post.id} />
     <main className="min-h-screen">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
 

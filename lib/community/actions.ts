@@ -266,14 +266,6 @@ export async function getPost(id: string): Promise<PostDetail | null> {
 
   if (error || !data) return null;
 
-  // Atomic view increment via SECURITY DEFINER RPC (no UPDATE privilege on
-  // community_posts needed). A failure must never block rendering the post.
-  try {
-    await supabase.rpc("increment_post_view", { p_post_id: id });
-  } catch {
-    // ignore — the view count is best-effort
-  }
-
   let isLikedByUser = false;
   if (user) {
     const { data: likeRow } = await supabase
@@ -310,6 +302,26 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     isLikedByUser,
     imageUrl:     row.image_url     ?? null,
   };
+}
+
+// ─── recordPostView ───────────────────────────────────────────────
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Counts one view of a post. Called from PostViewTracker after the detail
+ * page mounts, so metadata generation and server rendering never write.
+ * Atomic via the SECURITY DEFINER RPC, which skips hidden/deleted posts.
+ * Best-effort: never throws and never returns DB error details.
+ */
+export async function recordPostView(postId: string): Promise<void> {
+  if (typeof postId !== "string" || !UUID_RE.test(postId)) return;
+  try {
+    const supabase = await createClient();
+    await supabase.rpc("increment_post_view", { p_post_id: postId });
+  } catch {
+    // ignore — the view count is best-effort
+  }
 }
 
 // ─── createPost ───────────────────────────────────────────────────
