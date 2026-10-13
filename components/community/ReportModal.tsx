@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   createPostReport,
   createCommentReport,
+  type CreateReportResult,
   type ReportReason,
 } from "@/lib/community/reportActions";
 
@@ -15,7 +16,7 @@ interface ReportModalProps {
   loginHref: string;
 }
 
-type ModalState = "idle" | "open" | "submitting" | "success" | "already" | "error";
+type ModalState = "idle" | "open" | "submitting" | "success" | "already" | "own" | "error";
 
 const REASONS: { value: ReportReason; en: string; ko: string }[] = [
   { value: "spam",           en: "Spam",                  ko: "스팸" },
@@ -56,13 +57,27 @@ export default function ReportModal({
     e.preventDefault();
     setModalState("submitting");
 
-    const result =
-      type === "post"
-        ? await createPostReport(targetId, reason, details.trim() || null)
-        : await createCommentReport(targetId, reason, details.trim() || null);
+    let result: CreateReportResult;
+    try {
+      result =
+        type === "post"
+          ? await createPostReport(targetId, reason, details.trim() || null)
+          : await createCommentReport(targetId, reason, details.trim() || null);
+    } catch {
+      setModalState("error");
+      return;
+    }
 
+    if (result.error === "unauthenticated") {
+      window.location.href = loginHref;
+      return;
+    }
     if (result.error === "already_reported") {
       setModalState("already");
+      return;
+    }
+    if (result.error === "own_content") {
+      setModalState("own");
       return;
     }
     if (result.error) {
@@ -195,17 +210,23 @@ export default function ReportModal({
                 </div>
               )}
 
-              {/* Already reported */}
-              {modalState === "already" && (
+              {/* Already reported / own content */}
+              {(modalState === "already" || modalState === "own") && (
                 <div style={{ textAlign: "center", padding: "20px 0" }}>
                   <div style={{ fontSize: 40, marginBottom: 14 }}>ℹ️</div>
                   <p style={{ color: "#e6edf3", fontSize: 15, fontWeight: 700, margin: "0 0 6px" }}>
-                    {isKo ? "이미 신고한 콘텐츠입니다" : "Already reported"}
+                    {modalState === "own"
+                      ? (isKo ? "본인 콘텐츠는 신고할 수 없습니다" : "You can't report your own content")
+                      : (isKo ? "이미 신고한 콘텐츠입니다" : "Already reported")}
                   </p>
                   <p style={{ color: "#8b949e", fontSize: 13, margin: "0 0 20px" }}>
-                    {isKo
-                      ? "이 콘텐츠는 이미 신고하셨습니다."
-                      : "You have already reported this content."}
+                    {modalState === "own"
+                      ? (isKo
+                        ? "직접 작성한 게시글과 댓글은 신고 대상이 아닙니다."
+                        : "Posts and comments you wrote can't be reported.")
+                      : (isKo
+                        ? "이 콘텐츠는 이미 신고하셨습니다."
+                        : "You have already reported this content.")}
                   </p>
                   <button
                     onClick={closeModal}

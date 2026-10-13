@@ -9,4 +9,6 @@ components/ads/AdBanner.tsx whitespace=cr-at-eol
 components/ads/AdInContent.tsx whitespace=cr-at-eol
 components/ads/AdSidebar.tsx whitespace=cr-at-eol
 components/ads/GoogleAdUnit.tsx whitespace=cr-at-eol
+components/community/ReportModal.tsx whitespace=cr-at-eol
 lib/community/actions.ts whitespace=cr-at-eol
+lib/community/reportActions.ts whitespace=cr-at-eol

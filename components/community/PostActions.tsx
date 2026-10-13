@@ -9,10 +9,12 @@ interface PostActionsProps {
   likeCount: number;
   isLikedByUser?: boolean;
   isLoggedIn: boolean;
+  /** True when the signed-in user wrote this post — hides the report button */
+  isAuthor?: boolean;
   locale: "ko" | "en";
 }
 
-export default function PostActions({ postId, likeCount, isLikedByUser = false, isLoggedIn, locale }: PostActionsProps) {
+export default function PostActions({ postId, likeCount, isLikedByUser = false, isLoggedIn, isAuthor = false, locale }: PostActionsProps) {
   const [bookmarked, setBookmarked] = useState(false);
   const [copied, setCopied]         = useState(false);
   const loginHref = `/${locale}/auth/login`;
@@ -115,15 +117,17 @@ export default function PostActions({ postId, likeCount, isLikedByUser = false, 
           {locale === "ko" ? (copied ? "복사됨" : "공유") : (copied ? "Copied!" : "Share")}
         </button>
 
-        <div style={{ ...btn.base, padding: 0, border: "none" }}>
-          <ReportModal
-            type="post"
-            targetId={postId}
-            locale={locale}
-            isLoggedIn={isLoggedIn}
-            loginHref={loginHref}
-          />
-        </div>
+        {!isAuthor && (
+          <div style={{ ...btn.base, padding: 0, border: "none" }}>
+            <ReportModal
+              type="post"
+              targetId={postId}
+              locale={locale}
+              isLoggedIn={isLoggedIn}
+              loginHref={loginHref}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

@@ -272,6 +272,7 @@ export default async function CommunityPostPage({
             likeCount={post.likeCount}
             isLikedByUser={post.isLikedByUser}
             isLoggedIn={isLoggedIn}
+            isAuthor={!!user && user.id === post.authorId}
             locale={loc}
           />
         </article>
@@ -335,6 +336,7 @@ export default async function CommunityPostPage({
           commentCount={post.commentCount}
           locale={loc}
           isLoggedIn={isLoggedIn}
+          currentUserId={user?.id ?? null}
           userBadge={isLoggedIn ? "🥉" : undefined}
           initialComments={initialComments}
         />

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
-import { updateReportStatus } from "@/lib/community/reportActions";
+import ReportStatusActions from "@/components/admin/ReportStatusActions";
 import type { Metadata } from "next";
 
 export async function generateMetadata({
@@ -347,11 +347,6 @@ export default async function AdminReportsPage({
 
             {/* Rows */}
             {reports.map((r) => {
-              const markReviewed  = updateReportStatus.bind(null, r.id, r.type, "reviewed");
-              const markDismissed = updateReportStatus.bind(null, r.id, r.type, "dismissed");
-              const markActioned  = updateReportStatus.bind(null, r.id, r.type, "actioned");
-              const markOpen      = updateReportStatus.bind(null, r.id, r.type, "open");
-
               const reasonLabel =
                 REASON_LABELS[r.reason]?.[isKo ? "ko" : "en"] ?? r.reason;
 
@@ -428,68 +423,12 @@ export default async function AdminReportsPage({
                   </div>
 
                   {/* Actions */}
-                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-                    {r.status !== "reviewed" && (
-                      <form action={markReviewed}>
-                        <button
-                          type="submit"
-                          style={{
-                            background: "rgba(59,130,246,0.1)", color: "#3b82f6",
-                            border: "1px solid rgba(59,130,246,0.25)", borderRadius: 5,
-                            padding: "4px 8px", fontSize: 11, fontWeight: 600,
-                            cursor: "pointer", whiteSpace: "nowrap",
-                          }}
-                        >
-                          {isKo ? "검토됨" : "Reviewed"}
-                        </button>
-                      </form>
-                    )}
-                    {r.status !== "actioned" && (
-                      <form action={markActioned}>
-                        <button
-                          type="submit"
-                          style={{
-                            background: "rgba(34,197,94,0.1)", color: "#059669",
-                            border: "1px solid rgba(34,197,94,0.25)", borderRadius: 5,
-                            padding: "4px 8px", fontSize: 11, fontWeight: 600,
-                            cursor: "pointer", whiteSpace: "nowrap",
-                          }}
-                        >
-                          {isKo ? "조치됨" : "Actioned"}
-                        </button>
-                      </form>
-                    )}
-                    {r.status !== "dismissed" && (
-                      <form action={markDismissed}>
-                        <button
-                          type="submit"
-                          style={{
-                            background: "rgba(139,148,158,0.08)", color: "#6b7280",
-                            border: "1px solid rgba(139,148,158,0.2)", borderRadius: 5,
-                            padding: "4px 8px", fontSize: 11, fontWeight: 600,
-                            cursor: "pointer", whiteSpace: "nowrap",
-                          }}
-                        >
-                          {isKo ? "기각" : "Dismiss"}
-                        </button>
-                      </form>
-                    )}
-                    {r.status !== "open" && (
-                      <form action={markOpen}>
-                        <button
-                          type="submit"
-                          style={{
-                            background: "rgba(239,68,68,0.08)", color: "#ef4444",
-                            border: "1px solid rgba(239,68,68,0.2)", borderRadius: 5,
-                            padding: "4px 8px", fontSize: 11, fontWeight: 600,
-                            cursor: "pointer", whiteSpace: "nowrap",
-                          }}
-                        >
-                          {isKo ? "재개" : "Reopen"}
-                        </button>
-                      </form>
-                    )}
-                  </div>
+                  <ReportStatusActions
+                    reportId={r.id}
+                    reportType={r.type}
+                    status={r.status}
+                    isKo={isKo}
+                  />
                 </div>
               );
             })}

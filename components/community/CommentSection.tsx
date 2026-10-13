@@ -11,6 +11,8 @@ interface CommentSectionProps {
   commentCount: number;
   locale: "ko" | "en";
   isLoggedIn?: boolean;
+  /** Signed-in user's id — hides the report button on their own comments/replies */
+  currentUserId?: string | null;
   userNickname?: string;
   userBadge?: string;
   initialComments?: CommentData[];
@@ -30,14 +32,17 @@ function ReplyItem({
   reply,
   locale,
   isLoggedIn,
+  currentUserId,
   loginHref,
 }: {
   reply: ReplyData;
   locale: "ko" | "en";
   isLoggedIn: boolean;
+  currentUserId: string | null;
   loginHref: string;
 }) {
   const rankColor = reply.author.rankColor ?? RANK_COLORS[reply.author.rankTier] ?? "#9ca3af";
+  const isOwnReply = !!currentUserId && reply.author.id === currentUserId;
 
   return (
     <div className="flex gap-2.5 py-3 border-b border-gray-100 ml-11">
@@ -53,15 +58,26 @@ function ReplyItem({
           <span className="text-[11px] text-gray-400">{reply.timeAgo}</span>
         </div>
         <p className="text-sm text-gray-700 leading-snug mb-2">{reply.content}</p>
-        <LikeButton
-          initialCount={reply.likeCount}
-          postId={reply.id}
-          locale={locale}
-          isLoggedIn={isLoggedIn}
-          loginHref={loginHref}
-          variant="heart"
-          size="sm"
-        />
+        <div className="flex items-center gap-3.5">
+          <LikeButton
+            initialCount={reply.likeCount}
+            postId={reply.id}
+            locale={locale}
+            isLoggedIn={isLoggedIn}
+            loginHref={loginHref}
+            variant="heart"
+            size="sm"
+          />
+          {!isOwnReply && (
+            <ReportModal
+              type="comment"
+              targetId={reply.id}
+              locale={locale}
+              isLoggedIn={isLoggedIn}
+              loginHref={loginHref}
+            />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -74,6 +90,7 @@ function CommentItem({
   postId,
   locale,
   isLoggedIn,
+  currentUserId,
   loginHref,
   onReplyAdded,
 }: {
@@ -81,6 +98,7 @@ function CommentItem({
   postId: string;
   locale: "ko" | "en";
   isLoggedIn: boolean;
+  currentUserId: string | null;
   loginHref: string;
   onReplyAdded: (commentId: string, reply: ReplyData) => void;
 }) {
@@ -92,6 +110,7 @@ function CommentItem({
 
   const rankColor = comment.author.rankColor ?? RANK_COLORS[comment.author.rankTier] ?? "#9ca3af";
   const replies   = comment.replies ?? [];
+  const isOwnComment = !!currentUserId && comment.author.id === currentUserId;
 
   async function handleReplySubmit() {
     const text = replyText.trim();
@@ -167,13 +186,15 @@ function CommentItem({
             >
               💬 {locale === "ko" ? "답글" : "Reply"}
             </button>
-            <ReportModal
-              type="comment"
-              targetId={comment.id}
-              locale={locale}
-              isLoggedIn={isLoggedIn}
-              loginHref={loginHref}
-            />
+            {!isOwnComment && (
+              <ReportModal
+                type="comment"
+                targetId={comment.id}
+                locale={locale}
+                isLoggedIn={isLoggedIn}
+                loginHref={loginHref}
+              />
+            )}
             {replies.length > 0 && (
               <button
                 onClick={() => setShowReplies((p) => !p)}
@@ -236,6 +257,7 @@ function CommentItem({
           reply={reply}
           locale={locale}
           isLoggedIn={isLoggedIn}
+          currentUserId={currentUserId}
           loginHref={loginHref}
         />
       ))}
@@ -252,6 +274,7 @@ export default function CommentSection({
   commentCount,
   locale,
   isLoggedIn = false,
+  currentUserId = null,
   userBadge = "🥉",
   initialComments = [],
 }: CommentSectionProps) {
@@ -400,6 +423,7 @@ export default function CommentSection({
                 postId={postId}
                 locale={locale}
                 isLoggedIn={isLoggedIn}
+                currentUserId={currentUserId}
                 loginHref={loginHref}
                 onReplyAdded={handleReplyAdded}
               />
