@@ -2,6 +2,7 @@
 # the EOL (not trailing whitespace) for `git diff --check` on these files.
 # Whitespace rule only — no text/eol attributes, so nothing is renormalized.
 app/\[locale\]/admin/reports/page.tsx whitespace=cr-at-eol
+app/\[locale\]/admin/users/page.tsx whitespace=cr-at-eol
 app/\[locale\]/community/hot/page.tsx whitespace=cr-at-eol
 app/\[locale\]/community/latest/page.tsx whitespace=cr-at-eol
 app/\[locale\]/team/\[slug\]/community/page.tsx whitespace=cr-at-eol
