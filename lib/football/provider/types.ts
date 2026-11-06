@@ -101,4 +101,11 @@ export interface IFootballProvider {
    * (the raw response can be large).
    */
   fetchTeamTransfers(teamId: number): Promise<unknown[]>;
+
+  /**
+   * Raw `response` array of GET /teams?league=<id>&season=<year>: the teams taking part in that league
+   * season ([{ team: { id, name, logo, ... }, venue }]). Always strict: a failed request throws
+   * FootballApiError. Not cached here — the caller caches the normalised list per league and season.
+   */
+  fetchLeagueTeams(leagueId: number, season: number): Promise<unknown[]>;
 }

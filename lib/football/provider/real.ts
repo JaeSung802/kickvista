@@ -549,6 +549,14 @@ export class RealFootballProvider implements IFootballProvider {
     return data.response;
   }
 
+  async fetchLeagueTeams(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/teams?league=${leagueId}&season=${season}`;
+    // noStore + throwOnError, like fetchTeamTransfers: the caller caches the checked list.
+    const data = await this.apiFetch<{ response?: unknown }>(path, 0, undefined, true, true);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path);
+    return data.response;
+  }
+
   async fetchHeadToHead(team1Id: number, team2Id: number): Promise<H2HData> {
     const data = await this.apiFetch<{ response: unknown[] }>(
       `/fixtures/headtohead?h2h=${team1Id}-${team2Id}&last=10`,

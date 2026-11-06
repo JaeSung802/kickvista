@@ -2,6 +2,7 @@ import type { Fixture, Standings, MatchDetail, Team, H2HData, TeamStatistics, Fi
 import type { IFootballProvider } from "./types";
 import { MOCK_FIXTURES, MOCK_STANDINGS } from "../mock-data";
 import { mockTeamTransfers } from "../mock-transfers";
+import { TEAMS_BY_LEAGUE } from "../teamRegistry";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, FINISHED_STATUSES } from "../constants";
 
 const FINISHED_SET = new Set(FINISHED_STATUSES);
@@ -112,6 +113,12 @@ export class MockFootballProvider implements IFootballProvider {
   // Local test data only (shown solely when FOOTBALL_MOCK_MODE=true outside Vercel — see transfers-query.ts).
   async fetchTeamTransfers(teamId: number): Promise<unknown[]> {
     return mockTeamTransfers(teamId);
+  }
+
+  // Local test data only: the registry's teams for the league, whatever the season (not a real season's team list).
+  async fetchLeagueTeams(leagueId: number): Promise<unknown[]> {
+    const league = SUPPORTED_LEAGUES.find((l) => l.id === leagueId);
+    return (league ? TEAMS_BY_LEAGUE[league.slug] ?? [] : []).map((t) => ({ team: { id: t.id, name: t.nameEn, logo: `https://media.api-sports.io/football/teams/${t.id}.png` } }));
   }
 
 }

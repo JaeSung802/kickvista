@@ -9,7 +9,7 @@ import { useId, useState } from "react";
  * hidden, never unmounted, so every control keeps its current value.
  */
 export default function TransferFilters({ label, activeCount, summary, sortRow, children }: {
-  label: string; activeCount: number; summary: string; sortRow: React.ReactNode; children: React.ReactNode;
+  label: string; activeCount: number; summary: React.ReactNode; sortRow: React.ReactNode; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();

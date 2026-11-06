@@ -277,12 +277,18 @@ export const Q_MAX = 40;
 export interface TransferParams { league: string; team: string | null; period: PeriodKey; type: TypeFilter; q: string; sort: SortKey; page: number }
 export const DEFAULTS = { league: "premier-league", period: "90d" as PeriodKey, type: "all" as TypeFilter, sort: "latest" as SortKey };
 
+/** A provider team id in the URL: a positive integer without a leading zero. */
+export const TEAM_ID_RE = /^[1-9]\d{0,8}$/;
+
 /**
  * Reads the query string. Returns the normalised params and whether the URL must be rewritten
- * (unknown value, repeated key, team outside the league, page not a positive integer, long search).
- * `teamLeague` maps a team slug in scope to its league slug.
+ * (unknown value, repeated key, bad team value, page not a positive integer, long search, default written out).
+ * `team` is a KickVista team slug (`slugLeague` gives its registry league) or a provider team id. Whether the
+ * team is in the current season's team list of the selected league is checked by the page after loading it.
+ * A legacy slug URL without `league` (?team=barcelona) takes the slug's registry league and is rewritten
+ * once to the canonical form (?league=la-liga&team=barcelona), which is then stable.
  */
-export function readParams(sp: Record<string, string | string[] | undefined>, leagues: readonly string[], teamLeague: (slug: string) => string | null): { params: TransferParams; rewrite: boolean } {
+export function readParams(sp: Record<string, string | string[] | undefined>, leagues: readonly string[], slugLeague: (slug: string) => string | null): { params: TransferParams; rewrite: boolean } {
   let rewrite = false;
   const one = (k: string): string | undefined => { const v = sp[k]; if (Array.isArray(v)) { rewrite = true; return v[0]; } return v; };
   const rawLeague = one("league"), rawTeam = one("team"), rawPeriod = one("period"), rawType = one("type"), rawSort = one("sort"), rawPage = one("page"), rawQ = one("q");
@@ -291,9 +297,11 @@ export function readParams(sp: Record<string, string | string[] | undefined>, le
   if (rawLeague !== undefined) { if (rawLeague === "all" || leagues.includes(rawLeague)) league = rawLeague; else rewrite = true; }
   let team: string | null = null;
   if (rawTeam !== undefined) {
-    const tl = teamLeague(rawTeam);
-    // The team's league is adopted silently when `league` is absent (canonical form); a written `league` is dropped below.
-    if (tl) { team = rawTeam; league = tl; } else rewrite = true;
+    if (TEAM_ID_RE.test(rawTeam)) team = rawTeam;
+    else {
+      const sl = slugLeague(rawTeam);
+      if (sl) { team = rawTeam; if (rawLeague === undefined && sl !== league) { league = sl; rewrite = true; } } else rewrite = true;
+    }
   }
   const pick = <T extends string>(raw: string | undefined, allowed: readonly T[], def: T): T => {
     if (raw === undefined) return def; if ((allowed as readonly string[]).includes(raw)) return raw as T; rewrite = true; return def;
@@ -307,16 +315,15 @@ export function readParams(sp: Record<string, string | string[] | undefined>, le
   if (q.length > Q_MAX) q = q.slice(0, Q_MAX).trim();
   if (rawQ !== undefined && q !== rawQ) rewrite = true;
   // Defaults written out explicitly are dropped from the canonical URL.
-  // A team decides its league, so `league` next to `team` is redundant.
-  if (rawTeam !== undefined && rawLeague !== undefined) rewrite = true;
-  if (rawPage === "1" || rawLeague === DEFAULTS.league && !rawTeam || rawPeriod === DEFAULTS.period || rawType === DEFAULTS.type || rawSort === DEFAULTS.sort || rawQ === "") rewrite = true;
+  if (rawPage === "1" || rawLeague === DEFAULTS.league || rawPeriod === DEFAULTS.period || rawType === DEFAULTS.type || rawSort === DEFAULTS.sort || rawQ === "") rewrite = true;
   return { params: { league, team, period, type, q, sort, page }, rewrite };
 }
 
-/** Canonical URL: defaults left out; `team` implies its league, so league is omitted with a team. */
+/** Canonical URL: defaults left out; `league` is kept next to `team` (the team list is per league). */
 export function transfersHref(locale: string, p: TransferParams): string {
   const s = new URLSearchParams();
-  if (p.team) s.set("team", p.team); else if (p.league !== DEFAULTS.league) s.set("league", p.league);
+  if (p.league !== DEFAULTS.league) s.set("league", p.league);
+  if (p.team) s.set("team", p.team);
   if (p.period !== DEFAULTS.period) s.set("period", p.period);
   if (p.type !== DEFAULTS.type) s.set("type", p.type);
   if (p.sort !== DEFAULTS.sort) s.set("sort", p.sort);
@@ -324,4 +331,9 @@ export function transfersHref(locale: string, p: TransferParams): string {
   if (p.page > 1) s.set("page", String(p.page));
   const qs = s.toString();
   return `/${locale}/transfers${qs ? "?" + qs : ""}`;
+}
+
+/** "2026-27" for the season that starts in 2026. */
+export function seasonLabel(season: number): string {
+  return `${season}-${String((season + 1) % 100).padStart(2, "0")}`;
 }
