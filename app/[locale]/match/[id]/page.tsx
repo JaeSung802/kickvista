@@ -17,7 +17,7 @@ import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import { sportsEventJsonLd } from "@/lib/seo/jsonld";
-import { queryMatchDetailResult, homeFootballSource } from "@/lib/football/query";
+import { queryMatchDetailResult, queryStandings, homeFootballSource } from "@/lib/football/query";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
 import { matchStatusInfo, formatKickoffKST } from "@/lib/match/status";
 import { resolveMatchTab, enabledMatchTabs } from "@/lib/match/tabs";
@@ -29,6 +29,10 @@ import MatchDetailTabs from "@/components/match/MatchDetailTabs";
 import MatchEventsPanel from "@/components/match/MatchEventsPanel";
 import MatchLineupsPanel from "@/components/match/MatchLineupsPanel";
 import MatchStatsPanel from "@/components/match/MatchStatsPanel";
+import MatchStandingsPanel from "@/components/match/MatchStandingsPanel";
+import MatchH2HPanel from "@/components/match/MatchH2HPanel";
+import { getFootballProvider } from "@/lib/football/provider";
+import { canonicalLeagueUrl } from "@/lib/football/slugs";
 import type { MatchPhase } from "@/components/match/MatchDataNotice";
 import HomeRetryButton from "@/components/home/HomeRetryButton";
 import { localizeRound } from "@/lib/match/round";
@@ -135,14 +139,18 @@ export default async function MatchDetailPage({
 
   // Prediction card data (pause flags are enforced on the server as before)
   const supabaseUser = await getServerUser();
-  const [userProfileR, predictionStatsR, userPredictionR] = await Promise.allSettled([
+  const [userProfileR, predictionStatsR, userPredictionR, standingsR, h2hR] = await Promise.allSettled([
     supabaseUser ? getServerProfile(supabaseUser.id) : Promise.resolve(null),
     getPredictionStats(fixtureId),
     supabaseUser ? getUserPrediction(supabaseUser.id, fixtureId) : Promise.resolve(null),
+    league ? queryStandings(match.leagueSlug) : Promise.resolve(null),
+    getFootballProvider().fetchHeadToHead(match.homeTeam.id, match.awayTeam.id).catch(() => null),
   ]);
   const userProfile     = userProfileR.status     === "fulfilled" ? userProfileR.value     : null;
   const predictionStats = predictionStatsR.status === "fulfilled" ? predictionStatsR.value : { HOME_WIN: 0, DRAW: 0, AWAY_WIN: 0, total: 0 };
   const userPrediction  = userPredictionR.status  === "fulfilled" ? userPredictionR.value  : null;
+  const standings       = standingsR.status       === "fulfilled" ? standingsR.value       : null;
+  const h2hData         = h2hR.status             === "fulfilled" ? h2hR.value             : null;
 
   // Tab panels, all from the same fixture response (match.core) — switching tabs makes no request.
   const core = match.core ?? { events: null, lineups: null, statistics: null };
@@ -157,6 +165,10 @@ export default async function MatchDetailPage({
         return <MatchLineupsPanel locale={loc} lineups={core.lineups} phase={phase} homeName={homeName} awayName={awayName} />;
       case "statistics":
         return <MatchStatsPanel locale={loc} statistics={core.statistics} phase={phase} homeName={homeName} awayName={awayName} />;
+      case "standings":
+        return <MatchStandingsPanel locale={loc} standings={standings?.table ?? null} homeTeamId={match.homeTeam.id} awayTeamId={match.awayTeam.id} leagueName={leagueName} leagueSlug={canonicalLeagueUrl(match.leagueSlug)} />;
+      case "h2h":
+        return <MatchH2HPanel locale={loc} h2h={h2hData} homeTeamName={homeName} awayTeamName={awayName} homeLogo={match.homeTeam.logo} awayLogo={match.awayTeam.logo} />;
       default:
         return <MatchFactsPanel locale={loc} leagueName={leagueName} round={localizeRound(match.round, loc) ?? undefined} kickoffKST={kickoffKST} venue={match.venue} status={status} />;
     }

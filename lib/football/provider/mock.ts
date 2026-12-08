@@ -134,6 +134,14 @@ export class MockFootballProvider implements IFootballProvider {
     return null;
   }
 
+  async fetchTopScorers(): Promise<unknown[]> {
+    return [];
+  }
+
+  async fetchTopAssists(): Promise<unknown[]> {
+    return [];
+  }
+
 }
 
 // Re-export LEAGUE_BY_SLUG so consumers can resolve slugs without importing constants directly

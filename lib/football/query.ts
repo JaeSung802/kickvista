@@ -17,7 +17,7 @@
  *   const standings = await queryStandings("premier-league");
  */
 
-import type { Fixture, Standings, MatchDetail, LeagueSlug } from "./types";
+import type { Fixture, Standings, MatchDetail, LeagueSlug, TopPlayerEntry } from "./types";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, LIVE_STATUSES } from "./constants";
 import { getFootballProvider } from "./provider";
 import { FootballApiError } from "./provider/errors";
@@ -476,4 +476,67 @@ export function countByLeague(
     counts[f.leagueSlug] = (counts[f.leagueSlug] ?? 0) + 1;
   }
   return counts;
+}
+
+// ---------------------------------------------------------------------------
+// League player stats (top scorers / assists)
+// ---------------------------------------------------------------------------
+
+/** Normalise a single raw entry from /players/topscorers or /players/topassists */
+function normaliseTopPlayer(raw: unknown): TopPlayerEntry | null {
+  const r = raw as Record<string, unknown>;
+  const player = r?.player as Record<string, unknown> | undefined;
+  const stats = (r?.statistics as Record<string, unknown>[])?.[0];
+  if (!player || !stats) return null;
+
+  const goals = stats.goals as Record<string, unknown> | undefined;
+  const games = stats.games as Record<string, unknown> | undefined;
+  const team = stats.team as Record<string, unknown> | undefined;
+
+  return {
+    playerId: (player.id as number) ?? 0,
+    playerName: (player.name as string) ?? "",
+    playerPhoto: (player.photo as string) ?? "",
+    teamId: (team?.id as number) ?? 0,
+    teamName: (team?.name as string) ?? "",
+    teamLogo: (team?.logo as string) ?? "",
+    nationality: (player.nationality as string) ?? "",
+    position: (games?.position as string) ?? "",
+    goals: (goals?.total as number) ?? 0,
+    assists: (goals?.assists as number) ?? 0,
+    appearances: (games?.appearences as number) ?? 0,
+    rating: games?.rating ? parseFloat(games.rating as string) : null,
+  };
+}
+
+/**
+ * Fetch top scorers for a league. Returns up to 20 entries.
+ */
+export async function queryTopScorers(leagueSlug: LeagueSlug): Promise<TopPlayerEntry[]> {
+  if (!isHomeFootballDataAvailable()) return [];
+  const league = LEAGUE_BY_SLUG[leagueSlug];
+  if (!league) return [];
+  try {
+    const raw = await getFootballProvider().fetchTopScorers(league.id, league.season);
+    return raw.map(normaliseTopPlayer).filter((x): x is TopPlayerEntry => x !== null);
+  } catch (err) {
+    console.error(`[queryTopScorers] ${leagueSlug} failed:`, err);
+    return [];
+  }
+}
+
+/**
+ * Fetch top assist providers for a league. Returns up to 20 entries.
+ */
+export async function queryTopAssists(leagueSlug: LeagueSlug): Promise<TopPlayerEntry[]> {
+  if (!isHomeFootballDataAvailable()) return [];
+  const league = LEAGUE_BY_SLUG[leagueSlug];
+  if (!league) return [];
+  try {
+    const raw = await getFootballProvider().fetchTopAssists(league.id, league.season);
+    return raw.map(normaliseTopPlayer).filter((x): x is TopPlayerEntry => x !== null);
+  } catch (err) {
+    console.error(`[queryTopAssists] ${leagueSlug} failed:`, err);
+    return [];
+  }
 }

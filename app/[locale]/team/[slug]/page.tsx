@@ -19,12 +19,10 @@ import PostCard from "@/components/community/PostCard";
 import { isNewsBotPost } from "@/lib/community/newsbot";
 import AdSlot from "@/components/ads/AdSlot";
 import { TeamLogo } from "@/components/ui/TeamLogo";
-import { getLiveSquad, type SquadResult } from "@/lib/football/squads";
-import SquadSection from "@/components/teams/SquadSection";
 import PostsLoadError from "@/components/community/PostsLoadError";
-import FavoriteButton from "@/components/favorites/FavoriteButton";
+import TeamHeader from "@/components/teams/TeamHeader";
 
-type PostCategory = "match-discussion" | "transfer-news" | "tactics" | "highlights" | "predictions" | "general" | "notice" | "worldcup-2026";
+type PostCategory = "match-discussion" | "transfer-news" | "tactics" | "highlights" | "predictions" | "general" | "notice";
 
 const CATEGORY_META: Record<PostCategory, { labelEn: string; labelKo: string; color: string; bg: string; border: string }> = {
   "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",  color: "#059669", bg: "#ecfdf5", border: "#a7f3d0" },
@@ -34,7 +32,6 @@ const CATEGORY_META: Record<PostCategory, { labelEn: string; labelKo: string; co
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",       color: "#0891b2", bg: "#ecfeff", border: "#a5f3fc" },
   "general":          { labelEn: "General",          labelKo: "일반",       color: "#6b7280", bg: "#f9fafb", border: "#e5e7eb" },
   "notice":           { labelEn: "Notice",           labelKo: "공지사항",   color: "#059669", bg: "#ecfdf5", border: "#a7f3d0" },
-  "worldcup-2026":    { labelEn: "2026 World Cup",   labelKo: "2026 월드컵", color: "#dc2626", bg: "#fef2f2", border: "#fca5a5" },
 };
 
 const FORM_BG: Record<string, string> = {
@@ -133,8 +130,7 @@ export default async function TeamPage({
   const unavailableMsg = isKo ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now.";
   const teamLogo = `https://media.api-sports.io/football/teams/${entry.id}.png`;
 
-  const [squadR, recentR, upcomingR, liveAllR, standingsR, latestPostsR, hotPostsR] = await Promise.allSettled([
-    getLiveSquad(internalSlug),
+  const [recentR, upcomingR, liveAllR, standingsR, latestPostsR, hotPostsR] = await Promise.allSettled([
     footballAvailable ? provider.fetchTeamResults(entry.id, league.id, league.season, 5) : Promise.resolve([]),
     footballAvailable ? provider.fetchTeamFixturesNext(entry.id, league.id, league.season, 5) : Promise.resolve([]),
     footballAvailable ? provider.fetchFixtures(league.id, undefined, league.season) : Promise.resolve([]),
@@ -143,7 +139,6 @@ export default async function TeamPage({
     getPostsByTeam(internalSlug, { sort: "hot",    limit: 5  }),
   ]);
 
-  const squad: SquadResult = squadR.status === "fulfilled" ? squadR.value : { status: "error" };
   const recentFixtures = recentR.status      === "fulfilled" ? recentR.value      : [];
   const upcomingFixtures = upcomingR.status  === "fulfilled" ? upcomingR.value    : [];
   const liveAllFixtures  = liveAllR.status   === "fulfilled" ? liveAllR.value     : [];
@@ -169,68 +164,25 @@ export default async function TeamPage({
     ? standingsToRows(standings).find((r) => r.team === entry.nameEn || r.teamKo === entry.nameKo)
     : null;
 
-  const ordinal = (n: number) => ["st","nd","rd"][n-1] ?? "th";
-
   return (
     <main className="bg-gray-50 min-h-screen">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
-      {/* ── Team Header ── */}
-      <div className="bg-white border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="flex items-center gap-5">
-            {/* Logo */}
-            <div className="bg-white rounded-full p-2 border border-gray-100 shadow-sm shrink-0">
-              <TeamLogo logo={teamLogo} name={teamName} size={56} />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="flex items-start justify-between gap-3">
-                <h1 className="text-3xl font-black text-gray-900 leading-tight mb-1 break-words min-w-0">{teamName}</h1>
-                {/* Favourite (this browser only) */}
-                <FavoriteButton kind="team" slug={entry.slug} name={teamName} locale={loc} className="shrink-0" />
-              </div>
-              <div className="flex items-center gap-2 flex-wrap text-sm">
-                <a
-                  href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}`}
-                  className="text-gray-500 hover:text-gray-700 no-underline transition-colors"
-                >
-                  {league.flag} {leagueName}
-                </a>
-                {standingRow && (
-                  <>
-                    <span className="text-gray-300">·</span>
-                    <span className={`font-bold ${standingRow.pos <= 4 ? "text-emerald-600" : "text-gray-700"}`}>
-                      {isKo ? `${standingRow.pos}위` : `${standingRow.pos}${ordinal(standingRow.pos)}`}
-                    </span>
-                    <span className="text-gray-300">·</span>
-                    <span className="text-gray-500">{standingRow.pts} {t.pts}</span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Form strip */}
-          {standingRow && standingRow.form.length > 0 && (
-            <div className="flex items-center gap-2 mt-5">
-              <span className="text-xs font-semibold text-gray-400 uppercase tracking-wide">{t.form}</span>
-              {standingRow.form.map((f, i) => (
-                <span
-                  key={i}
-                  className={`inline-flex items-center justify-center w-7 h-7 rounded-lg text-xs font-black ${FORM_BG[f] ?? "bg-gray-100 text-gray-500"}`}
-                >
-                  {f}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <AdSlot slotId={`team-${slug}-top`} size="leaderboard" />
+      {/* ── Team Header with tabs ── */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6">
+        <TeamHeader
+          slug={internalSlug}
+          teamName={teamName}
+          teamLogo={teamLogo}
+          leagueSlug={entry.leagueSlug}
+          leagueFlag={league.flag}
+          leagueName={leagueName}
+          locale={loc}
+          position={standingRow?.pos}
+          points={standingRow?.pts}
+          form={standingRow?.form}
+          activeTab={0}
+        />
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
@@ -384,14 +336,6 @@ export default async function TeamPage({
                 </div>
               )}
             </section>
-
-            {/* Squad */}
-            <SquadSection
-              squad={squad}
-              teamName={teamName}
-              teamFlag={entry.flag}
-              locale={loc}
-            />
 
             {/* Fan Discussions */}
             <section>

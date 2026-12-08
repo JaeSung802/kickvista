@@ -14,7 +14,7 @@ const CAL_SEASON  = "calendar";                                 // calendar-year
 interface LeagueHeaderProps {
   slug: LeagueSlug;
   locale: "ko" | "en";
-  /** Index of the active tab: 0=overview 1=fixtures 2=results 3=standings */
+  /** Index of the active tab: 0=overview 1=fixtures 2=results 3=standings 4=player-stats 5=team-stats */
   activeTab?: number;
 }
 
@@ -186,11 +186,11 @@ const leagueData: Partial<Record<
 };
 
 const tabs = {
-  en: ["Overview", "Fixtures", "Results", "Standings"],
-  ko: ["개요", "일정", "결과", "순위표"],
+  en: ["Overview", "Fixtures", "Results", "Standings", "Player Stats", "Team Stats"],
+  ko: ["개요", "일정", "결과", "순위표", "선수 통계", "팀 통계"],
 };
 
-const tabPaths = ["", "fixtures", "results", "standings"];
+const tabPaths = ["", "fixtures", "results", "standings", "player-stats", "team-stats"];
 
 const FALLBACK_LEAGUE = {
   emoji: "⚽",

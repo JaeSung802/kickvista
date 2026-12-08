@@ -731,4 +731,18 @@ export class RealFootballProvider implements IFootballProvider {
 
     return players;
   }
+
+  async fetchTopScorers(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/players/topscorers?league=${leagueId}&season=${season}`;
+    const data = await this.apiFetch<{ response?: unknown }>(path, CACHE_TTL.STANDINGS);
+    if (!Array.isArray(data?.response)) return [];
+    return data.response;
+  }
+
+  async fetchTopAssists(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/players/topassists?league=${leagueId}&season=${season}`;
+    const data = await this.apiFetch<{ response?: unknown }>(path, CACHE_TTL.STANDINGS);
+    if (!Array.isArray(data?.response)) return [];
+    return data.response;
+  }
 }

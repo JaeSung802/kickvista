@@ -103,15 +103,17 @@ export function buildMetadata({
 
 // ─── buildLeagueMetadata ──────────────────────────────────────────────────────
 
-export type LeaguePage = "overview" | "fixtures" | "results" | "standings";
+export type LeaguePage = "overview" | "fixtures" | "results" | "standings" | "player-stats" | "team-stats";
 
 const LEAGUE_PAGE_NAME: Record<LeaguePage, Record<Locale, (n: string) => string>> = {
-  overview:  { ko: (n) => n,             en: (n) => n },
-  fixtures:  { ko: (n) => `${n} 경기 일정`, en: (n) => `${n} Fixtures` },
-  results:   { ko: (n) => `${n} 경기 결과`, en: (n) => `${n} Results` },
-  standings: { ko: (n) => `${n} 순위`,    en: (n) => `${n} Standings` },
+  overview:       { ko: (n) => n,                    en: (n) => n },
+  fixtures:       { ko: (n) => `${n} 경기 일정`,       en: (n) => `${n} Fixtures` },
+  results:        { ko: (n) => `${n} 경기 결과`,       en: (n) => `${n} Results` },
+  standings:      { ko: (n) => `${n} 순위`,           en: (n) => `${n} Standings` },
+  "player-stats": { ko: (n) => `${n} 선수 통계`,      en: (n) => `${n} Player Stats` },
+  "team-stats":   { ko: (n) => `${n} 팀 통계`,        en: (n) => `${n} Team Stats` },
 };
-const LEAGUE_PAGE_PATH: Record<LeaguePage, string> = { overview: "", fixtures: "/fixtures", results: "/results", standings: "/standings" };
+const LEAGUE_PAGE_PATH: Record<LeaguePage, string> = { overview: "", fixtures: "/fixtures", results: "/results", standings: "/standings", "player-stats": "/player-stats", "team-stats": "/team-stats" };
 
 export function buildLeagueMetadata(locale: Locale, slug: LeagueSlug, page: LeaguePage = "overview"): Metadata {
   const league = LEAGUE_BY_SLUG[slug];
