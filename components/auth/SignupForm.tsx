@@ -21,6 +21,10 @@ const labels = {
     errorNickname: "Nickname must be 3–20 characters.",
     errorPasswordShort: "Password must be at least 8 characters.",
     errorNicknameTaken: "This nickname is already taken.",
+    errorRegistered: "This email is already registered. Sign in or reset your password.",
+    errorWeakPassword: "Choose a stronger password (at least 8 characters, mixing letters and numbers).",
+    errorRateLimited: "Too many attempts. Please wait a moment and try again.",
+    errorGeneric: "Could not create the account. Please try again in a moment.",
     nicknameChecking: "Checking…",
     nicknameAvailable: "Available!",
     nicknameTaken: "Already taken.",
@@ -46,6 +50,10 @@ const labels = {
     errorNickname: "닉네임은 3~20자여야 합니다.",
     errorPasswordShort: "비밀번호는 8자 이상이어야 합니다.",
     errorNicknameTaken: "이미 사용 중인 닉네임입니다.",
+    errorRegistered: "이미 가입된 이메일입니다. 로그인하거나 비밀번호를 재설정해 주세요.",
+    errorWeakPassword: "더 안전한 비밀번호를 사용해 주세요(8자 이상, 영문·숫자 조합).",
+    errorRateLimited: "요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+    errorGeneric: "가입하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     nicknameChecking: "확인 중…",
     nicknameAvailable: "사용 가능한 닉네임입니다.",
     nicknameTaken: "이미 사용 중입니다.",
@@ -164,7 +172,15 @@ export default function SignupForm({ locale }: { locale: "ko" | "en" }) {
     });
 
     if (signUpError) {
-      setError(signUpError.message);
+      // Never show the auth server's own message (English, internal wording): map to what the user can do.
+      const code = (signUpError as { code?: string }).code ?? "";
+      const msg = signUpError.message.toLowerCase();
+      setError(
+        code === "user_already_exists" || code === "email_exists" || msg.includes("already registered") ? t.errorRegistered
+        : code === "weak_password" || msg.includes("password should") ? t.errorWeakPassword
+        : code === "over_request_rate_limit" || code === "over_email_send_rate_limit" || signUpError.status === 429 ? t.errorRateLimited
+        : t.errorGeneric,
+      );
       setLoading(false);
     } else {
       setSuccessEmail(email);
@@ -193,7 +209,7 @@ export default function SignupForm({ locale }: { locale: "ko" | "en" }) {
             </div>
             <a
               href={`/${locale}/auth/login`}
-              className="text-sm text-red-500 font-semibold hover:text-red-600 no-underline"
+              className="text-sm text-emerald-600 font-semibold hover:text-emerald-700 no-underline"
             >
               {t.backToLogin}
             </a>
@@ -324,8 +340,7 @@ export default function SignupForm({ locale }: { locale: "ko" | "en" }) {
             <button
               type="submit"
               disabled={loading || nicknameStatus === "taken" || nicknameStatus === "checking"}
-              className="w-full py-3 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60 mt-1"
-              style={{ backgroundColor: loading ? "#f87171" : "#ef4444" }}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 mt-1"
             >
               {loading ? "…" : t.createAccount}
             </button>
@@ -337,7 +352,7 @@ export default function SignupForm({ locale }: { locale: "ko" | "en" }) {
           {t.alreadyAccount}{" "}
           <a
             href={`/${locale}/auth/login`}
-            className="text-red-500 font-semibold hover:text-red-600 no-underline"
+            className="text-emerald-600 font-semibold hover:text-emerald-700 no-underline"
           >
             {t.signInLink}
           </a>

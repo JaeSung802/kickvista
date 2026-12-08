@@ -189,32 +189,11 @@ export const TEAM_REGISTRY: Record<string, TeamEntry> = {
   "daejeon":           { slug: "daejeon",            id: 2750, leagueSlug: "k-league-1",    nameEn: "Daejeon Citizen",    nameKo: "대전하나시티즌",        flag: "🟣" },
   "fc-anyang":         { slug: "fc-anyang",          id: 2748, leagueSlug: "k-league-1",    nameEn: "FC Anyang",          nameKo: "FC 안양",               flag: "🟡" },
   "bucheon":           { slug: "bucheon",            id: 2745, leagueSlug: "k-league-1",    nameEn: "Bucheon FC 1995",    nameKo: "부천FC1995",            flag: "🔵" },
-  // ── K League 2 (17팀, 2026 시즌 API teamId 기준 — Phase 4-A3-B1-K2 정식 등록) ──
-  // daegu/suwon/seongnam은 Phase 4-A3-B1에서 K League 1 비활성(activeInLeague:false)
-  // entry로 보존되었던 팀 — 여기서 정식 K League 2 활성 entry로 전환.
-  "suwon":             { slug: "suwon",              id: 2765, leagueSlug: "k-league-2",    nameEn: "Suwon Bluewings",    nameKo: "수원삼성",              flag: "🔵" },
-  "daegu":             { slug: "daegu",              id: 2747, leagueSlug: "k-league-2",    nameEn: "Daegu FC",           nameKo: "대구 FC",               flag: "🔵" },
-  "suwon-city":        { slug: "suwon-city",         id: 2756, leagueSlug: "k-league-2",    nameEn: "Suwon City FC",      nameKo: "수원 FC",               flag: "🔵" },
-  "seoul-eland":       { slug: "seoul-eland",        id: 2749, leagueSlug: "k-league-2",    nameEn: "Seoul E-Land FC",    nameKo: "서울이랜드",            flag: "🔴" },
-  "hwaseong":          { slug: "hwaseong",           id: 7087, leagueSlug: "k-league-2",    nameEn: "Hwaseong",           nameKo: "화성 FC",               flag: "🟡" },
-  "busan-ipark":       { slug: "busan-ipark",        id: 2752, leagueSlug: "k-league-2",    nameEn: "Busan I Park",       nameKo: "부산아이파크",          flag: "🟠" },
-  "gyeongnam":         { slug: "gyeongnam",          id: 2751, leagueSlug: "k-league-2",    nameEn: "Gyeongnam FC",       nameKo: "경남 FC",               flag: "🔵" },
-  "gimpo":             { slug: "gimpo",              id: 7078, leagueSlug: "k-league-2",    nameEn: "Gimpo Citizen",      nameKo: "김포 FC",               flag: "🔵" },
-  "asan":              { slug: "asan",               id: 2753, leagueSlug: "k-league-2",    nameEn: "Asan Mugunghwa",     nameKo: "충남아산 FC",           flag: "🔴" },
-  "seongnam":          { slug: "seongnam",           id: 2757, leagueSlug: "k-league-2",    nameEn: "Seongnam FC",        nameKo: "성남 FC",               flag: "🔵" },
-  // nameEn corrected to the club's official English name "Yongin FC" (Phase Z3e) —
-  // "Yongin City" was a data-provider alternate spelling, kept as a TEAM_NAME_KO
-  // alias below so raw API strings still resolve correctly. logoOverride points at
-  // a locally-stored official crest because API-Football's own CDN asset for this
-  // teamId is a generic placeholder graphic, confirmed by direct visual inspection.
-  "yongin":            { slug: "yongin",             id: 9171, leagueSlug: "k-league-2",    nameEn: "Yongin FC",          nameKo: "용인 FC",               flag: "🟢", logoOverride: "/images/teams/yongin-fc.png" },
-  "cheongju":          { slug: "cheongju",           id: 7061, leagueSlug: "k-league-2",    nameEn: "Cheongju",           nameKo: "충북청주 FC",           flag: "🔵" },
-  "paju":              { slug: "paju",               id: 7098, leagueSlug: "k-league-2",    nameEn: "Paju Citizen",       nameKo: "파주프론티어",          flag: "🔵" },
-  "cheonan":           { slug: "cheonan",            id: 7060, leagueSlug: "k-league-2",    nameEn: "Cheonan City",       nameKo: "천안시티 FC",           flag: "🟢" },
-  "ansan":             { slug: "ansan",              id: 2758, leagueSlug: "k-league-2",    nameEn: "Ansan Greeners",     nameKo: "안산그리너스",          flag: "🟢" },
-  "jeonnam":           { slug: "jeonnam",            id: 2760, leagueSlug: "k-league-2",    nameEn: "Jeonnam Dragons",    nameKo: "전남드래곤즈",          flag: "🔵" },
-  "gimhae":            { slug: "gimhae",             id: 7076, leagueSlug: "k-league-2",    nameEn: "Gimhae City",        nameKo: "김해 FC",               flag: "🔴" },
-  // ── J1 League (18팀) ─────────────────────────────────────────────────────────
+  // ── K League 1 → relegated (2026) — kept as inactive entries so their detail URLs stay valid.
+  //    K League 2 itself is not a supported league here yet (adding it = more API usage; REDESIGN-WORKLOG #34).
+  "suwon":             { slug: "suwon",              id: 2765, leagueSlug: "k-league-1",    nameEn: "Suwon Bluewings",    nameKo: "수원삼성",              flag: "🔵", activeInLeague: false },
+  "daegu":             { slug: "daegu",              id: 2747, leagueSlug: "k-league-1",    nameEn: "Daegu FC",           nameKo: "대구 FC",               flag: "🔵", activeInLeague: false },
+  "seongnam":          { slug: "seongnam",           id: 2757, leagueSlug: "k-league-1",    nameEn: "Seongnam FC",        nameKo: "성남 FC",               flag: "🔵", activeInLeague: false },
   "kashima":           { slug: "kashima",            id: 311,  leagueSlug: "j1-league",     nameEn: "Kashima Antlers",    nameKo: "가시마 앤틀러스",       flag: "🔴" },
   "urawa-reds":        { slug: "urawa-reds",         id: 314,  leagueSlug: "j1-league",     nameEn: "Urawa Reds",         nameKo: "우라와 레즈",           flag: "🔴" },
   "gamba-osaka":       { slug: "gamba-osaka",        id: 309,  leagueSlug: "j1-league",     nameEn: "Gamba Osaka",        nameKo: "감바 오사카",           flag: "🔵" },
@@ -227,7 +206,6 @@ export const TEAM_REGISTRY: Record<string, TeamEntry> = {
   "sagan-tosu":        { slug: "sagan-tosu",         id: 317,  leagueSlug: "j1-league",     nameEn: "Sagan Tosu",         nameKo: "사간 도스",             flag: "🔵" },
   "consadole":         { slug: "consadole",          id: 308,  leagueSlug: "j1-league",     nameEn: "Consadole Sapporo",  nameKo: "콘사돌레 삿포로",       flag: "🔴" },
   "avispa-fukuoka":    { slug: "avispa-fukuoka",     id: 320,  leagueSlug: "j1-league",     nameEn: "Avispa Fukuoka",     nameKo: "아비스파 후쿠오카",     flag: "🔵" },
-  // ── Liga MX (18팀) ───────────────────────────────────────────────────────────
   "club-america":      { slug: "club-america",       id: 1951, leagueSlug: "liga-mx",       nameEn: "Club América",       nameKo: "클럽 아메리카",         flag: "🟡" },
   "chivas":            { slug: "chivas",             id: 1953, leagueSlug: "liga-mx",       nameEn: "Chivas Guadalajara", nameKo: "치바스 과달라하라",     flag: "🔴" },
   "cruz-azul":         { slug: "cruz-azul",          id: 1952, leagueSlug: "liga-mx",       nameEn: "Cruz Azul",          nameKo: "크루스 아술",           flag: "🔵" },
@@ -238,7 +216,6 @@ export const TEAM_REGISTRY: Record<string, TeamEntry> = {
   "santos-laguna":     { slug: "santos-laguna",      id: 1959, leagueSlug: "liga-mx",       nameEn: "Santos Laguna",      nameKo: "산토스 라구나",         flag: "🟢" },
   "atlas":             { slug: "atlas",              id: 1958, leagueSlug: "liga-mx",       nameEn: "Atlas",              nameKo: "아틀라스",             flag: "🔴" },
   "leon":              { slug: "leon",               id: 1960, leagueSlug: "liga-mx",       nameEn: "León",               nameKo: "레온",                 flag: "🟢" },
-  // ── Süper Lig (19팀) ─────────────────────────────────────────────────────────
   "galatasaray":       { slug: "galatasaray",        id: 645,  leagueSlug: "super-lig",     nameEn: "Galatasaray",        nameKo: "갈라타사라이",          flag: "🔴" },
   "fenerbahce":        { slug: "fenerbahce",         id: 611,  leagueSlug: "super-lig",     nameEn: "Fenerbahçe",         nameKo: "페네르바체",            flag: "🟡" },
   "besiktas":          { slug: "besiktas",           id: 614,  leagueSlug: "super-lig",     nameEn: "Beşiktaş",           nameKo: "베식타스",             flag: "⚫" },
@@ -247,7 +224,6 @@ export const TEAM_REGISTRY: Record<string, TeamEntry> = {
   "sivasspor":         { slug: "sivasspor",          id: 647,  leagueSlug: "super-lig",     nameEn: "Sivasspor",          nameKo: "시바스스포르",          flag: "🔴" },
   "konyaspor":         { slug: "konyaspor",          id: 651,  leagueSlug: "super-lig",     nameEn: "Konyaspor",          nameKo: "코냐스포르",            flag: "🟢" },
   "kasimpasa":         { slug: "kasimpasa",          id: 653,  leagueSlug: "super-lig",     nameEn: "Kasımpaşa",          nameKo: "카슴파샤",             flag: "🔵" },
-  // ── Brasileirão (20팀) ───────────────────────────────────────────────────────
   "flamengo":          { slug: "flamengo",           id: 127,  leagueSlug: "brasileirao",   nameEn: "Flamengo",           nameKo: "플라멩고",             flag: "🔴" },
   "palmeiras":         { slug: "palmeiras",          id: 121,  leagueSlug: "brasileirao",   nameEn: "Palmeiras",          nameKo: "팔메이라스",            flag: "🟢" },
   "corinthians":       { slug: "corinthians",        id: 131,  leagueSlug: "brasileirao",   nameEn: "Corinthians",        nameKo: "코린치안스",            flag: "⚫" },
@@ -258,7 +234,6 @@ export const TEAM_REGISTRY: Record<string, TeamEntry> = {
   "santos":            { slug: "santos",             id: 123,  leagueSlug: "brasileirao",   nameEn: "Santos",             nameKo: "산투스",               flag: "⚫" },
   "botafogo":          { slug: "botafogo",           id: 1297, leagueSlug: "brasileirao",   nameEn: "Botafogo",           nameKo: "보타포구",             flag: "⚫" },
   "cruzeiro":          { slug: "cruzeiro",           id: 1625, leagueSlug: "brasileirao",   nameEn: "Cruzeiro",           nameKo: "크루제이루",            flag: "🔵" },
-  // ── Scottish Premiership (12팀) ──────────────────────────────────────────────
   "celtic":            { slug: "celtic",             id: 264,  leagueSlug: "scottish-premiership", nameEn: "Celtic",       nameKo: "셀틱",                 flag: "🟢" },
   "rangers":           { slug: "rangers",            id: 267,  leagueSlug: "scottish-premiership", nameEn: "Rangers",      nameKo: "레인저스",             flag: "🔵" },
   "hearts":            { slug: "hearts",             id: 257,  leagueSlug: "scottish-premiership", nameEn: "Hearts",       nameKo: "하츠",                 flag: "🔴" },
@@ -293,7 +268,6 @@ export const TEAMS_BY_LEAGUE: Record<string, TeamEntry[]> = {
   "saudi-pro-league":      LISTED_ENTRIES.filter((t) => t.leagueSlug === "saudi-pro-league"),
   "mls":                   LISTED_ENTRIES.filter((t) => t.leagueSlug === "mls"),
   "k-league-1":            LISTED_ENTRIES.filter((t) => t.leagueSlug === "k-league-1"),
-  "k-league-2":            LISTED_ENTRIES.filter((t) => t.leagueSlug === "k-league-2"),
   "j1-league":             LISTED_ENTRIES.filter((t) => t.leagueSlug === "j1-league"),
   "liga-mx":               LISTED_ENTRIES.filter((t) => t.leagueSlug === "liga-mx"),
   "super-lig":             LISTED_ENTRIES.filter((t) => t.leagueSlug === "super-lig"),

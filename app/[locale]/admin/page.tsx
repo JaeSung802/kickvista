@@ -12,7 +12,7 @@ export async function generateMetadata({
   const { locale } = await params;
   const isKo = locale === "ko";
   return {
-    title: isKo ? "관리자 대시보드 · KickVista" : "Admin Dashboard · KickVista",
+    title: isKo ? "관리자 대시보드" : "Admin Dashboard",
   };
 }
 
@@ -204,7 +204,7 @@ export default async function AdminDashboardPage({
       <div className="bg-white border-b border-gray-200 py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5">
-            <span className="w-0.5 h-6 rounded-full bg-red-500 shrink-0" />
+            <span aria-hidden="true" className="w-1 h-6 rounded-full bg-emerald-600 shrink-0" />
             <h1 className="text-xl font-black text-gray-900">{isKo ? "대시보드" : "Dashboard"}</h1>
           </div>
           <p className="text-sm text-gray-500 mt-1 ml-3.5">
@@ -232,7 +232,7 @@ export default async function AdminDashboardPage({
         {/* Quick links */}
         <div>
           <div className="flex items-center gap-2 mb-4">
-            <span className="w-0.5 h-4 rounded-full bg-red-500 shrink-0" />
+            <span aria-hidden="true" className="w-1 h-4 rounded-full bg-emerald-600 shrink-0" />
             <h2 className="text-base font-bold text-gray-900">{isKo ? "빠른 이동" : "Quick Actions"}</h2>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">

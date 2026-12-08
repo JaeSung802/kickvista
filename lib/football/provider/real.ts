@@ -1,25 +1,17 @@
-import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats } from "../types";
-import { resolveH2HOutcome } from "../types";
+import type { Fixture, Standings, MatchDetail, Team, H2HData, H2HRecord, TeamStatistics, FixturePlayerStats, LineupPlayer } from "../types";
 import type { IFootballProvider } from "./types";
-import type { PlayerDetail, RawPlayerResponseItem } from "../player";
-import { normalizePlayerDetail } from "../player";
-import { SUPPORTED_LEAGUES, currentFootballSeason, FINISHED_STATUSES } from "../constants";
+import { SUPPORTED_LEAGUES } from "../constants";
 import {
   normalizeFixtures,
-  normalizeStandingGroups,
+  normalizeStandings,
   normalizeFixture,
   normalizeTeam,
 } from "../normalizer";
 import { CACHE_TTL, cacheTags } from "../cache";
-import {
-  PRE_MATCH_STATUS_CODES,
-  normalizeLineups,
-  orientLineups,
-  normalizeEvents,
-  normalizeStatistics,
-  orientStatistics,
-  normalizeFixturePlayers,
-} from "../match-detail";
+import { parseMatchCore } from "../match-core";
+import { unstable_cache } from "next/cache";
+import { FootballApiError, type FootballApiErrorKind, type FootballFetchOptions } from "./errors";
+import { fetchEnd, fetchHeaders, fetchMemoHit, fetchStart, errorClassesOf, netCodeOf } from "../transfer-log";
 
 // ---------------------------------------------------------------------------
 // KST date helper (UTC+9)
@@ -80,6 +72,25 @@ function cacheSet(key: string, data: unknown, ttlSeconds: number): void {
 }
 
 // ---------------------------------------------------------------------------
+// Strict requests (home page): failure backoff + in-flight coalescing
+//
+// Strict results are cached through unstable_cache, which stores only what the
+// callback returns: a validated API response, including a valid empty list.
+// Failures throw, so they never reach the shared Data Cache and a retry can
+// recover as soon as the API is healthy again. Without that cache, every page
+// view during an outage would call the API again, so a failed URL is not
+// requested again from this instance for 30 s, doubling up to 5 min while it
+// keeps failing (reset on success). Concurrent misses for the same URL in this
+// instance share one request.
+// ---------------------------------------------------------------------------
+
+const FAILURE_BACKOFF_MS = 30_000;
+const FAILURE_BACKOFF_MAX_MS = 300_000;
+
+const _failures = new Map<string, { count: number; until: number; kind: FootballApiErrorKind }>();
+const _inflight = new Map<string, Promise<unknown>>();
+
+// ---------------------------------------------------------------------------
 // RealFootballProvider
 //
 // Caching strategy:
@@ -120,13 +131,21 @@ export class RealFootballProvider implements IFootballProvider {
    *                   • bypasses the in-process Map cache (uses only a 5-second
    *                     dedup TTL to coalesce parallel requests in the same cycle)
    *                   Use for all date-sensitive fixture queries.
+   * @param throwOnError When true, failures throw FootballApiError instead of
+   *                   returning the empty shape `{ response: [] }` (used by strictFetch).
    */
   private async apiFetch<T>(
     path: string,
     revalidate: number,
     tags?: string[],
     noStore = false,
+    throwOnError = false,
   ): Promise<T> {
+    const fail = (kind: FootballApiErrorKind): T => {
+      if (throwOnError) throw new FootballApiError(kind, path);
+      return { response: [] } as T;
+    };
+
     const url = `https://${this.host}${path}`;
 
     // ── In-process dedup cache ────────────────────────────────────────────────
@@ -135,6 +154,7 @@ export class RealFootballProvider implements IFootballProvider {
     const dedupTtl = noStore ? DEDUP_TTL_SECONDS : revalidate;
     const cached = cacheGet<T>(url);
     if (cached !== undefined) {
+      fetchMemoHit(path); // log only, /transfers?team= and /teams?league= paths: no request sent
       return cached;
     }
 
@@ -155,6 +175,9 @@ export class RealFootballProvider implements IFootballProvider {
     };
 
     // ── 5-second hard timeout ─────────────────────────────────────────────────
+    // Log-only trace of this attempt (null for every path but /transfers?team= and /teams?league=).
+    // Every value a log line needs is computed in the callback given to fetchEnd, which runs guarded (transfer-log.ts).
+    const trace = fetchStart(path);
     const fetchPromise   = fetch(url, fetchOptions);
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error("TIMEOUT")), 5_000)
@@ -166,30 +189,42 @@ export class RealFootballProvider implements IFootballProvider {
     } catch (fetchErr) {
       if ((fetchErr as Error).message === "TIMEOUT") {
         console.warn("[real-provider] TIMEOUT (5s) for", path, "— returning empty shape");
+        fetchEnd(trace, () => ({ outcome: "timeout", requestNotAborted: true })); // log only
       } else {
         console.error("[real-provider] Network error for", path, fetchErr);
+        fetchEnd(trace, () => ({ outcome: "network", netCode: netCodeOf(fetchErr) })); // log only
       }
-      return { response: [] } as T;
+      return fail((fetchErr as Error).message === "TIMEOUT" ? "timeout" : "network");
     }
 
-    const text = await res.text();
+    fetchHeaders(trace, res);
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (bodyErr) {
+      fetchEnd(trace, () => ({ outcome: "body_error", netCode: netCodeOf(bodyErr) }));
+      throw bodyErr; // the same error object as before (log added only)
+    }
 
     // ── Rate limit handling ───────────────────────────────────────────────────
     if (!res.ok || res.status === 429) {
-      if (text.includes("rateLimit") || text.includes("Too many requests")) {
+      const rateLimited = text.includes("rateLimit") || text.includes("Too many requests");
+      fetchEnd(trace, () => ({ outcome: rateLimited ? "rate_limit" : "http", bytes: Buffer.byteLength(text, "utf8") }));
+      if (rateLimited) {
         console.warn("[real-provider] RATE LIMIT hit for", path, "— returning empty shape");
       } else {
         console.error("[real-provider] HTTP", res.status, "for", path, text.slice(0, 300));
       }
-      return { response: [] } as T;
+      return fail(rateLimited ? "rate_limit" : "http");
     }
 
     let json: T;
     try {
       json = JSON.parse(text) as T;
     } catch (parseErr) {
+      fetchEnd(trace, () => ({ outcome: "parse_json", bytes: Buffer.byteLength(text, "utf8") }));
       console.error("[real-provider] JSON parse failed for", path, parseErr);
-      return { response: [] } as T;
+      return fail("parse");
     }
 
     // ── API-level error check (HTTP 200 with error body) ──────────────────────
@@ -202,12 +237,15 @@ export class RealFootballProvider implements IFootballProvider {
 
     if (hasErrors) {
       const errStr = JSON.stringify(errors);
-      if (errStr.includes("rateLimit") || errStr.includes("Too many")) {
+      const rateLimited = errStr.includes("rateLimit") || errStr.includes("Too many");
+      // classes from the `errors` keys only (own allow-list keys); the message values are never read
+      fetchEnd(trace, () => ({ outcome: rateLimited ? "rate_limit" : "api_error", bytes: Buffer.byteLength(text, "utf8"), errorClass: errorClassesOf(errors) }));
+      if (rateLimited) {
         console.warn("[real-provider] API rate-limit in body for", path, "— returning empty shape");
       } else {
         console.error("[real-provider] API-level errors for", path, errStr);
       }
-      return { response: [] } as T;
+      return fail(rateLimited ? "rate_limit" : "api_error");
     }
 
     // ── 배포 확인용 응답 로그 ─────────────────────────────────────────────────
@@ -216,6 +254,11 @@ export class RealFootballProvider implements IFootballProvider {
     // - params:  API가 수신한 쿼리 파라미터 (date/from/to 날짜가 KST인지 검증)
     // - first:   첫 번째 경기의 킥오프 datetime (어느 날 데이터인지 직접 확인)
     const j = json as Record<string, unknown>;
+    fetchEnd(trace, () => {
+      // both traced paths need an array `response` (fetchTeamTransfers / fetchLeagueTeams throw parse/"shape" otherwise)
+      const resp = j?.response;
+      return { outcome: Array.isArray(resp) ? "ok" : "shape", bytes: Buffer.byteLength(text, "utf8"), results: Array.isArray(resp) ? resp.length : null };
+    });
     const resultCount  = j?.results as number | undefined;
     const apiParams    = j?.parameters;
     const firstItem    = (j?.response as Record<string, unknown>[] | undefined)?.[0];
@@ -231,6 +274,52 @@ export class RealFootballProvider implements IFootballProvider {
     cacheSet(url, json, dedupTtl);
 
     return json;
+  }
+
+  /**
+   * Strict request: a validated response (an empty list included) is cached for
+   * `revalidate` seconds in the shared Data Cache; a failure throws
+   * FootballApiError and is not cached (see the backoff notes above).
+   */
+  private async strictFetch<T>(path: string, revalidate: number, tags?: string[]): Promise<T> {
+    const url = `https://${this.host}${path}`;
+
+    const cached = cacheGet<T>(url);
+    if (cached !== undefined) return cached;
+
+    const failed = _failures.get(url);
+    if (failed && failed.until > Date.now()) {
+      throw new FootballApiError(failed.kind, path, failed.until - Date.now());
+    }
+
+    let pending = _inflight.get(url) as Promise<T> | undefined;
+    if (!pending) {
+      pending = unstable_cache(
+        // no-store: the raw response must not land in the fetch cache; only the
+        // validated result returned here is cached.
+        () => this.apiFetch<T>(path, revalidate, undefined, true, true),
+        ["football-api-strict", url],
+        { revalidate, ...(tags?.length ? { tags } : {}) },
+      )().then(
+        (json) => {
+          _failures.delete(url);
+          cacheSet(url, json, revalidate);
+          return json;
+        },
+        (err) => {
+          if (!(err instanceof FootballApiError)) throw err;
+          // Recorded once per request, however many callers share it.
+          const prev = _failures.get(url);
+          const count = prev && prev.until + FAILURE_BACKOFF_MAX_MS > Date.now() ? prev.count + 1 : 1;
+          const wait = Math.min(FAILURE_BACKOFF_MS * 2 ** (count - 1), FAILURE_BACKOFF_MAX_MS);
+          _failures.set(url, { count, until: Date.now() + wait, kind: err.kind });
+          throw new FootballApiError(err.kind, path, wait);
+        },
+      );
+      _inflight.set(url, pending);
+      pending.then(() => _inflight.delete(url), () => _inflight.delete(url));
+    }
+    return pending;
   }
 
   // ---------------------------------------------------------------------------
@@ -259,13 +348,12 @@ export class RealFootballProvider implements IFootballProvider {
     return normalized;
   }
 
-  async fetchStandings(leagueId: number, season: number): Promise<Standings | null> {
-    const data = await this.apiFetch<{ response: unknown[] }>(
-      `/standings?league=${leagueId}&season=${season}`,
-      CACHE_TTL.STANDINGS,
-      cacheTags("standings", leagueId),
+  async fetchStandings(leagueId: number, season: number, opts?: FootballFetchOptions): Promise<Standings | null> {
+    const path = `/standings?league=${leagueId}&season=${season}`;
+    const data = opts?.strict
+      ? await this.strictFetch<{ response: unknown[] }>(path, CACHE_TTL.STANDINGS, cacheTags("standings", leagueId))
       // noStore = false (default) — standings change only after FT; caching is fine
-    );
+      : await this.apiFetch<{ response: unknown[] }>(path, CACHE_TTL.STANDINGS, cacheTags("standings", leagueId));
 
     if (!data?.response?.length) {
       console.warn(`[real-provider] fetchStandings league=${leagueId} season=${season}: empty response`);
@@ -273,97 +361,105 @@ export class RealFootballProvider implements IFootballProvider {
     }
 
     const rawLeague = (data.response[0] as Record<string, unknown>)?.league as Record<string, unknown> | undefined;
-    // Every group is kept (multi-group cups return one inner array per group);
-    // first-group-only consumers opt in via `firstGroupStandingsTable()`.
-    const groups = normalizeStandingGroups(rawLeague?.standings);
+    const rawTable: unknown[] = (rawLeague?.standings as unknown[][])?.[0] ?? [];
+
+    const table = normalizeStandings(rawTable);
 
     const league = SUPPORTED_LEAGUES.find((l) => l.id === leagueId);
 
     return {
       leagueId,
-      // Exact registry match only — an unsupported league stays null rather
-      // than being mislabeled as another competition.
-      leagueSlug: league?.slug ?? null,
+      leagueSlug: league?.slug ?? "premier-league",
       season,
-      groups,
+      table,
       updatedAt: new Date().toISOString(),
     };
   }
 
-  /**
-   * Fetches a fixture's full detail: base fixture first (its status decides
-   * everything else), then only the supplemental endpoints that could
-   * possibly have data (Phase 4-D1). `/fixtures?id=` does NOT embed
-   * `events`/`statistics`/`lineups`/`players` — each is fetched from its own
-   * dedicated endpoint, confirmed via live API responses in Phase 4-D0.
-   *
-   * Sequencing: the base fixture is awaited alone first — supplemental
-   * endpoints are never fired before we know the fixture exists and what
-   * its status is. A pre-match/inactive status (see PRE_MATCH_STATUS_CODES)
-   * only checks lineups (which can legitimately be announced ahead of
-   * kickoff, or legitimately still be empty); a live/finished status
-   * (SUPPLEMENTAL_FETCH_STATUS_CODES) fetches all four supplemental
-   * endpoints via `Promise.allSettled`, so one endpoint failing (or
-   * genuinely returning nothing — Phase 4-D0's confirmed K League 2 case,
-   * where lineups/statistics/players were empty but events were not) never
-   * prevents the others, or the base fixture, from rendering.
-   */
-  async fetchMatchDetail(fixtureId: number): Promise<MatchDetail | null> {
-    const matchData = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?id=${fixtureId}`,
-      CACHE_TTL.MATCH_DETAIL_LIVE,
-      cacheTags("match", fixtureId),
-    );
-
-    if (!matchData?.response?.length) return null;
-
-    const raw        = matchData.response[0] as Record<string, unknown>;
-    const rawStatus   = ((raw?.fixture as Record<string, unknown>)?.status as Record<string, unknown>)?.short as string | undefined;
-    const season      = (raw?.league as Record<string, unknown>)?.season as number ?? new Date().getFullYear();
-    const fixture     = normalizeFixture(raw as unknown as Parameters<typeof normalizeFixture>[0], season);
-    if (!fixture) return null;
-
-    const isPreMatch = !rawStatus || PRE_MATCH_STATUS_CODES.has(rawStatus);
-    const detailTtl  = FINISHED_STATUSES.includes(fixture.status) ? CACHE_TTL.MATCH_DETAIL_FINISHED : CACHE_TTL.MATCH_DETAIL_LIVE;
-    const lineupsTtl = FINISHED_STATUSES.includes(fixture.status) ? CACHE_TTL.MATCH_DETAIL_FINISHED : CACHE_TTL.MATCH_LINEUPS_PENDING;
-    const playersTtl = FINISHED_STATUSES.includes(fixture.status) ? CACHE_TTL.MATCH_DETAIL_FINISHED : CACHE_TTL.MATCH_PLAYERS_LIVE;
-
-    const emptyResponse = { response: [] as unknown[] };
-    const fetchLineups = () =>
-      this.apiFetch<{ response: unknown[] }>(`/fixtures/lineups?fixture=${fixtureId}`, lineupsTtl, cacheTags("match", fixtureId))
-        .catch(() => emptyResponse);
-
-    if (isPreMatch) {
-      const lineupsResult = await fetchLineups();
+  async fetchMatchDetail(fixtureId: number, opts?: FootballFetchOptions): Promise<MatchDetail | null> {
+    if (opts?.strict) {
+      // Match page: one request; a failure throws (FootballApiError), a valid
+      // answer without the fixture returns null (= the match does not exist).
+      // Events, lineups and team statistics come in this same response (core).
+      const data = await this.strictFetch<{ response: unknown[] }>(
+        `/fixtures?id=${fixtureId}`,
+        CACHE_TTL.MATCH_DETAIL_LIVE,
+        cacheTags("match", fixtureId),
+      );
+      if (!data?.response?.length) return null;
+      const raw = data.response[0] as Record<string, unknown>;
+      const season = (raw?.league as Record<string, unknown>)?.season as number ?? new Date().getFullYear();
+      const fixture = normalizeFixture(raw as unknown as Parameters<typeof normalizeFixture>[0], season);
+      if (!fixture) return null;
+      const statusRaw = ((raw?.fixture as Record<string, unknown>)?.status as Record<string, unknown>)?.short;
       return {
         ...fixture,
-        lineups: orientLineups(normalizeLineups(lineupsResult.response), fixture.homeTeam.id),
-        events: { status: "unavailable", items: [] },
-        statistics: { status: "unavailable", home: null, away: null },
-        players: { status: "unavailable", items: [] },
+        events: [],
+        statistics: [],
+        core: parseMatchCore(raw, fixture.homeTeam.id, fixture.awayTeam.id),
+        ...(typeof statusRaw === "string" ? { statusRaw } : {}),
       };
     }
 
-    const [lineupsSettled, eventsSettled, statisticsSettled, playersSettled] = await Promise.allSettled([
-      fetchLineups(),
-      this.apiFetch<{ response: unknown[] }>(`/fixtures/events?fixture=${fixtureId}`, detailTtl, cacheTags("match", fixtureId))
-        .catch(() => emptyResponse),
-      this.apiFetch<{ response: unknown[] }>(`/fixtures/statistics?fixture=${fixtureId}`, detailTtl, cacheTags("match", fixtureId))
-        .catch(() => emptyResponse),
-      this.fetchFixturePlayers(fixtureId, playersTtl).catch(() => []),
+    const [matchData, lineupData] = await Promise.all([
+      this.apiFetch<{ response: unknown[] }>(
+        `/fixtures?id=${fixtureId}`,
+        CACHE_TTL.MATCH_DETAIL_LIVE,
+        cacheTags("match", fixtureId),
+        // noStore = false — match detail page has its own revalidate logic
+      ),
+      this.apiFetch<{ response: unknown[] }>(
+        `/fixtures/lineups?fixture=${fixtureId}`,
+        CACHE_TTL.MATCH_DETAIL_FINISHED, // lineups are immutable once published
+        cacheTags("match", fixtureId),
+      ).catch(() => ({ response: [] as unknown[] })),
     ]);
 
-    const lineupsResponse    = lineupsSettled.status    === "fulfilled" ? lineupsSettled.value.response    : [];
-    const eventsResponse     = eventsSettled.status     === "fulfilled" ? eventsSettled.value.response     : [];
-    const statisticsResponse = statisticsSettled.status === "fulfilled" ? statisticsSettled.value.response : [];
-    const players            = playersSettled.status    === "fulfilled" ? playersSettled.value            : [];
+    if (!matchData?.response?.length) return null;
+
+    const raw     = matchData.response[0] as Record<string, unknown>;
+    const season  = (raw?.league as Record<string, unknown>)?.season as number ?? new Date().getFullYear();
+    const fixture = normalizeFixture(raw as unknown as Parameters<typeof normalizeFixture>[0], season);
+    if (!fixture) return null;
+
+    const lineupItems = lineupData?.response ?? [];
+    let lineupHome: LineupPlayer[] = [];
+    let lineupAway: LineupPlayer[] = [];
+
+    if (lineupItems.length >= 2) {
+      const extractPlayers = (item: unknown): LineupPlayer[] => {
+        const xi = ((item as Record<string, unknown>)?.startXI) as Array<{
+          player?: { name?: string; number?: number; pos?: string };
+        }> | undefined;
+        if (!Array.isArray(xi)) return [];
+        return xi
+          .map((e) => ({
+            name:   e?.player?.name   ?? "",
+            number: e?.player?.number ?? undefined,
+            pos:    e?.player?.pos    ?? undefined,
+          }))
+          .filter((p) => p.name.length > 0);
+      };
+
+      const item0  = lineupItems[0] as Record<string, unknown>;
+      const item1  = lineupItems[1] as Record<string, unknown>;
+      const teamId0 = ((item0?.team) as Record<string, unknown>)?.id as number | undefined;
+
+      if (teamId0 === fixture.homeTeam.id) {
+        lineupHome = extractPlayers(item0);
+        lineupAway = extractPlayers(item1);
+      } else {
+        lineupHome = extractPlayers(item1);
+        lineupAway = extractPlayers(item0);
+      }
+    }
 
     return {
       ...fixture,
-      lineups: orientLineups(normalizeLineups(lineupsResponse), fixture.homeTeam.id),
-      events: normalizeEvents(eventsResponse, fixture.homeTeam.id),
-      statistics: orientStatistics(normalizeStatistics(statisticsResponse), fixture.homeTeam.id),
-      players: players.length > 0 ? { status: "available", items: players } : { status: "unavailable", items: [] },
+      events:     Array.isArray(raw.events)     ? raw.events     : [],
+      statistics: Array.isArray(raw.statistics) ? raw.statistics : [],
+      lineupHome,
+      lineupAway,
     };
   }
 
@@ -386,8 +482,8 @@ export class RealFootballProvider implements IFootballProvider {
     limit?: number
   ): Promise<Fixture[]> {
     const path = limit
-      ? `/fixtures?league=${leagueId}&season=${season}&status=FT-AET-PEN&last=${limit}&timezone=Asia%2FSeoul`
-      : `/fixtures?league=${leagueId}&season=${season}&status=FT-AET-PEN&timezone=Asia%2FSeoul`;
+      ? `/fixtures?league=${leagueId}&season=${season}&status=FT-AET-PEN&last=${limit}`
+      : `/fixtures?league=${leagueId}&season=${season}&status=FT-AET-PEN`;
 
     const data = await this.apiFetch<{ response: unknown[] }>(
       path,
@@ -403,17 +499,16 @@ export class RealFootballProvider implements IFootballProvider {
     leagueId: number,
     from: string,
     to: string,
-    season?: number
+    season?: number,
+    opts?: FootballFetchOptions
   ): Promise<Fixture[]> {
     const league = SUPPORTED_LEAGUES.find((l) => l.id === leagueId);
     const resolvedSeason = season ?? league?.season ?? new Date().getFullYear();
 
-    const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?from=${from}&to=${to}&league=${leagueId}&season=${resolvedSeason}&timezone=Asia%2FSeoul`,
-      CACHE_TTL.FIXTURES_TODAY,
-      cacheTags("fixtures", leagueId),
-      // noStore = false — ISR 캐시 활용
-    );
+    const path = `/fixtures?from=${from}&to=${to}&league=${leagueId}&season=${resolvedSeason}&timezone=Asia%2FSeoul`;
+    const data = opts?.strict
+      ? await this.strictFetch<{ response: unknown[] }>(path, CACHE_TTL.FIXTURES_TODAY, cacheTags("fixtures", leagueId))
+      : await this.apiFetch<{ response: unknown[] }>(path, CACHE_TTL.FIXTURES_TODAY, cacheTags("fixtures", leagueId)); // ISR 캐시 활용
 
     const raw = data?.response ?? [];
     return normalizeFixtures(raw, resolvedSeason);
@@ -425,7 +520,7 @@ export class RealFootballProvider implements IFootballProvider {
     n: number
   ): Promise<Fixture[]> {
     const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?league=${leagueId}&season=${season}&status=FT&last=${n}&timezone=Asia%2FSeoul`,
+      `/fixtures?league=${leagueId}&season=${season}&status=FT&last=${n}`,
       CACHE_TTL.FIXTURES_TODAY,
       cacheTags("fixtures", leagueId),
       // noStore = false — ISR 캐시 활용
@@ -438,90 +533,77 @@ export class RealFootballProvider implements IFootballProvider {
   async fetchFixturesNext(
     leagueId: number,
     season: number,
-    n: number
+    n: number,
+    opts?: FootballFetchOptions
   ): Promise<Fixture[]> {
-    const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?league=${leagueId}&season=${season}&status=NS&next=${n}&timezone=Asia%2FSeoul`,
-      CACHE_TTL.FIXTURES_TODAY,
-      cacheTags("fixtures", leagueId),
-      // noStore = false — ISR 캐시 활용
-    );
+    const path = `/fixtures?league=${leagueId}&season=${season}&status=NS&next=${n}&timezone=Asia%2FSeoul`;
+    const data = opts?.strict
+      ? await this.strictFetch<{ response: unknown[] }>(path, CACHE_TTL.FIXTURES_TODAY, cacheTags("fixtures", leagueId))
+      : await this.apiFetch<{ response: unknown[] }>(path, CACHE_TTL.FIXTURES_TODAY, cacheTags("fixtures", leagueId)); // ISR 캐시 활용
 
     const raw = data?.response ?? [];
     return normalizeFixtures(raw, season);
   }
 
-  async fetchTeamResults(teamId: number, n: number): Promise<Fixture[]> {
+  async fetchTeamResults(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]> {
     const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?team=${teamId}&status=FT-AET-PEN&last=${n}&timezone=Asia%2FSeoul`,
+      `/fixtures?team=${teamId}&league=${leagueId}&season=${season}&status=FT-AET-PEN&last=${n}`,
       CACHE_TTL.RESULTS,
-      cacheTags("team", teamId),
+      cacheTags("fixtures", leagueId),
     );
-    return normalizeFixtures(data?.response ?? [], currentFootballSeason());
+    return normalizeFixtures(data?.response ?? [], season);
   }
 
-  async fetchTeamFixturesNext(teamId: number, n: number): Promise<Fixture[]> {
+  async fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]> {
     const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?team=${teamId}&status=NS-PST&next=${n}&timezone=Asia%2FSeoul`,
+      `/fixtures?team=${teamId}&league=${leagueId}&season=${season}&status=NS-PST&next=${n}`,
       CACHE_TTL.FIXTURES_TODAY,
-      cacheTags("team", teamId),
+      cacheTags("fixtures", leagueId),
+      // noStore = false — ISR 캐시 활용
     );
-    return normalizeFixtures(data?.response ?? [], currentFootballSeason());
+    return normalizeFixtures(data?.response ?? [], season);
   }
 
-  /**
-   * Fetch a player's profile and per-competition season stats.
-   * Endpoint: /players?id={playerId}&season={season} — returns one player
-   * object plus a `statistics` array with one entry per team+competition the
-   * player featured in that season. Cache key/tag includes both playerId and
-   * season so different seasons never collide.
-   */
-  async fetchPlayerProfile(playerId: number, season: number): Promise<PlayerDetail | null> {
-    const data = await this.apiFetch<{ response: RawPlayerResponseItem[] }>(
-      `/players?id=${playerId}&season=${season}`,
-      CACHE_TTL.PLAYER,
-      cacheTags("player", `${playerId}:${season}`),
-    );
-
-    const item = data?.response?.[0];
-    if (!item) return null;
-
-    return normalizePlayerDetail(item, season);
+  async fetchTeamTransfers(teamId: number): Promise<unknown[]> {
+    const path = `/transfers?team=${teamId}`;
+    // noStore + throwOnError: no Data Cache entry for the raw body; failures throw.
+    const data = await this.apiFetch<{ response?: unknown }>(path, 0, undefined, true, true);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
   }
 
-  /**
-   * Fetch the current squad's player IDs for one team, for squad-membership
-   * checks only (Phase 4-C4.3) — not the full merged squad view used by the
-   * team page (see lib/football/squads.ts's getLiveSquad, which additionally
-   * merges season stats + mock enrichment and is deliberately NOT reused
-   * here: its "any error -> fall back to MOCK_SQUADS" behavior would silently
-   * turn a real API failure into a false "member"/"not-member" verdict from
-   * stale demo data, instead of the "unknown" this needs).
-   *
-   * Same endpoint + cache tag as getLiveSquad's own squad fetch
-   * (`/players/squads?team={teamId}`, `squad:{teamId}`) so Next's Data Cache
-   * naturally shares one entry between the team page and every player-detail
-   * request that checks this team — no separate persistent cache structure,
-   * and nothing keyed by playerId (a team's squad is the same regardless of
-   * which player is being looked up).
-   *
-   * `apiFetch` already collapses every failure mode (network error, timeout,
-   * HTTP error, rate limit, JSON parse failure, API-level `errors` field) to
-   * `{ response: [] }` — which this method treats identically to a genuinely
-   * empty response: both return `null` ("unknown"), never `[]` standing in
-   * for "confirmed empty roster".
-   */
-  async fetchTeamSquadPlayerIds(teamId: number): Promise<number[] | null> {
-    const data = await this.apiFetch<{ response: Array<{ players: Array<{ id: number }> }> }>(
-      `/players/squads?team=${teamId}`,
-      CACHE_TTL.SQUAD,
-      [`squad:${teamId}`],
-    );
+  async fetchLeagueTeams(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/teams?league=${leagueId}&season=${season}`;
+    // noStore + throwOnError, like fetchTeamTransfers: the caller caches the checked list.
+    const data = await this.apiFetch<{ response?: unknown }>(path, 0, undefined, true, true);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
 
-    const players = data?.response?.[0]?.players;
-    if (!Array.isArray(players) || players.length === 0) return null;
+  // Squad (team page) — through the configured host and strictFetch: a failure throws and is not cached
+  // (this instance waits 30 s → 5 min before asking for that URL again), concurrent views share one request,
+  // and nothing is retried automatically. Added for redesign #27; the request/log code above is unchanged.
+  async fetchTeamSquad(teamId: number): Promise<unknown[]> {
+    const path = `/players/squads?team=${teamId}`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, CACHE_TTL.SQUAD, [`squad:${teamId}`]);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
 
-    return players.map((p) => p.id);
+  async fetchTeamPlayersPage(teamId: number, season: number, page: number): Promise<{ response: unknown[]; paging: { current: number; total: number } }> {
+    const path = `/players?team=${teamId}&season=${season}&page=${page}`;
+    const data = await this.strictFetch<{ response?: unknown; paging?: { current?: unknown; total?: unknown } }>(path, CACHE_TTL.SQUAD, [`squad:${teamId}`]);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    const current = Number(data.paging?.current), total = Number(data.paging?.total);
+    // A missing / odd paging block ends the walk (no extra request is made on a guess).
+    return { response: data.response, paging: Number.isFinite(current) && Number.isFinite(total) ? { current, total } : { current: page, total: page } };
+  }
+
+  async fetchPlayerSeason(playerId: number, season: number): Promise<unknown | null> {
+    const path = `/players?id=${playerId}&season=${season}`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, 3600);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response[0] ?? null;
   }
 
   async fetchHeadToHead(team1Id: number, team2Id: number): Promise<H2HData> {
@@ -534,71 +616,29 @@ export class RealFootballProvider implements IFootballProvider {
     const matches: H2HRecord[] = [];
     let team1Wins = 0, team2Wins = 0, draws = 0;
 
-    const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
-
     for (const item of raw) {
-      const r       = item as Record<string, unknown>;
-      const fix     = r.fixture  as Record<string, unknown>;
-      const goals   = r.goals    as Record<string, number | null> | undefined;
-      const teams   = r.teams    as Record<string, Record<string, unknown>> | undefined;
-      const league  = r.league   as Record<string, unknown> | undefined;
+      const r = item as Record<string, unknown>;
+      const fixture = r.fixture as Record<string, unknown>;
+      const goals = r.goals as Record<string, number | null>;
+      const teams = r.teams as Record<string, { id: number; name: string }>;
 
-      const homeTeamId   = (teams?.home?.id   as number | undefined) ?? 0;
-      const awayTeamId   = (teams?.away?.id   as number | undefined) ?? 0;
-      const homeTeamName = (teams?.home?.name as string | undefined) ?? "";
-      const awayTeamName = (teams?.away?.name as string | undefined) ?? "";
-      const homeTeamLogo = (teams?.home?.logo as string | null | undefined) ?? null;
-      const awayTeamLogo = (teams?.away?.logo as string | null | undefined) ?? null;
+      const homeScore = goals?.home ?? 0;
+      const awayScore = goals?.away ?? 0;
+      const homeId = teams?.home?.id;
 
-      const statusCode  = ((fix?.status as Record<string, unknown>)?.short as string | undefined) ?? "";
-      const fixtureId   = (fix?.id   as number | undefined) ?? 0;
-      const date        = (fix?.date as string | undefined) ?? "";
-      const leagueId    = (league?.id   as number | undefined) ?? 0;
-      const leagueName  = (league?.name as string | undefined) ?? "";
+      let result: "home" | "away" | "draw";
+      if (homeScore > awayScore) { result = "home"; homeId === team1Id ? team1Wins++ : team2Wins++; }
+      else if (awayScore > homeScore) { result = "away"; homeId === team2Id ? team2Wins++ : team1Wins++; }
+      else { result = "draw"; draws++; }
 
-      const homeScore = goals?.home ?? null;
-      const awayScore = goals?.away ?? null;
-
-      // Preserved as sent — never inferred. Winner only when exactly one side
-      // is flagged `winner === true`; shoot-out score only when numeric.
-      const homeWinner = teams?.home?.winner === true, awayWinner = teams?.away?.winner === true;
-      const winnerTeamId =
-        homeWinner !== awayWinner ? (homeWinner ? homeTeamId : awayTeamId) || null : null;
-      const penalty = (r.score as Record<string, Record<string, unknown> | undefined> | undefined)?.penalty;
-      const rawSeason = num(league?.season);
-      const rawRound  = league?.round;
-
-      const record: H2HRecord = {
-        fixtureId,
-        status: statusCode,
-        date,
-        leagueId,
-        leagueName,
-        homeTeamId,
-        homeTeam: homeTeamName,
-        homeTeamLogoUrl: homeTeamLogo,
-        awayTeamId,
-        awayTeam: awayTeamName,
-        awayTeamLogoUrl: awayTeamLogo,
+      matches.push({
+        homeTeam: teams?.home?.name ?? "",
+        awayTeam: teams?.away?.name ?? "",
         homeScore,
         awayScore,
-        winnerTeamId,
-        penaltyHome: num(penalty?.home),
-        penaltyAway: num(penalty?.away),
-        season: rawSeason !== null && Number.isInteger(rawSeason) && rawSeason > 0 ? rawSeason : null,
-        round: typeof rawRound === "string" && rawRound.trim() !== "" ? rawRound : null,
-      };
-      const outcome = resolveH2HOutcome(record);
-      matches.push(outcome ? { ...record, result: outcome.result } : record);
-
-      // Provider-level summary: exact pair only, same outcome rule as `result`
-      const isPair =
-        (homeTeamId === team1Id && awayTeamId === team2Id) ||
-        (homeTeamId === team2Id && awayTeamId === team1Id);
-      if (!isPair || !outcome || homeScore === null || awayScore === null) continue;
-      if (outcome.result === "draw")                 draws++;
-      else if (outcome.winnerTeamId === team1Id)     team1Wins++;
-      else if (outcome.winnerTeamId === team2Id)     team2Wins++;
+        date: (fixture?.date as string) ?? "",
+        result,
+      });
     }
 
     return { team1Id, team2Id, matches, summary: { team1Wins, team2Wins, draws } };
@@ -637,23 +677,58 @@ export class RealFootballProvider implements IFootballProvider {
     };
   }
 
-  /**
-   * Fetches and normalizes `/fixtures/players` into the full field set the
-   * endpoint actually returns (Phase 4-D0/D1 — captain/substitute/saves/
-   * tackles/duels/dribbles/fouls/penalty, not just the narrow subset used
-   * for MOM selection). Reused by `fetchMatchDetail` (as one of the four
-   * supplemental endpoints, called at most once per request) as well as by
-   * the standalone callers on `IFootballProvider` (admin/cron analysis
-   * routes) — `ttl` defaults to the finished-match TTL for those callers,
-   * which only ever request this after a match has concluded.
-   */
-  async fetchFixturePlayers(fixtureId: number, ttl: number = CACHE_TTL.MATCH_DETAIL_FINISHED): Promise<FixturePlayerStats[]> {
+  async fetchFixturePlayers(fixtureId: number): Promise<FixturePlayerStats[]> {
     const data = await this.apiFetch<{ response: unknown[] }>(
       `/fixtures/players?fixture=${fixtureId}`,
-      ttl,
+      CACHE_TTL.MATCH_DETAIL_FINISHED,
       cacheTags("match", fixtureId),
     );
 
-    return normalizeFixturePlayers(data?.response ?? []).items;
+    const raw = data?.response ?? [];
+    const players: FixturePlayerStats[] = [];
+
+    for (const teamEntry of raw) {
+      const t        = teamEntry as Record<string, unknown>;
+      const team     = t.team as Record<string, unknown>;
+      const teamId   = team?.id as number;
+      const teamName = team?.name as string ?? "";
+
+      for (const playerEntry of (t.players as unknown[] ?? [])) {
+        const pe    = playerEntry as Record<string, unknown>;
+        const p     = pe.player as Record<string, unknown>;
+        const stats = (pe.statistics as Record<string, unknown>[])?.[0];
+        if (!stats) continue;
+
+        const games     = stats.games    as Record<string, unknown>;
+        const shotsObj  = stats.shots    as Record<string, number>;
+        const goalsObj  = stats.goals    as Record<string, number>;
+        const passesObj = stats.passes   as Record<string, unknown>;
+        const duelsObj  = stats.duels    as Record<string, number>;
+        const cardsObj  = stats.cards    as Record<string, number>;
+
+        const ratingStr = games?.rating;
+        const rating    = ratingStr ? parseFloat(ratingStr as string) : null;
+
+        players.push({
+          playerId:       p?.id as number,
+          playerName:     p?.name as string ?? "",
+          teamId,
+          teamName,
+          position:       (games?.position as string) ?? "",
+          rating:         isNaN(rating as number) ? null : rating,
+          minutesPlayed:  (games?.minutes as number) ?? 0,
+          goals:          goalsObj?.total  ?? 0,
+          assists:        goalsObj?.assists ?? 0,
+          shotsTotal:     shotsObj?.total  ?? 0,
+          shotsOnTarget:  shotsObj?.on     ?? 0,
+          passAccuracy:   passesObj?.accuracy ? parseFloat(passesObj.accuracy as string) : null,
+          duelsWon:       duelsObj?.won ?? 0,
+          yellowCard:     (cardsObj?.yellow ?? 0) > 0,
+          redCard:        (cardsObj?.red    ?? 0) > 0,
+        });
+      }
+    }
+
+    return players;
   }
 }

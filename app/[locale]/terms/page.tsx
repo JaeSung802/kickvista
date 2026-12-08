@@ -45,7 +45,7 @@ export default async function TermsPage({
             <span>/</span>
             <span className="text-gray-600">{isKo ? "이용약관" : "Terms of Service"}</span>
           </div>
-          <h1 className="text-3xl font-black text-gray-900 mb-2">
+          <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 mb-2">
             {isKo ? "이용약관" : "Terms of Service"}
           </h1>
           <p className="text-sm text-gray-400">

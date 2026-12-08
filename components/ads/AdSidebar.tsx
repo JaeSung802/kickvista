@@ -1,11 +1,11 @@
 /**
  * AdSidebar — sticky desktop sidebar rectangle.
  *
- * Env vars — see `lib/ads/config.ts` for the full activation policy:
- *   NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE → default slot ID for this unit
+ * Env vars (set in Vercel Dashboard → Environment Variables):
+ *   NEXT_PUBLIC_ADSENSE_ID             → publisher ID
+ *   NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE → slot ID for this unit
  *
  * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE.
- * Renders NOTHING unless the unit resolves.
  *
  * Placement rules:
  *  - Use inside a sidebar <div> that is at least 300px wide
@@ -14,7 +14,6 @@
  *    widget (e.g., standings card) to avoid accidental clicks on load
  */
 
-import { getAdUnit } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
@@ -26,15 +25,19 @@ interface AdSidebarProps {
   className?: string;
 }
 
-export default function AdSidebar({ slot, variant = "medium", className = "" }: AdSidebarProps) {
-  const unit = getAdUnit("rectangle", slot);
-  if (!unit) return null;
+const CLIENT_ID       = process.env.NEXT_PUBLIC_ADSENSE_ID               ?? "";
+const DEFAULT_SLOT    = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE   ?? "";
 
+export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", className = "" }: AdSidebarProps) {
   const height = variant === "tall" ? 600 : 250;
+
+  // Not configured → nothing at all (no label, no reserved space, no placeholder text).
+  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
 
   return (
     <div
       className={className}
+      data-ad-wrapper=""
       style={{
         position: "sticky",
         top: 24,
@@ -58,8 +61,7 @@ export default function AdSidebar({ slot, variant = "medium", className = "" }: 
         }}
       >
         <GoogleAdUnit
-          clientId={unit.clientId}
-          slot={unit.slot}
+          slot={slot}
           format="vertical"
           style={{ minHeight: height, width: 300 }}
         />

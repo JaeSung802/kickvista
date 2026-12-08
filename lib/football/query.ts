@@ -17,12 +17,10 @@
  *   const standings = await queryStandings("premier-league");
  */
 
-import { cache } from "react";
-import type { Fixture, Standings, MatchDetail, LeagueSlug, H2HData, H2HRecord } from "./types";
-import { resolveH2HOutcome } from "./types";
-import type { PlayerDetail, PlayerDetailResult, SquadMembershipStatus } from "./player";
+import type { Fixture, Standings, MatchDetail, LeagueSlug } from "./types";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, LIVE_STATUSES } from "./constants";
 import { getFootballProvider } from "./provider";
+import { FootballApiError } from "./provider/errors";
 import { fixtureDateKey } from "./date-helpers";
 
 const LIVE_SET = new Set(LIVE_STATUSES);
@@ -64,6 +62,36 @@ function kstDateString(offsetDays = 0): string {
 // ---------------------------------------------------------------------------
 
 /**
+ * Result of the home match query. "Nothing scheduled", "the request failed" and
+ * "no data source configured" are different states and must render differently;
+ * none of them may be filled in with mock fixtures.
+ *
+ *   ok          — fixtures from the API (failedLeagues lists leagues that failed,
+ *                 so the page can say the list is partial)
+ *   empty       — every league answered and none has a fixture in range
+ *   error       — every league that had no fixtures failed to load
+ *   unavailable — no real data source (API key missing, or mock mode outside tests)
+ *
+ * retryAfterSec: how long the failed requests stay in their backoff (a retry
+ * before that is answered without calling the API again).
+ */
+export type HomeMatchesResult =
+  | { status: "ok"; fixtures: Fixture[]; failedLeagues: LeagueSlug[]; retryAfterSec: number }
+  | { status: "empty" }
+  | { status: "error"; failedLeagues: LeagueSlug[]; retryAfterSec: number }
+  | { status: "unavailable" };
+
+/**
+ * Mock fixtures are only allowed when FOOTBALL_MOCK_MODE=true is set on purpose
+ * for local tests / QA — never on a Vercel deployment (Preview or Production).
+ * A missing API key alone makes getFootballProvider() fall back to mock; the
+ * home page treats that as "unavailable" instead of showing invented matches.
+ */
+function homeMockAllowed(): boolean {
+  return process.env.FOOTBALL_MOCK_MODE === "true" && !process.env.VERCEL_ENV;
+}
+
+/**
  * Fetch home-page matches for the 4 main leagues (PL, La Liga, Bundesliga, Serie A).
  *
  * Fallback chain per league:
@@ -73,10 +101,29 @@ function kstDateString(offsetDays = 0): string {
  * 과거 종료 경기(fetchFixturesLast)는 홈 일정에 사용하지 않는다.
  * 오늘 날짜의 finished/live/upcoming 경기는 모두 유지된다.
  *
+ * Both calls run in strict mode, so a league whose request failed is reported in
+ * failedLeagues instead of being counted as "no matches".
+ *
  * Returns deduplicated, kickoff-sorted fixtures for the first 3 match days found.
  */
-export async function queryHomeMatches(): Promise<Fixture[]> {
+/** False when the home page has no real football data source (see homeMockAllowed). */
+export function isHomeFootballDataAvailable(): boolean {
+  return !getFootballProvider().isMockMode || homeMockAllowed();
+}
+
+/** Where the home's football data comes from — rendered as a page marker for QA. */
+export function homeFootballSource(): "api" | "mock" | "none" {
+  if (!isHomeFootballDataAvailable()) return "none";
+  return getFootballProvider().isMockMode ? "mock" : "api";
+}
+
+export async function queryHomeMatches(): Promise<HomeMatchesResult> {
   const provider = getFootballProvider();
+  if (!isHomeFootballDataAvailable()) {
+    console.error("[queryHomeMatches] no real football data source (API key missing or mock mode not allowed)");
+    return { status: "unavailable" };
+  }
+
   const HOME_SLUGS: LeagueSlug[] = ["premier-league", "la-liga", "bundesliga", "serie-a"];
 
   // Filter out any slug that isn't registered in LEAGUE_BY_SLUG — prevents
@@ -96,31 +143,41 @@ export async function queryHomeMatches(): Promise<Fixture[]> {
   // calendar year vs football season: 2026 calendar year → season param 2025 (2025-26)
   console.log(`[queryHomeMatches] KST: ${from}→${to} | calYear=${new Date().getFullYear()} season=${leagues[0]?.season}`);
 
-  const allFixtures = await Promise.all(
-    leagues.map(async (league): Promise<Fixture[]> => {
+  let retryAfterMs = 0;
+  const noteRetry = (err: unknown) => {
+    if (err instanceof FootballApiError && err.retryAfterMs) retryAfterMs = Math.max(retryAfterMs, err.retryAfterMs);
+  };
+
+  const perLeague = await Promise.all(
+    leagues.map(async (league): Promise<{ slug: LeagueSlug; fixtures: Fixture[]; failed: boolean }> => {
       // 1st: date range (today → +7 days, KST)
       try {
-        const primary = await provider.fetchFixturesRange(league.id, from, to, league.season);
-        if (primary.length > 0) return primary;
+        const primary = await provider.fetchFixturesRange(league.id, from, to, league.season, { strict: true });
+        if (primary.length > 0) return { slug: league.slug, fixtures: primary, failed: false };
       } catch (err) {
         console.error(`[matches] league=${league.id} primary failed:`, err);
+        noteRetry(err);
       }
 
       // 2nd: next 10 upcoming
       try {
-        const next = await provider.fetchFixturesNext(league.id, league.season, 10);
-        return next;
+        const next = await provider.fetchFixturesNext(league.id, league.season, 10, { strict: true });
+        return { slug: league.slug, fixtures: next, failed: false };
       } catch (err) {
         console.error(`[matches] league=${league.id} fallback next failed:`, err);
-        return [];
+        noteRetry(err);
+        return { slug: league.slug, fixtures: [], failed: true };
       }
     })
   );
 
+  const failedLeagues = perLeague.filter((r) => r.failed).map((r) => r.slug);
+  const retryAfterSec = failedLeagues.length > 0 ? Math.ceil(retryAfterMs / 1000) : 0;
+
   // Dedupe by fixture.id, sort by kickoff time
   const seen = new Set<number>();
   const merged: Fixture[] = [];
-  for (const fixtures of allFixtures) {
+  for (const { fixtures } of perLeague) {
     for (const f of fixtures) {
       if (!seen.has(f.id)) {
         seen.add(f.id);
@@ -130,6 +187,10 @@ export async function queryHomeMatches(): Promise<Fixture[]> {
   }
   merged.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
+  if (merged.length === 0) {
+    return failedLeagues.length > 0 ? { status: "error", failedLeagues, retryAfterSec } : { status: "empty" };
+  }
+
   // 가장 이른 고유 날짜 3개를 선택해 그 날짜의 경기를 모두 반환한다.
   // fixtureDateKey: RealProvider(+09:00 offset)와 MockProvider(UTC Z) 모두 KST 날짜 보장.
   const firstThreeDates = [
@@ -138,9 +199,12 @@ export async function queryHomeMatches(): Promise<Fixture[]> {
 
   const allowedDates = new Set(firstThreeDates);
 
-  return merged.filter((fixture) =>
-    allowedDates.has(fixtureDateKey(fixture.date))
-  );
+  return {
+    status: "ok",
+    fixtures: merged.filter((fixture) => allowedDates.has(fixtureDateKey(fixture.date))),
+    failedLeagues,
+    retryAfterSec,
+  };
 }
 
 /**
@@ -150,6 +214,8 @@ export async function queryHomeMatches(): Promise<Fixture[]> {
 export async function queryTodayFixtures(
   leagueSlug?: LeagueSlug
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const today = kstDateString(0); // KST date — avoids UTC midnight off-by-one
   console.log(`[queryTodayFixtures] KST: ${today} | calYear=${new Date().getFullYear()}`);
@@ -185,6 +251,8 @@ export async function queryTodayFixtures(
 export async function queryLeagueFixtures(
   leagueSlug: LeagueSlug
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
@@ -230,6 +298,8 @@ export async function queryUpcomingFixtures(
   leagueSlug: LeagueSlug,
   limit = 10
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
@@ -250,14 +320,15 @@ export async function queryRecentResults(
   leagueSlug: LeagueSlug,
   limit = 5
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
     console.error(`[queryRecentResults] unknown leagueSlug: ${leagueSlug}`);
     return [];
   }
-  const raw = await provider.fetchResults(league.id, league.season, limit);
-  return [...raw].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  return provider.fetchResults(league.id, league.season, limit);
 }
 
 // ---------------------------------------------------------------------------
@@ -268,8 +339,11 @@ export async function queryRecentResults(
  * Fetch the standings table for a single league.
  */
 export async function queryStandings(
-  leagueSlug: LeagueSlug
+  leagueSlug: LeagueSlug,
+  opts?: { strict?: boolean }
 ): Promise<Standings | null> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return null;
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
@@ -277,38 +351,14 @@ export async function queryStandings(
     return null;
   }
   try {
-    const result = await provider.fetchStandings(league.id, league.season);
+    // strict (home): a failed request is not cached, so the next view can recover
+    const result = await provider.fetchStandings(league.id, league.season, opts);
     return result;
   } catch (err) {
     console.error(`[query] fetchStandings failed for ${leagueSlug}:`, err);
     return null;
   }
 }
-
-/**
- * Standings for one fixture's competition, using the fixture's OWN
- * `leagueId`/`season` (Phase 4-D5) — unlike `queryStandings`, which uses the
- * configured current season for a league page. Reuses the same
- * `fetchStandings(leagueId, season)` endpoint. Non-positive-integer inputs
- * return null without any request. Wrapped in React `cache()` (primitive
- * args only) so one render never requests the same table twice.
- *
- * The API returns the season's current/final table, not a snapshot from the
- * fixture's kickoff — callers must not label it "standings at match time".
- */
-export const queryMatchStandings = cache(
-  async (leagueId: number, season: number): Promise<Standings | null> => {
-    if (!Number.isInteger(leagueId) || leagueId <= 0 || !Number.isInteger(season) || season <= 0) {
-      return null;
-    }
-    try {
-      return await getFootballProvider().fetchStandings(leagueId, season);
-    } catch (err) {
-      console.error(`[query] fetchStandings failed for league=${leagueId} season=${season}:`, err);
-      return null;
-    }
-  }
-);
 
 /**
  * Fetch standings for all supported leagues in parallel.
@@ -336,30 +386,41 @@ export async function queryAllStandings(): Promise<
 // ---------------------------------------------------------------------------
 
 /**
- * Fetch full match detail: base fixture plus lineups/events/statistics/
- * players (each independently available/unavailable — see
- * `MatchSectionStatus`). Wrapped in React `cache()` (Phase 4-D1) so
- * `generateMetadata` and the page body — both of which need the same
- * fixture — share one provider call per request instead of running the
- * whole fetch-and-normalize flow twice. Keyed on the primitive `fixtureId`
- * only, per React's cache() requirement for stable argument identity.
+ * Fetch full match detail including events and statistics.
  */
-export const queryMatchDetail = cache(
-  async (fixtureId: number): Promise<MatchDetail | null> => {
-    return getFootballProvider().fetchMatchDetail(fixtureId);
+export async function queryMatchDetail(
+  fixtureId: number
+): Promise<MatchDetail | null> {
+  return getFootballProvider().fetchMatchDetail(fixtureId);
+}
+
+/**
+ * Match page result. "not_found" means the API answered and has no such
+ * fixture; "error" means the request failed (never shown as not found or as
+ * mock data); "unavailable" means there is no real data source (same rule as
+ * the home page: mock only with FOOTBALL_MOCK_MODE=true outside Vercel).
+ */
+export type MatchDetailResult =
+  | { status: "ok"; match: MatchDetail }
+  | { status: "not_found" }
+  | { status: "error"; retryAfterSec: number }
+  | { status: "unavailable" };
+
+export async function queryMatchDetailResult(fixtureId: number): Promise<MatchDetailResult> {
+  if (!isHomeFootballDataAvailable()) return { status: "unavailable" };
+  try {
+    const match = await getFootballProvider().fetchMatchDetail(fixtureId, { strict: true });
+    return match ? { status: "ok", match } : { status: "not_found" };
+  } catch (err) {
+    console.error(`[queryMatchDetailResult] fixture=${fixtureId} failed:`, err);
+    const retryAfterMs = err instanceof FootballApiError && err.retryAfterMs ? err.retryAfterMs : 0;
+    return { status: "error", retryAfterSec: Math.ceil(retryAfterMs / 1000) };
   }
-);
+}
 
 /**
  * Fetch per-player statistics for a finished fixture (ratings, goals, assists).
- *
- * Phase 4-D1: `queryMatchDetail` now fetches `/fixtures/players` itself (as
- * one of match detail's four supplemental endpoints) and exposes it via
- * `MatchDetail.players` — the match-detail page reads MOM/player data from
- * there instead of calling this separately, so `/fixtures/players` is never
- * requested twice for the same fixture in one page render. This function is
- * kept for other call sites (admin/cron analysis routes) that only need
- * player stats, independent of full match detail. Returns [] on error.
+ * Used for Man of the Match selection. Returns [] on error.
  */
 export async function queryFixturePlayers(fixtureId: number) {
   try {
@@ -367,87 +428,6 @@ export async function queryFixturePlayers(fixtureId: number) {
   } catch {
     return [];
   }
-}
-
-// ---------------------------------------------------------------------------
-// Player detail query
-// ---------------------------------------------------------------------------
-
-/**
- * Fetch a player's profile and season stats, with a single previous-season
- * fallback when the requested season's response is completely empty (the
- * provider returns null — i.e. the API's `/players?id=&season=` had zero
- * results, not merely sparse stats). Wrapped in React `cache()` so
- * `generateMetadata` and the page body — both of which need the same player —
- * share the same fallback chain (at most 2 provider calls) per request
- * instead of running it twice.
- *
- * Fallback rules (Phase 4-C1 §2): only fires on a fully-empty current-season
- * response; never fires because stats fields are null/0 within an otherwise
- * populated response (e.g. K League 2's sparse detail stats); tries exactly
- * one season back, never further; never merges the two seasons' data.
- */
-export const queryPlayerDetail = cache(
-  async (playerId: number, season: number): Promise<PlayerDetailResult | null> => {
-    const provider = getFootballProvider();
-
-    let current: PlayerDetail | null = null;
-    try {
-      current = await provider.fetchPlayerProfile(playerId, season);
-    } catch {
-      current = null;
-    }
-    if (current) {
-      return { requestedSeason: season, resolvedSeason: season, usedFallback: false, detail: current };
-    }
-
-    const previousSeason = season - 1;
-    let previous: PlayerDetail | null = null;
-    try {
-      previous = await provider.fetchPlayerProfile(playerId, previousSeason);
-    } catch {
-      previous = null;
-    }
-    if (previous) {
-      return { requestedSeason: season, resolvedSeason: previousSeason, usedFallback: true, detail: previous };
-    }
-
-    return null;
-  }
-);
-
-/**
- * Fetch one team's current squad player IDs, wrapped in React `cache()` so
- * multiple membership checks against the same team within one request (rare,
- * but possible if the page ever needs it twice) share a single provider
- * call. Cross-request reuse for the same team across different players'
- * detail pages is handled a layer down, by the provider's own fetch cache
- * (Next.js Data Cache, `CACHE_TTL.SQUAD` = 24h) — this function itself is
- * only a per-request memoization, never a persistent store, and is never
- * keyed by playerId (Phase 4-C4.3 §5).
- */
-export const queryTeamSquadPlayerIds = cache(
-  async (teamId: number): Promise<number[] | null> => {
-    try {
-      return await getFootballProvider().fetchTeamSquadPlayerIds(teamId);
-    } catch {
-      return null;
-    }
-  }
-);
-
-/**
- * Resolves whether `playerId` is a confirmed member of `teamId`'s current
- * squad. Only ever queries the ONE requested team (no full-league or
- * cross-team reverse lookup) and never falls back to a name comparison.
- * "unknown" (API error, malformed/empty response, no squad data for this
- * team) is never coerced to "not-member" — see SquadMembershipStatus's own
- * doc comment for why that distinction matters (Phase 4-C4.3).
- */
-export async function queryTeamSquadMembership(teamId: number, playerId: number): Promise<SquadMembershipStatus> {
-  const ids = await queryTeamSquadPlayerIds(teamId);
-  if (ids === null) return "unknown";
-  return ids.includes(playerId) ? "member" : "not-member";
 }
 
 // ---------------------------------------------------------------------------
@@ -478,81 +458,11 @@ export function countLiveByLeague(
 ): Partial<Record<LeagueSlug, number>> {
   const counts: Partial<Record<LeagueSlug, number>> = {};
   for (const f of fixtures) {
-    if (LIVE_SET.has(f.status) && f.leagueSlug) {
+    if (LIVE_SET.has(f.status)) {
       counts[f.leagueSlug] = (counts[f.leagueSlug] ?? 0) + 1;
     }
   }
   return counts;
-}
-
-// ---------------------------------------------------------------------------
-// Head-to-head query
-// ---------------------------------------------------------------------------
-
-/**
- * Fetch and filter head-to-head records for two teams.
- *
- * team1 = the current fixture's home team, team2 = its away team. Returns an
- * empty result WITHOUT calling the provider unless both IDs are distinct
- * positive integers. Filters applied on top of the raw provider result:
- *   1. Excludes the current fixture (only when currentFixtureId is valid)
- *   2. Only FT / AET / PEN results (completed matches)
- *   3. Both scores must be non-null
- *   4. Exact team pair — both homeTeamId and awayTeamId must be {team1Id, team2Id}
- *      (eliminates third-team matches that happen to involve one of the two teams)
- *   5. One record per fixtureId (first occurrence kept)
- * Sorts by date desc (stable; invalid dates last), slices to 10, then derives
- * each record's `result` AND the summary from the same `resolveH2HOutcome`
- * (explicit winner → shoot-out → score), so a PEN win is never a draw.
- * Inputs are never mutated.
- */
-export async function queryHeadToHead(
-  team1Id: number,
-  team2Id: number,
-  currentFixtureId: number,
-): Promise<H2HData> {
-  const empty: H2HData = { team1Id, team2Id, matches: [], summary: { team1Wins: 0, team2Wins: 0, draws: 0 } };
-  const isId = (n: number) => Number.isInteger(n) && n > 0;
-  if (!isId(team1Id) || !isId(team2Id) || team1Id === team2Id) return empty;
-  try {
-    const raw = await getFootballProvider().fetchHeadToHead(team1Id, team2Id);
-    const excludeId = isId(currentFixtureId) ? currentFixtureId : null;
-
-    const seen = new Set<number>();
-    const filtered = raw.matches.filter((m) => {
-      if (excludeId !== null && m.fixtureId === excludeId) return false;
-      if (!FINISHED_SET.has(m.status) || m.homeScore === null || m.awayScore === null) return false;
-      const isPair =
-        (m.homeTeamId === team1Id && m.awayTeamId === team2Id) ||
-        (m.homeTeamId === team2Id && m.awayTeamId === team1Id);
-      if (!isPair || seen.has(m.fixtureId)) return false;
-      seen.add(m.fixtureId);
-      return true;
-    });
-
-    const time = (d: string) => { const t = new Date(d).getTime(); return Number.isFinite(t) ? t : -Infinity; };
-    const limited = filtered
-      .map((m, index) => ({ m, index, t: time(m.date) }))
-      .sort((a, b) => (b.t === a.t ? a.index - b.index : b.t > a.t ? 1 : -1))
-      .slice(0, 10)
-      .map(({ m }) => m);
-
-    let team1Wins = 0, team2Wins = 0, draws = 0;
-    const matches = limited.map((m) => {
-      const rest: H2HRecord = { ...m };
-      delete rest.result; // re-derived below; never trust a provider-side value
-      const outcome = resolveH2HOutcome(m);
-      if (!outcome) return rest;
-      if (outcome.result === "draw")             draws++;
-      else if (outcome.winnerTeamId === team1Id) team1Wins++;
-      else if (outcome.winnerTeamId === team2Id) team2Wins++;
-      return { ...rest, result: outcome.result };
-    });
-
-    return { team1Id, team2Id, matches, summary: { team1Wins, team2Wins, draws } };
-  } catch {
-    return empty;
-  }
 }
 
 /**
@@ -563,9 +473,7 @@ export function countByLeague(
 ): Partial<Record<LeagueSlug, number>> {
   const counts: Partial<Record<LeagueSlug, number>> = {};
   for (const f of fixtures) {
-    if (f.leagueSlug) {
-      counts[f.leagueSlug] = (counts[f.leagueSlug] ?? 0) + 1;
-    }
+    counts[f.leagueSlug] = (counts[f.leagueSlug] ?? 0) + 1;
   }
   return counts;
 }

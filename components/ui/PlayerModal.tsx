@@ -2,10 +2,9 @@
 
 import { useEffect } from "react";
 import { nationalityFlag } from "@/lib/football/nationality-flags";
-import { getPlayerPhotoUrl } from "@/lib/football/player";
 
 export interface PlayerModalData {
-  id?: number;       // API player ID
+  id?: number;       // API player ID (for photo)
   name: string;
   nameKo?: string;
   position: string;
@@ -14,15 +13,10 @@ export interface PlayerModalData {
   height?: string;
   weight?: string;
   age?: number;
-  // null and undefined are both treated as "no value" by this component's
-  // existing `?? "—"` rendering — widened only for type compatibility with
-  // MockPlayer (which distinguishes them via seasonStatsStatus upstream).
-  goals?: number | null;
-  assists?: number | null;
-  appearances?: number | null;
+  goals?: number;
+  assists?: number;
+  appearances?: number;
   marketValue?: string;  // e.g. "€85M", "€120M", "£50M"
-  /** Real API-Football photo URL, when available. Never synthesized from `id`. */
-  photo?: string | null;
   // Ability stats (0–100). If absent, defaults computed by position.
   pace?: number;
   shooting?: number;
@@ -63,7 +57,7 @@ function toKRW(value?: string): string | null {
   if (!match) return null;
   const num = parseFloat(match[1]);
   const unit = (match[2] ?? "M").toUpperCase();
-  const eurValue = unit === "B" ? num * 1000 : unit === "K" ? num / 1000 : num; // in millions EUR
+  let eurValue = unit === "B" ? num * 1000 : unit === "K" ? num / 1000 : num; // in millions EUR
   // EUR → KRW ≈ 1,480 (2025 rate)
   const krwBillion = eurValue * 1480 / 100; // → 억원
   if (krwBillion >= 10000) return `약 ${(krwBillion / 10000).toFixed(1)}조원`;
@@ -197,9 +191,10 @@ export default function PlayerModal({ player, onClose, locale, teamName, teamFla
 
   const krw = isKo ? toKRW(player.marketValue) : null;
 
-  // Player photo: use the real API photo when available — never synthesized
-  // from the numeric id (a valid id is not evidence a real photo exists).
-  const photoUrl = getPlayerPhotoUrl(player.photo);
+  // Player photo: use api-sports CDN if we have a numeric id
+  const photoUrl = player.id
+    ? `https://media.api-sports.io/football/players/${player.id}.png`
+    : null;
 
   return (
     <div
@@ -208,11 +203,11 @@ export default function PlayerModal({ player, onClose, locale, teamName, teamFla
       onClick={onClose}
     >
       <div
-        className="relative bg-white sm:rounded-3xl rounded-t-3xl shadow-2xl w-full max-w-sm max-h-[92svh] flex flex-col overflow-hidden"
+        className="relative bg-white sm:rounded-3xl rounded-t-3xl shadow-2xl w-full max-w-sm max-h-[92svh] overflow-y-auto overscroll-contain"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header — 고정, 스크롤 안 됨 */}
-        <div className="bg-emerald-600 px-6 pt-6 pb-10 relative shrink-0">
+        {/* Header */}
+        <div className="bg-emerald-600 px-6 pt-6 pb-10 relative">
           {/* Share button */}
           <button
             onClick={handleShare}
@@ -237,14 +232,13 @@ export default function PlayerModal({ player, onClose, locale, teamName, teamFla
           </button>
 
           <div className="flex items-center gap-4">
-            {/* Photo — 번호를 베이스로, 사진이 위에 덮임 (실패시 번호 노출) */}
-            <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 overflow-hidden relative">
-              <span className="text-2xl font-black text-white">
-                {player.number > 0 ? `#${player.number}` : "?"}
-              </span>
-              {photoUrl && (
+            {/* Photo or jersey number */}
+            <div className="w-16 h-16 rounded-2xl bg-white/20 flex items-center justify-center shrink-0 overflow-hidden">
+              {photoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={photoUrl} alt={player.name} className="absolute inset-0 w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+                <img src={photoUrl} alt={player.name} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+              ) : (
+                <span className="text-2xl font-black text-white">#{player.number}</span>
               )}
             </div>
             <div className="min-w-0">
@@ -272,9 +266,6 @@ export default function PlayerModal({ player, onClose, locale, teamName, teamFla
             </div>
           </div>
         </div>
-
-        {/* 흰색 영역만 스크롤 */}
-        <div className="overflow-y-auto overscroll-contain flex-1 scroll-smooth">
 
         {/* Jersey number badge — overlapping */}
         <div className="px-6">
@@ -366,7 +357,6 @@ export default function PlayerModal({ player, onClose, locale, teamName, teamFla
             </div>
           </div>
         </div>
-        </div> {/* end scroll wrapper */}
       </div>
     </div>
   );

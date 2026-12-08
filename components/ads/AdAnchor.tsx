@@ -8,47 +8,80 @@
  *  - Fixed to viewport bottom so it never overlaps scrollable content mid-page
  *  - "Advertisement" label always visible above the unit
  *  - Dismiss (✕) button lets the user close it — required for good UX score
- *  - `unit` is server-resolved plain data, so SSR and client render the same
- *    markup — no client-only mount gate is needed to avoid hydration mismatch
+ *  - `useEffect` mounts on client only → zero SSR output, no hydration mismatch
  *  - `env(safe-area-inset-bottom)` respects iPhone notch / home-indicator area
  *
- * Rendered by the locale layout ONLY when `getAdUnit("anchor")` resolves —
- * the layout passes that plain `AdUnit` in and adds its `pb-14 md:pb-0`
- * bottom reservation only in the same case, so a missing/invalid anchor
- * config leaves no fixed wrapper, label, close button or bottom gap.
+ * Space reservation: a spacer after the anchor's position in the layout (the
+ * very end of the page, after the footer) takes the anchor's measured height,
+ * so the last content is never covered. A ResizeObserver keeps it in sync
+ * while the ad loads or the width changes; it drops to 0 whenever the anchor
+ * is not displayed (e.g. collapsed by globals.css when the unit is unfilled),
+ * and the spacer goes away when the user dismisses the anchor.
  */
 
-import { useState } from "react";
-import type { AdUnit } from "@/lib/ads/config";
+import { useState, useEffect, useRef } from "react";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
 interface AdAnchorProps {
-  /** Server-resolved anchor unit (validated client + slot IDs). */
-  unit: AdUnit;
+  /**
+   * AdSense slot ID. Defaults to NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR env var.
+   * NEXT_PUBLIC_* vars are inlined at build time — safe to use in client components.
+   */
+  slot?: string;
 }
 
-export default function AdAnchor({ unit }: AdAnchorProps) {
-  const [dismissed, setDismissed] = useState(false);
+// Evaluated at build time (Next.js inlines NEXT_PUBLIC_* into the client bundle).
+const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID           ?? "";
+const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR  ?? "";
 
-  if (dismissed) return null;
+export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
+  const [mounted, setMounted] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const [space, setSpace] = useState(0);
+  const anchorRef = useRef<HTMLDivElement>(null);
+
+  // Render nothing on the server — avoids hydration mismatch and SSR ad calls
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Reserve exactly the anchor's rendered height (0 while it is hidden).
+  useEffect(() => {
+    const el = anchorRef.current;
+    if (!el) return;
+    // ResizeObserver reports the current size as soon as observation starts.
+    const observer = new ResizeObserver(() => setSpace(Math.ceil(el.getBoundingClientRect().height)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mounted, dismissed]);
+
+  if (!mounted || dismissed) return null;
+  // Not configured → nothing at all: no anchor, no placeholder text, and no bottom spacer.
+  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
 
   return (
+    <>
     <div
-      className="md:hidden"
+      ref={anchorRef}
+      // display lives in the class list: an inline `display` would override `md:hidden` and show the
+      // mobile anchor on desktop as well.
+      className="flex md:hidden"
+      data-ad-anchor=""
       style={{
         position: "fixed",
-        bottom: 0,
+        // Above the mobile bottom nav (MobileBottomNav publishes its height; 0 when absent/hidden).
+        bottom: "var(--kv-bottom-nav-h, 0px)",
         left: 0,
         right: 0,
         zIndex: 40,
-        display: "flex",
         flexDirection: "column",
         alignItems: "center",
         backgroundColor: "#ffffff",
         borderTop: "1px solid #e5e7eb",
         boxShadow: "0 -2px 8px rgba(0,0,0,0.06)",
-        paddingBottom: "env(safe-area-inset-bottom, 0px)",
+        // The bottom nav pads the safe area when present (it sets --kv-anchor-safe-pad: 0px).
+        paddingBottom: "var(--kv-anchor-safe-pad, env(safe-area-inset-bottom, 0px))",
         paddingTop: 4,
       }}
     >
@@ -98,12 +131,14 @@ export default function AdAnchor({ unit }: AdAnchorProps) {
         }}
       >
         <GoogleAdUnit
-          clientId={unit.clientId}
-          slot={unit.slot}
+          slot={slot}
           format="horizontal"
+          fullWidthResponsive={false}
           style={{ minHeight: 50, width: "100%", display: "block" }}
         />
       </div>
     </div>
+    <div aria-hidden="true" data-ad-anchor-spacer="" style={{ height: space }} />
+    </>
   );
 }

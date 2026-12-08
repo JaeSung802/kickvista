@@ -52,7 +52,9 @@ const CATEGORY_LABELS: Record<string, { en: string; ko: string; color: string }>
   "highlights":       { en: "Highlights", ko: "하이라이트", color: "#fb923c" },
   "predictions":      { en: "Predict",    ko: "예측",      color: "#facc15" },
   "general":          { en: "General",    ko: "자유",      color: "#9ca3af" },
-  "notice":           { en: "Notice",     ko: "공지사항",   color: "#059669" },};
+  "notice":           { en: "Notice",     ko: "공지사항",   color: "#059669" },
+  "worldcup-2026":    { en: "World Cup",  ko: "2026 월드컵", color: "#dc2626" },
+};
 
 const RANK_COLORS: Record<number, string> = {
   1: "#ffd700",

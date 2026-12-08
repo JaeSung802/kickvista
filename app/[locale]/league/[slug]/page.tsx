@@ -1,30 +1,36 @@
 import { notFound, redirect } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
-import { buildLeagueMetadata } from "@/lib/seo/metadata";
+import { buildLeagueMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import type { LeagueSlug } from "@/lib/football/types";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
 import {
   ALL_VALID_LEAGUE_URL_SLUGS,
   LEAGUE_URL_REDIRECTS,
   resolveLeagueUrlSlug,
-  canonicalTeamUrl,
 } from "@/lib/football/slugs";
 import {
   queryRecentResults,
   queryUpcomingFixtures,
   queryStandings,
+  isHomeFootballDataAvailable,
 } from "@/lib/football/query";
-import { fixturesToMatches, standingsToRows, firstGroupStandingsTable } from "@/lib/football/adapters";
-import { determineStandingZone } from "@/lib/football/standingZones";
-import { formatFixtureDate } from "@/lib/football/date-helpers";
+import { fixturesToMatches, standingsToRows } from "@/lib/football/adapters";
+import { descriptionToZone, zonesPresent, ZONE_COLOR } from "@/lib/football/standingZones";
+import ZoneLegend from "@/components/standings/ZoneLegend";
 import LeagueHeader from "@/components/league/LeagueHeader";
+import { leagueOutcomeShare } from "@/lib/football/leagueStats";
 import PostCard from "@/components/community/PostCard";
+import { isNewsBotPost } from "@/lib/community/newsbot";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
 import { getPostsByLeague } from "@/lib/community/teamPosts";
-import { TEAM_REGISTRY, getTeamSlugById, getTeamLogoUrl } from "@/lib/football/teamRegistry";
+import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
 import { listAnalysesByLeague } from "@/lib/analysis/db";
 import { TeamLogo } from "@/components/ui/TeamLogo";
+import { finishLabel } from "@/lib/match/finish";
+import PostsLoadError from "@/components/community/PostsLoadError";
+import { isSupabaseReadError } from "@/lib/supabase/errors";
+import { StateBox, btnSecondary } from "@/components/ui/kv";
 
 export const revalidate = 3600; // 1시간 ISR
 
@@ -45,7 +51,8 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }) {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale) || !isValidLeagueUrlSlug(slug)) return {};
+  if (!isValidLocale(locale)) return {};
+  if (!isValidLeagueUrlSlug(slug)) return notFoundMetadata(locale as Locale, "league");
   const internalSlug = resolveLeagueUrlSlug(slug) as LeagueSlug;
   return buildLeagueMetadata(locale as Locale, internalSlug);
 }
@@ -67,9 +74,9 @@ const labels = {
     gd:               "GD",
     noResults:        "No recent results.",
     noUpcoming:       "No upcoming fixtures.",
-    noAnalysis:       "Analysis coming soon.",
+    noAnalysis:       "No published AI analysis for this league yet.",
     teams:            "Teams",
-    fanDiscussion:    "Fan Discussion",
+    fanDiscussion:    "Fan discussion · latest from the whole community",
     community:        "Community →",
     leagueStats:      "League Stats",
     decidedMatches:   "Decided Matches",
@@ -91,9 +98,9 @@ const labels = {
     gd:               "득실",
     noResults:        "최근 결과가 없습니다.",
     noUpcoming:       "예정된 경기가 없습니다.",
-    noAnalysis:       "분석이 곧 제공됩니다.",
+    noAnalysis:       "이 리그의 공개된 AI 분석이 아직 없습니다.",
     teams:            "팀",
-    fanDiscussion:    "팬 토론",
+    fanDiscussion:    "팬 토론 · 커뮤니티 전체 최신 글",
     community:        "커뮤니티 →",
     leagueStats:      "리그 통계",
     decidedMatches:   "승부 결정",
@@ -103,7 +110,7 @@ const labels = {
   },
 };
 
-type PostCategory = "match-discussion" | "transfer-news" | "tactics" | "highlights" | "predictions" | "general" | "notice";
+type PostCategory = "match-discussion" | "transfer-news" | "tactics" | "highlights" | "predictions" | "general" | "notice" | "worldcup-2026";
 
 const CATEGORY_META: Record<PostCategory, { labelEn: string; labelKo: string; color: string; bg: string; border: string }> = {
   "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",   color: "#059669", bg: "rgba(34,197,94,0.1)",   border: "rgba(34,197,94,0.25)"   },
@@ -112,7 +119,9 @@ const CATEGORY_META: Record<PostCategory, { labelEn: string; labelKo: string; co
   "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트",  color: "#ef4444", bg: "rgba(239,68,68,0.1)",   border: "rgba(239,68,68,0.25)"   },
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",        color: "#06b6d4", bg: "rgba(6,182,212,0.1)",   border: "rgba(6,182,212,0.25)"   },
   "general":          { labelEn: "General",          labelKo: "일반",        color: "#8b949e", bg: "rgba(139,148,158,0.1)", border: "rgba(139,148,158,0.25)" },
-  "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "#059669", bg: "rgba(22,163,74,0.08)",  border: "rgba(22,163,74,0.2)"    },};
+  "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "#059669", bg: "rgba(22,163,74,0.08)",  border: "rgba(22,163,74,0.2)"    },
+  "worldcup-2026":    { labelEn: "2026 World Cup",   labelKo: "2026 월드컵", color: "#dc2626", bg: "rgba(220,38,38,0.08)",  border: "rgba(220,38,38,0.25)"   },
+};
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -160,6 +169,9 @@ export default async function LeagueOverviewPage({
 
   const t    = labels[loc];
   const isKo = loc === "ko";
+  // No real football data source → say so (not "no results"), and never show mock fixtures.
+  const footballAvailable = isHomeFootballDataAvailable();
+  const unavailableMsg = isKo ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now.";
 
   // allSettled: slow or failing sources never block the rest of the page
   const [resultsR, upcomingR, standingsR, communityR, analysesR] = await Promise.allSettled([
@@ -173,12 +185,18 @@ export default async function LeagueOverviewPage({
   const results        = resultsR.status   === "fulfilled" ? resultsR.value   : [];
   const upcoming       = upcomingR.status  === "fulfilled" ? upcomingR.value  : [];
   const standings      = standingsR.status === "fulfilled" ? standingsR.value : null;
-  const communityResult = communityR.status === "fulfilled" ? communityR.value : { posts: [], total: 0 };
+  // A failed read (rejected, or listPosts' failed flag) is not "no posts": the community block says so, the rest stays.
+  const communityResult = communityR.status === "fulfilled" ? communityR.value : { posts: [], total: 0, failed: true };
+  const communityFailed = communityR.status === "rejected" || communityResult.failed === true;
+  // listPosts reports read failures with its `failed` flag and analyses with a SupabaseReadError; any other rejection
+  // is a code error and goes to the error boundary instead of becoming "could not load".
+  for (const r of [communityR, analysesR]) if (r.status === "rejected" && !isSupabaseReadError(r.reason)) throw r.reason;
   const analyses       = analysesR.status  === "fulfilled" ? analysesR.value  : [];
+  const analysesFailed = analysesR.status === "rejected"; // a failed read is not "no analyses"
 
   const recentMatches   = fixturesToMatches(results, loc);
   const upcomingMatches = fixturesToMatches(upcoming, loc);
-  const standingRows    = standings ? standingsToRows(firstGroupStandingsTable(standings), loc) : [];
+  const standingRows    = standings ? standingsToRows(standings) : [];
   const topRows         = standingRows.slice(0, 20);
 
   // League teams: prefer live standings (current-season accurate) over static registry
@@ -187,16 +205,15 @@ export default async function LeagueOverviewPage({
     Object.entries(TEAM_REGISTRY).map(([slug, entry]) => [entry.id, slug])
   );
   const leagueTeams = Object.entries(TEAM_REGISTRY)
-    .filter(([, entry]) => entry.leagueSlug === internalSlug && entry.activeInLeague !== false)
+    .filter(([, entry]) => entry.leagueSlug === internalSlug)
     .map(([, entry]) => entry);
 
-  // League stats derived from standings
-  // StandingEntry has only aggregate won/drawn/lost — no home/away split.
+  // League stats derived from standings.
+  // StandingEntry has only aggregate won/drawn/lost — no home/away split — so only the share of
+  // decided matches vs draws can be stated (same fix as redesign/fotmob-shell 9c53986).
   const totalTeams = standingRows.length;
-  const totalGames = standingRows.reduce((s, r) => s + r.played, 0) / 2; // each match counted twice
-  const drawnGames = standingRows.reduce((s, r) => s + r.drawn, 0) / 2;
-  const drawPct    = totalGames > 0 ? Math.round((drawnGames / totalGames) * 100) : 0;
-  const decidedPct = totalGames > 0 ? 100 - drawPct : 0;
+  // Σplayed/2 matches, Σdrawn/2 draws; null (nothing shown) when nothing was played or the table is inconsistent.
+  const outcome    = leagueOutcomeShare(standingRows);
   const leader     = standingRows[0];
 
   return (
@@ -207,7 +224,9 @@ export default async function LeagueOverviewPage({
       </div>
 
       {/* Top ad */}
-      <AdBanner wrapperClassName="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
+        <AdBanner slot="league-top" />
+      </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -223,7 +242,7 @@ export default async function LeagueOverviewPage({
                 viewAll={t.viewAll}
               />
               {recentMatches.length === 0 ? (
-                <EmptyCard message={t.noResults} />
+                <EmptyCard message={footballAvailable ? t.noResults : unavailableMsg} />
               ) : (
                 <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm divide-y divide-gray-100">
                   {recentMatches.map((m) => {
@@ -247,12 +266,10 @@ export default async function LeagueOverviewPage({
                             <span className="text-gray-300 text-xs">–</span>
                             <span className="text-base font-black text-gray-900 tabular-nums">{m.awayScore}</span>
                           </div>
-                          <span className="text-[10px] font-semibold text-gray-400">{t.ft}</span>
-                          {m.date && (
-                            <span className="text-[10px] text-gray-400">
-                              {formatFixtureDate(m.date, loc)}
-                            </span>
-                          )}
+                          {/* How the match ended, from the provider status (never "finished" for a match that is not) */}
+                          <span className="text-[10px] font-semibold text-gray-400" data-result-kind={m.finishKind ?? m.status}>
+                            {finishLabel(m, loc)}
+                          </span>
                         </div>
                         <div className="flex items-center gap-2 justify-end flex-1 min-w-0">
                           <span className={`text-sm truncate text-right ${awayWin ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>
@@ -275,7 +292,7 @@ export default async function LeagueOverviewPage({
                 viewAll={t.viewAll}
               />
               {upcomingMatches.length === 0 ? (
-                <EmptyCard message={t.noUpcoming} />
+                <EmptyCard message={footballAvailable ? t.noUpcoming : unavailableMsg} />
               ) : (
                 <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm divide-y divide-gray-100">
                   {upcomingMatches.map((m) => (
@@ -311,7 +328,10 @@ export default async function LeagueOverviewPage({
                 href={`/${loc}/analysis`}
                 viewAll={t.viewAll}
               />
-              {analyses.length === 0 ? (
+              {analysesFailed ? (
+                <StateBox kind="error" compact title={isKo ? "AI 분석을 불러오지 못했습니다" : "Could not load AI analyses"}
+                  action={<a href={`/${loc}/league/${slug}`} className={btnSecondary}>{isKo ? "다시 시도" : "Try again"}</a>} />
+              ) : analyses.length === 0 ? (
                 <div className="bg-white border border-gray-200 rounded-xl p-8 text-center shadow-sm">
                   <span className="text-3xl">🤖</span>
                   <p className="text-sm text-gray-400 mt-2">{t.noAnalysis}</p>
@@ -407,7 +427,7 @@ export default async function LeagueOverviewPage({
                         >
                           <div className="bg-white rounded-full p-0.5 border border-gray-100 shadow-sm shrink-0">
                             <TeamLogo
-                              logo={getTeamLogoUrl(team)}
+                              logo={`https://media.api-sports.io/football/teams/${team.id}.png`}
                               name={isKo ? team.nameKo : team.nameEn}
                               size={28}
                             />
@@ -429,7 +449,9 @@ export default async function LeagueOverviewPage({
                 href={`/${loc}/community`}
                 viewAll={t.community}
               />
-              {communityResult.posts.length === 0 ? (
+              {communityFailed ? (
+                <PostsLoadError isKo={isKo} retryHref={`/${loc}/league/${slug}`} />
+              ) : communityResult.posts.length === 0 ? (
                 <EmptyCard message={isKo ? "아직 게시글이 없습니다." : "No posts yet."} />
               ) : (
                 <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm divide-y divide-gray-100">
@@ -439,6 +461,7 @@ export default async function LeagueOverviewPage({
                       <PostCard
                         key={post.id}
                         href={`/${loc}/community/post/${post.id}`}
+                        aiSummary={isNewsBotPost(post)}
                         title={post.title}
                         preview={post.preview}
                         timeAgo={post.timeAgo}
@@ -491,54 +514,20 @@ export default async function LeagueOverviewPage({
                   </div>
                   <div className="divide-y divide-gray-50">
                     {topRows.map((row) => {
-                      const zone = determineStandingZone({
-                        leagueSlug: internalSlug,
-                        season: league.season,
-                        rank: row.pos,
-                        teamId: row.teamId,
-                        description: row.description,
-                      });
-                      const zoneLabel = zone ? (isKo ? zone.labelKo : zone.labelEn) : undefined;
+                      // Same zone rule, colours and legend as the standings page: only the API description decides (#63)
+                      const zone = descriptionToZone(row.description);
                       return (
-                        <div
-                          key={row.pos}
-                          title={zoneLabel}
-                          className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors"
-                        >
+                        <div key={row.pos} data-overview-standing-row="" data-zone={zone ?? ""} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors">
                           <div className="relative flex items-center justify-end w-5">
-                            <span
-                              className="absolute left-0 top-1 bottom-1 w-0.5 rounded-full"
-                              style={{ background: zone ? zone.color : "transparent" }}
-                            />
-                            <span
-                              aria-label={zoneLabel ? `${row.pos}, ${zoneLabel}` : undefined}
-                              className="text-xs font-bold tabular-nums"
-                              style={{ color: zone ? zone.color : "#9ca3af" }}
-                            >
+                            {zone && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-0.5 rounded-full" style={{ background: ZONE_COLOR[zone] }} />}
+                            <span className="text-xs font-bold tabular-nums" style={{ color: zone ? ZONE_COLOR[zone] : "#9ca3af" }}>
                               {row.pos}
                             </span>
                           </div>
-                          {(() => {
-                            const teamSlug = getTeamSlugById(row.teamId);
-                            const cellChildren = (
-                              <>
-                                <TeamLogo logo={row.logo} name={row.team} size={16} />
-                                <span className="text-xs font-medium text-gray-800 flex-1 truncate">
-                                  {row.displayName}
-                                </span>
-                              </>
-                            );
-                            return teamSlug ? (
-                              <a
-                                href={`/${loc}/team/${canonicalTeamUrl(teamSlug)}`}
-                                className="flex items-center gap-2 flex-1 min-w-0 no-underline focus-visible:outline-2 focus-visible:outline-emerald-600 focus-visible:outline-offset-2 rounded"
-                              >
-                                {cellChildren}
-                              </a>
-                            ) : (
-                              <div className="flex items-center gap-2 flex-1 min-w-0">{cellChildren}</div>
-                            );
-                          })()}
+                          <TeamLogo logo={row.logo} name={row.team} size={16} />
+                          <span className="text-xs font-medium text-gray-800 flex-1 truncate">
+                            {row.displayName}
+                          </span>
                           <span className="text-[11px] text-gray-400 tabular-nums w-5 text-right">{row.played}</span>
                           <span className="text-[11px] text-gray-400 tabular-nums w-6 text-right">{row.gd}</span>
                           <span className="text-xs font-bold text-gray-900 tabular-nums w-7 text-right">{row.pts}</span>
@@ -546,6 +535,7 @@ export default async function LeagueOverviewPage({
                       );
                     })}
                   </div>
+                  <ZoneLegend zones={zonesPresent(topRows)} locale={loc} className="px-4 py-2.5 border-t border-gray-100" />
                   {standingRows.length > 8 && (
                     <div className="px-4 py-2.5 border-t border-gray-100 text-center">
                       <a href={`/${loc}/league/${slug}/standings`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
@@ -575,25 +565,25 @@ export default async function LeagueOverviewPage({
                       </div>
                     </div>
                   )}
-                  {/* Match outcome distribution */}
-                  {totalGames > 0 && (
+                  {/* Match outcome distribution (decided vs drawn; no home/away split in the data) */}
+                  {outcome && (
                     <>
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs text-gray-500">{t.decidedMatches}</span>
-                          <span className="text-xs font-bold text-gray-700">{decidedPct}%</span>
+                          <span className="text-xs font-bold text-gray-700" data-league-stat="decided">{outcome.decidedPct}%</span>
                         </div>
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${decidedPct}%` }} />
+                          <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${outcome.decidedPct}%` }} />
                         </div>
                       </div>
                       <div>
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs text-gray-500">{t.draws}</span>
-                          <span className="text-xs font-bold text-gray-700">{drawPct}%</span>
+                          <span className="text-xs font-bold text-gray-700" data-league-stat="draws">{outcome.drawPct}%</span>
                         </div>
                         <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                          <div className="h-full bg-gray-400 rounded-full" style={{ width: `${drawPct}%` }} />
+                          <div className="h-full bg-gray-400 rounded-full" style={{ width: `${outcome.drawPct}%` }} />
                         </div>
                       </div>
                     </>
@@ -607,7 +597,7 @@ export default async function LeagueOverviewPage({
             )}
 
             {/* Sidebar ad */}
-            <AdSidebar />
+            <AdSidebar slot="league-sidebar" />
           </div>
         </div>
       </div>

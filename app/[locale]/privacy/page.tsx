@@ -45,7 +45,7 @@ export default async function PrivacyPage({
             <span>/</span>
             <span className="text-gray-600">{isKo ? "개인정보처리방침" : "Privacy Policy"}</span>
           </div>
-          <h1 className="text-3xl font-black text-gray-900 mb-2">
+          <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 mb-2">
             {isKo ? "개인정보처리방침" : "Privacy Policy"}
           </h1>
           <p className="text-sm text-gray-400">
@@ -150,7 +150,7 @@ function EnContent() {
         </ul>
       </section>
 
-      <section>
+      <section id="cookies" className="scroll-mt-20">
         <h2 className="text-lg font-bold text-gray-900 mb-3">5. Cookies &amp; Advertising</h2>
         <p className="mb-3">
           We use cookies and similar technologies to operate and improve the Service. This includes:
@@ -310,7 +310,7 @@ function KoContent() {
         </ul>
       </section>
 
-      <section>
+      <section id="cookies" className="scroll-mt-20">
         <h2 className="text-lg font-bold text-gray-900 mb-3">5. 쿠키 및 광고</h2>
         <p className="mb-3">
           서비스 운영 및 개선을 위해 쿠키 및 유사 기술을 사용합니다:

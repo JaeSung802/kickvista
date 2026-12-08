@@ -1,10 +1,11 @@
 "use server";
 
+import { logSupabaseFailure, readFailure } from "@/lib/supabase/errors";
 import { createClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
-import { getServerRole, isAdmin } from "@/lib/admin/roles";
-import type { PostCategory } from "./types";
+import { getServerRole, isAdmin, canModerate } from "@/lib/admin/roles";
+import { USER_POST_CATEGORIES, type PostCategory } from "./types";
 
 // ─── Rank helpers ─────────────────────────────────────────────────
 
@@ -59,8 +60,10 @@ export interface ListPostsParams {
   limit?: number;
   excludeId?: string;
   excludeNotice?: boolean;
-  teamSlug?: string | null;
-  leagueSlug?: string | null;
+  /** "only" = pinned posts only; omitted = pinned and regular posts (unchanged behaviour). */
+  pinned?: "only";
+  /** Post ids to leave out (e.g. the pinned posts already shown above the list). */
+  excludeIds?: string[];
 }
 
 export interface PostListItem {
@@ -92,6 +95,8 @@ export interface ListPostsResult {
   page: number;
   pageSize: number;
   hasMore: boolean;
+  /** true when the query failed (posts is then empty, not "no posts") */
+  failed?: boolean;
 }
 
 export async function listPosts({
@@ -101,8 +106,8 @@ export async function listPosts({
   limit = 20,
   excludeId,
   excludeNotice = false,
-  teamSlug,
-  leagueSlug,
+  pinned,
+  excludeIds,
 }: ListPostsParams = {}): Promise<ListPostsResult> {
   const supabase = await createClient();
   const offset = (page - 1) * limit;
@@ -111,7 +116,7 @@ export async function listPosts({
   let query: any = supabase
     .from("community_posts")
     .select(
-      `id, category, title, content, tags, image_url, team_slug, league_slug,
+      `id, category, title, content, tags, image_url,
        view_count, like_count, comment_count, is_pinned, is_hot, created_at,
        author:profiles!author_id(id, nickname, total_points)`,
       { count: "exact" }
@@ -123,8 +128,9 @@ export async function listPosts({
   if (category)                  query = query.eq("category", category);
   else if (excludeNotice)        query = query.neq("category", "notice");
   if (excludeId)                 query = query.neq("id", excludeId);
-  if (teamSlug)                  query = query.eq("team_slug", teamSlug);
-  else if (leagueSlug)           query = query.eq("league_slug", leagueSlug);
+  if (pinned === "only")         query = query.eq("is_pinned", true);
+  if (excludeIds?.length)        query = query.not("id", "in", `(${excludeIds.join(",")})`);
+  // team_slug / league_slug 컬럼 없음 — 필터 제거
 
   switch (sort) {
     case "latest":
@@ -139,13 +145,18 @@ export async function listPosts({
                    .order("created_at", { ascending: false });
   }
 
+  // Pinned posts: id as a tie-breaker so posts with the same created_at are always
+  // picked and ordered the same way (the list leaves out exactly the ones shown).
+  if (pinned === "only") query = query.order("id", { ascending: false });
+
   query = query.range(offset, offset + limit - 1);
 
   const { data, count, error } = await query;
 
   if (error || !data) {
-    console.error("[listPosts] query error:", error?.message, error?.details, error?.hint);
-    return { posts: [], total: 0, page, pageSize: limit, hasMore: false };
+    // Bounded log (kind + short code, no host / raw message); the page shows its own "could not load" state.
+    logSupabaseFailure("listPosts", error ?? { message: "no data" });
+    return { posts: [], total: 0, page, pageSize: limit, hasMore: false, failed: true };
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -198,6 +209,10 @@ export interface NoticeItem {
   likeCount: number;
 }
 
+/**
+ * Notices, pinned first. A failed read THROWS (bounded log, no raw text) — callers show "could not load" for their
+ * area; it is never returned as [] (= "no notices"). An empty board returns [].
+ */
 export async function listNotices(limit = 50): Promise<NoticeItem[]> {
   const supabase = await createClient();
 
@@ -210,11 +225,9 @@ export async function listNotices(limit = 50): Promise<NoticeItem[]> {
     .order("created_at", { ascending: false })
     .limit(limit);
 
-  if (error) {
-    console.error("[listNotices] Supabase error:", error.message, error.code);
-    return [];
+  if (error || !Array.isArray(data)) {
+    throw readFailure("listNotices", error ?? { message: "no data" });
   }
-  if (!data) return [];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (data as any[]).map((row) => ({
@@ -248,6 +261,8 @@ export interface PostDetail {
   createdAt: string;
   isLikedByUser: boolean;
   imageUrl: string | null;
+  /** Soft-deleted or hidden (only moderators can still open it). */
+  isRemoved: boolean;
 }
 
 export async function getPost(id: string): Promise<PostDetail | null> {
@@ -259,11 +274,17 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     .select(
       `id, category, title, content, tags, image_url,
        view_count, like_count, comment_count, is_pinned, is_hot, created_at,
+       deleted_at, is_hidden,
        author:profiles!author_id(id, nickname, total_points)`
     )
     .eq("id", id)
     .single();
 
+  // "No such post" (PGRST116 from .single()) → null → 404. Any other failure (network, timeout, database) must not
+  // look like a missing post: log a bounded line and throw, so the community error boundary says "temporarily unavailable".
+  if (error && error.code !== "PGRST116") {
+    throw readFailure("getPost", error);
+  }
   if (error || !data) return null;
 
   let isLikedByUser = false;
@@ -301,6 +322,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     createdAt:    row.created_at,
     isLikedByUser,
     imageUrl:     row.image_url     ?? null,
+    isRemoved:    !!row.deleted_at || !!row.is_hidden,
   };
 }
 
@@ -309,10 +331,10 @@ export async function getPost(id: string): Promise<PostDetail | null> {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Counts one view of a post. Called from PostViewTracker after the detail
- * page mounts, so metadata generation and server rendering never write.
- * Atomic via the SECURITY DEFINER RPC, which skips hidden/deleted posts.
- * Best-effort: never throws and never returns DB error details.
+ * Counts one view through increment_post_view() (atomic +1; hidden, deleted
+ * or missing posts are a no-op). Called once per mount by PostViewTracker,
+ * never while rendering, so metadata, re-renders and revalidation after a
+ * comment do not count again. Best-effort: errors are ignored.
  */
 export async function recordPostView(postId: string): Promise<void> {
   if (typeof postId !== "string" || !UUID_RE.test(postId)) return;
@@ -371,6 +393,151 @@ export async function createPost(input: CreatePostInput): Promise<CreatePostResu
   return { id: (data as any).id };
 }
 
+// ─── Author edit / delete ─────────────────────────────────────────
+// Only the author may edit or delete their own post; notices also need
+// the admin role (same rule as createPost and the notice RLS policies).
+// RLS enforces the same on the database side.
+
+export type OwnPostError = "unauthenticated" | "forbidden" | "not_found" | "invalid" | "unavailable" | "failed";
+
+export interface EditablePost {
+  id: string;
+  category: PostCategory;
+  title: string;
+  content: string;
+  tags: string[];
+}
+
+interface OwnPostRow {
+  id: string;
+  author_id: string;
+  category: PostCategory;
+  title: string;
+  content: string;
+  tags: string[] | null;
+  deleted_at: string | null;
+  is_hidden: boolean | null;
+}
+
+/** Loads a post the signed-in user may edit (no view-count side effect). */
+async function loadOwnPost(
+  postId: string
+): Promise<{ row: OwnPostRow; userId: string; error?: never } | { error: OwnPostError; row?: never; userId?: never }> {
+  const user = await getServerUser();
+  if (!user) return { error: "unauthenticated" };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("community_posts")
+    .select("id, author_id, category, title, content, tags, deleted_at, is_hidden")
+    .eq("id", postId)
+    .maybeSingle();
+  if (error) return { error: "failed" };
+  const row = data as OwnPostRow | null;
+  if (!row || row.deleted_at || row.is_hidden) return { error: "not_found" };
+  if (row.author_id !== user.id) return { error: "forbidden" };
+  if (row.category === "notice" && !isAdmin(await getServerRole())) return { error: "forbidden" };
+  return { row, userId: user.id };
+}
+
+export async function getEditablePost(
+  postId: string
+): Promise<{ post: EditablePost; error?: never } | { error: OwnPostError; post?: never }> {
+  const r = await loadOwnPost(postId);
+  if (r.error) return { error: r.error };
+  const { row } = r;
+  return {
+    post: { id: row.id, category: row.category, title: row.title, content: row.content, tags: row.tags ?? [] },
+  };
+}
+
+export interface UpdatePostInput {
+  category: PostCategory;
+  title: string;
+  content: string;
+  tags: string[];
+}
+
+export type OwnPostResult = { ok: true; error?: never } | { error: OwnPostError; ok?: never };
+
+function revalidateCommunity(postId: string) {
+  revalidatePath("/[locale]/community", "layout");
+  revalidatePath(`/[locale]/community/post/${postId}`, "page");
+}
+
+/** Edits title, content, category and tags of the caller's own post. Nothing else is written. */
+export async function updatePost(postId: string, input: UpdatePostInput): Promise<OwnPostResult> {
+  const r = await loadOwnPost(postId);
+  if (r.error) return { error: r.error };
+  const { row, userId } = r;
+
+  const title   = typeof input.title === "string" ? input.title.trim() : "";
+  const content = typeof input.content === "string" ? input.content.trim() : "";
+  const tags    = Array.isArray(input.tags)
+    ? [...new Set(input.tags.filter((t): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))]
+    : [];
+  if (title.length < 5 || title.length > 120 || content.length < 20) return { error: "invalid" };
+
+  // Allowed: the user categories, the post's current one, and 'notice' for admins.
+  const category = input.category;
+  const isAdminUser = category === "notice" || row.category === "notice" ? isAdmin(await getServerRole()) : false;
+  const allowed =
+    USER_POST_CATEGORIES.includes(category) || category === row.category || (category === "notice" && isAdminUser);
+  if (!allowed) return { error: category === "notice" ? "forbidden" : "invalid" };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("community_posts")
+    .update({ title, content, category, tags })
+    .eq("id", postId)
+    .eq("author_id", userId)
+    .select("id");
+  if (error) return { error: error.code === "42501" ? "forbidden" : "failed" };
+  if (!data || data.length === 0) return { error: "forbidden" };
+
+  revalidateCommunity(postId);
+  return { ok: true };
+}
+
+/**
+ * Soft-deletes the caller's own post (deleted_at / deleted_by, like the admin
+ * delete). Regular authors go through kv_soft_delete_own_post(), because the
+ * read policy hides deleted rows and blocks a direct update; moderators can
+ * still use the direct update when that function is not installed.
+ */
+export async function deletePost(postId: string): Promise<OwnPostResult> {
+  const r = await loadOwnPost(postId);
+  if (r.error) return { error: r.error };
+  const { userId } = r;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("kv_soft_delete_own_post", { p_post_id: postId });
+  if (!error) {
+    if (data === "deleted" || data === "already_deleted") {
+      revalidateCommunity(postId);
+      return { ok: true };
+    }
+    return { error: data === "forbidden" ? "forbidden" : "not_found" };
+  }
+
+  const missing = error.code === "PGRST202" || error.code === "42883";
+  if (!missing) return { error: "failed" };
+  if (!canModerate(await getServerRole())) return { error: "unavailable" };
+
+  const { data: rows, error: updError } = await supabase
+    .from("community_posts")
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .update({ deleted_at: new Date().toISOString(), deleted_by: userId, delete_reason: null } as any)
+    .eq("id", postId)
+    .eq("author_id", userId)
+    .select("id");
+  if (updError) return { error: "failed" };
+  if (!rows || rows.length === 0) return { error: "forbidden" };
+
+  revalidateCommunity(postId);
+  return { ok: true };
+}
+
 // ─── listComments ─────────────────────────────────────────────────
 
 export interface CommentAuthorData {
@@ -381,6 +548,9 @@ export interface CommentAuthorData {
   rankColor: string;
 }
 
+/** "deleted" (by its author or a moderator) or "hidden" (by a moderator): shown as a placeholder, no text. */
+export type CommentRemoved = "deleted" | "hidden" | null;
+
 export interface ReplyData {
   id: string;
   author: CommentAuthorData;
@@ -388,6 +558,7 @@ export interface ReplyData {
   likeCount: number;
   createdAt: string;
   timeAgo: string;
+  removed?: CommentRemoved;
 }
 
 export interface CommentData {
@@ -398,6 +569,7 @@ export interface CommentData {
   createdAt: string;
   timeAgo: string;
   replies: ReplyData[];
+  removed?: CommentRemoved;
 }
 
 function buildCommentAuthor(rawAuthor: AuthorJoin | AuthorJoin[] | null): CommentAuthorData {
@@ -412,8 +584,53 @@ function buildCommentAuthor(rawAuthor: AuthorJoin | AuthorJoin[] | null): Commen
   };
 }
 
-export async function listComments(postId: string): Promise<CommentData[]> {
+interface ThreadRow {
+  id: string;
+  parent_id: string | null;
+  removed: CommentRemoved;
+  content: string | null;
+  like_count: number | null;
+  created_at: string;
+  author_id: string | null;
+  author_nickname: string | null;
+  author_points: number | null;
+}
+
+const REMOVED_AUTHOR: CommentAuthorData = { id: "", nickname: "", rankBadge: "", rankTier: "", rankColor: "#d1d5db" };
+
+function threadToComments(rows: ThreadRow[]): CommentData[] {
+  const toItem = (r: ThreadRow) => ({
+    id:        r.id,
+    author:    r.removed ? REMOVED_AUTHOR
+               : buildCommentAuthor({ id: r.author_id ?? "", nickname: r.author_nickname ?? "unknown", total_points: r.author_points ?? 0 }),
+    content:   r.removed ? "" : r.content ?? "",
+    likeCount: r.removed ? 0 : r.like_count ?? 0,
+    createdAt: r.created_at,
+    timeAgo:   relativeTime(r.created_at),
+    removed:   r.removed ?? null,
+  });
+  return rows
+    .filter((r) => !r.parent_id)
+    .map((c) => ({ ...toItem(c), replies: rows.filter((r) => r.parent_id === c.id).map(toItem) }));
+}
+
+/**
+ * The comment thread of a post. Uses kv_list_post_comments(): deleted and
+ * hidden comments stay in place as placeholders (no text or author), so
+ * replies keep their parent and the list matches comment_count. Falls back
+ * to the old direct read while that function is not installed.
+ */
+/** `strict`: throw on a read failure so the page can say "comments could not be loaded" instead of showing none. */
+export async function listComments(postId: string, opts?: { strict?: boolean }): Promise<CommentData[]> {
   const supabase = await createClient();
+
+  const { data: thread, error: threadError } = await supabase.rpc("kv_list_post_comments", { p_post_id: postId });
+  if (!threadError) return threadToComments((thread ?? []) as ThreadRow[]);
+  if (threadError.code !== "PGRST202" && threadError.code !== "42883") {
+    if (opts?.strict) throw readFailure("listComments", threadError);
+    logSupabaseFailure("listComments", threadError);
+    return [];
+  }
 
   const { data, error } = await supabase
     .from("community_comments")
@@ -425,7 +642,11 @@ export async function listComments(postId: string): Promise<CommentData[]> {
     .eq("is_deleted", false)
     .order("created_at", { ascending: true });
 
-  if (error || !data) return [];
+  if (error || !data) {
+    if (opts?.strict) throw readFailure("listComments", error ?? { message: "no data" });
+    logSupabaseFailure("listComments", error ?? { message: "no data" });
+    return [];
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows = data as any[];
@@ -440,6 +661,7 @@ export async function listComments(postId: string): Promise<CommentData[]> {
     likeCount: c.like_count ?? 0,
     createdAt: c.created_at,
     timeAgo:   relativeTime(c.created_at),
+    removed:   null,
     replies:   replies
       .filter((r) => r.parent_id === c.id)
       .map((r) => ({
@@ -449,8 +671,42 @@ export async function listComments(postId: string): Promise<CommentData[]> {
         likeCount: r.like_count ?? 0,
         createdAt: r.created_at,
         timeAgo:   relativeTime(r.created_at),
+        removed:   null,
       })),
   }));
+}
+
+// ─── deleteComment ────────────────────────────────────────────────
+
+export type DeleteCommentError = "unauthenticated" | "not_found" | "unavailable" | "failed";
+export type DeleteCommentResult = { ok: true; error?: never } | { error: DeleteCommentError; ok?: never };
+
+const COMMENT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Soft-deletes the caller's own comment or reply through
+ * kv_soft_delete_own_comment(): the database checks the author with
+ * auth.uid(); only the comment id is sent. comment_count does not change.
+ */
+export async function deleteComment(postId: string, commentId: string): Promise<DeleteCommentResult> {
+  if (typeof commentId !== "string" || !COMMENT_ID_RE.test(commentId)) return { error: "not_found" };
+  const user = await getServerUser();
+  if (!user) return { error: "unauthenticated" };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("kv_soft_delete_own_comment", { p_comment_id: commentId });
+  if (error) {
+    if (error.code === "PGRST202" || error.code === "42883") return { error: "unavailable" };
+    if (error.code === "28000") return { error: "unauthenticated" };
+    return { error: "failed" };
+  }
+  if (data === "deleted" || data === "already_deleted") {
+    if (typeof postId === "string" && COMMENT_ID_RE.test(postId)) {
+      revalidatePath(`/[locale]/community/post/${postId}`, "page");
+    }
+    return { ok: true };
+  }
+  return { error: "not_found" };
 }
 
 // ─── createComment ────────────────────────────────────────────────
@@ -492,6 +748,7 @@ export async function createComment(
       createdAt: row.created_at,
       timeAgo:   "just now",
       replies:   [],
+      removed:   null,
     },
   };
 }
@@ -535,6 +792,7 @@ export async function createReply(
       likeCount: 0,
       createdAt: row.created_at,
       timeAgo:   "just now",
+      removed:   null,
     },
   };
 }
@@ -542,7 +800,8 @@ export async function createReply(
 // ─── togglePostLike ───────────────────────────────────────────────
 
 export type ToggleLikeResult =
-  | { liked: boolean; count: number; error?: never }
+  /** count null = the like was saved but the new total could not be read (the button keeps its own count) */
+  | { liked: boolean; count: number | null; error?: never }
   | { error: string; liked?: never; count?: never };
 
 export async function togglePostLike(postId: string): Promise<ToggleLikeResult> {
@@ -551,34 +810,42 @@ export async function togglePostLike(postId: string): Promise<ToggleLikeResult> 
 
   const supabase = await createClient();
 
-  const { data: existing } = await supabase
+  // p7: a failed read used to count as "not liked yet" (→ insert → an un-like became a like); now it is a failure.
+  const { data: existing, error: readError } = await supabase
     .from("community_post_likes")
     .select("post_id")
     .eq("post_id", postId)
     .eq("user_id", user.id)
     .maybeSingle();
+  if (readError) { logSupabaseFailure("community:togglePostLike:read", readError); return { error: "failed" }; }
 
+  let liked: boolean;
   if (existing) {
-    await supabase
+    const { error } = await supabase
       .from("community_post_likes")
       .delete()
       .eq("post_id", postId)
       .eq("user_id", user.id);
+    if (error) return { error: "failed" };
+    liked = false;
   } else {
-    await supabase
+    const { error } = await supabase
       .from("community_post_likes")
       .insert({ post_id: postId, user_id: user.id });
+    // 23505: a parallel request already added this like — it is liked.
+    if (error && error.code !== "23505") return { error: error.code === "42501" ? "unavailable" : "failed" };
+    liked = true;
   }
 
-  const { data: updated } = await supabase
+  const { data: updated, error: countError } = await supabase
     .from("community_posts")
     .select("like_count")
     .eq("id", postId)
     .single();
+  // p7: a failed count read used to show 0 likes; now the button keeps its own (optimistic) count.
+  if (countError) logSupabaseFailure("community:togglePostLike:count", countError);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const n = (updated as any)?.like_count;
 
-  return {
-    liked: !existing,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    count: (updated as any)?.like_count ?? 0,
-  };
+  return { liked, count: typeof n === "number" ? n : null };
 }

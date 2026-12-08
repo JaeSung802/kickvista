@@ -7,6 +7,9 @@ import {
   restoreCommentAsAdmin,
 } from "@/lib/admin/actions";
 import type { Metadata } from "next";
+import { AdminListHeader, AdminLoadError, AdminPager, ModForm, ResultBanner, StatusBadge, adminSelect } from "@/components/admin/AdminUi";
+import { StateBox, btnPrimary, cardCls, focusRing } from "@/components/ui/kv";
+import { logSupabaseFailure } from "@/lib/supabase/errors";
 
 export async function generateMetadata({
   params,
@@ -16,7 +19,7 @@ export async function generateMetadata({
   const { locale } = await params;
   const isKo = locale === "ko";
   return {
-    title: isKo ? "댓글 관리 · KickVista" : "Comment Moderation · KickVista",
+    title: isKo ? "댓글 관리" : "Comment Moderation",
   };
 }
 
@@ -42,20 +45,21 @@ export default async function AdminCommentsPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; result?: string }>;
 }) {
   const { locale } = await params;
   if (!isValidLocale(locale)) notFound();
   const loc = locale as Locale;
   const isKo = loc === "ko";
 
-  const { status = "all", page = "1" } = await searchParams;
-  const currentPage = Math.max(1, parseInt(page, 10) || 1);
+  const { status = "all", page = "1", result } = await searchParams;
+  const currentPage = Math.min(9999, Math.max(1, parseInt(page, 10) || 1));
   const offset = (currentPage - 1) * PAGE_SIZE;
-  const statusFilter = status as CommentStatus;
+  const statusFilter: CommentStatus = (["all", "visible", "hidden", "deleted"] as const).includes(status as CommentStatus) ? (status as CommentStatus) : "all";
 
   let comments: AdminComment[] = [];
   let total = 0;
+  let loadFailed = false; // a failed read is reported as such — never as an empty list or "(0)"
 
   try {
     const supabase = await createClient();
@@ -80,7 +84,8 @@ export default async function AdminCommentsPage({
     }
 
     query = query.range(offset, offset + PAGE_SIZE - 1);
-    const { data, count } = await query;
+    const { data, count, error } = await query;
+    if (error || !Array.isArray(data)) throw error ?? new Error("no data");
 
     total = count ?? 0;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -100,397 +105,87 @@ export default async function AdminCommentsPage({
         createdAt: row.created_at,
       };
     });
-  } catch {
-    // Show empty state
+  } catch (err) {
+    logSupabaseFailure("admin:comments", err);
+    loadFailed = true;
+    comments = [];
   }
 
-  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const totalPages = loadFailed ? 0 : Math.ceil(total / PAGE_SIZE);
   const baseUrl = `/${loc}/admin/comments`;
-
-  function statusBadge(c: AdminComment) {
-    if (c.deletedAt) {
-      return (
-        <span
-          style={{
-            fontSize: 11,
-            fontWeight: 700,
-            padding: "2px 8px",
-            borderRadius: 20,
-            backgroundColor: "rgba(239,68,68,0.12)",
-            color: "#ef4444",
-            border: "1px solid rgba(239,68,68,0.25)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {isKo ? "삭제됨" : "Deleted"}
-        </span>
-      );
-    }
-    if (c.isHidden || c.isDeleted) {
-      return (
-        <span
-          style={{
-            fontSize: 11,
-            fontWeight: 700,
-            padding: "2px 8px",
-            borderRadius: 20,
-            backgroundColor: "rgba(245,158,11,0.12)",
-            color: "#f59e0b",
-            border: "1px solid rgba(245,158,11,0.25)",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {isKo ? "숨김" : "Hidden"}
-        </span>
-      );
-    }
-    return (
-      <span
-        style={{
-          fontSize: 11,
-          fontWeight: 700,
-          padding: "2px 8px",
-          borderRadius: 20,
-          backgroundColor: "rgba(34,197,94,0.12)",
-          color: "#059669",
-          border: "1px solid rgba(34,197,94,0.25)",
-          whiteSpace: "nowrap",
-        }}
-      >
-        {isKo ? "공개" : "Visible"}
-      </span>
-    );
-  }
-
+  const listHref = (p: number) => {
+    const sp = new URLSearchParams();
+    if (statusFilter !== "all") sp.set("status", statusFilter);
+    if (p > 1) sp.set("page", String(p));
+    const qs = sp.toString();
+    return qs ? `${baseUrl}?${qs}` : baseUrl;
+  };
+  const back = listHref(currentPage);
   const statusOptions: { value: CommentStatus; label: string }[] = [
     { value: "all", label: isKo ? "전체" : "All" },
     { value: "visible", label: isKo ? "공개" : "Visible" },
     { value: "hidden", label: isKo ? "숨김" : "Hidden" },
     { value: "deleted", label: isKo ? "삭제됨" : "Deleted" },
   ];
+  const COLS = "md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_100px_80px_230px] md:items-start md:gap-3";
 
   return (
-    <main className="min-h-screen">
-      {/* Header */}
-      <div
-        style={{
-          borderBottom: "1px solid #f3f4f6",
-          backgroundColor: "#ffffff",
-          padding: "28px 0",
-        }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-            <span style={{ width: 3, height: 22, borderRadius: 2, backgroundColor: "#059669", flexShrink: 0 }} />
-            <h1 style={{ color: "#111827", fontSize: 20, fontWeight: 900, margin: 0 }}>
-              {isKo ? "댓글 관리" : "Comment Moderation"}
-            </h1>
-            <span style={{ color: "#6b7280", fontSize: 13, marginLeft: 4 }}>
-              ({total.toLocaleString()})
-            </span>
-          </div>
+    <main className="min-h-screen bg-gray-50 pb-16">
+      <AdminListHeader title={isKo ? "댓글 관리" : "Comment moderation"} count={loadFailed ? null : total}>
+        <form method="GET" action={baseUrl} className="flex flex-wrap items-center gap-2">
+          <label htmlFor="admin-comments-status" className="sr-only">{isKo ? "상태" : "Status"}</label>
+          <select id="admin-comments-status" name="status" defaultValue={statusFilter} className={adminSelect}>
+            {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <button type="submit" className={btnPrimary}>{isKo ? "필터" : "Filter"}</button>
+          {statusFilter !== "all" && <a href={baseUrl} className={`rounded text-sm text-gray-500 hover:text-gray-800 ${focusRing}`}>{isKo ? "초기화" : "Reset"}</a>}
+        </form>
+      </AdminListHeader>
 
-          {/* Filter */}
-          <form
-            method="GET"
-            action={baseUrl}
-            style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
-          >
-            <select
-              name="status"
-              defaultValue={statusFilter}
-              style={{
-                background: "#ffffff",
-                border: "1px solid #e5e7eb",
-                borderRadius: 7,
-                color: "#111827",
-                fontSize: 13,
-                padding: "7px 12px",
-                cursor: "pointer",
-              }}
-            >
-              {statusOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              style={{
-                background: "#059669",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: 7,
-                padding: "7px 16px",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              {isKo ? "필터" : "Filter"}
-            </button>
-            {statusFilter !== "all" && (
-              <a
-                href={baseUrl}
-                style={{ color: "#6b7280", fontSize: 13, textDecoration: "none" }}
-              >
-                {isKo ? "초기화" : "Reset"}
-              </a>
-            )}
-          </form>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {comments.length === 0 ? (
-          <div
-            style={{
-              textAlign: "center",
-              color: "#6b7280",
-              padding: "60px 0",
-              fontSize: 14,
-            }}
-          >
-            {isKo ? "댓글이 없습니다." : "No comments found."}
-          </div>
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        <ResultBanner result={result} isKo={isKo} />
+        {loadFailed ? (
+          <AdminLoadError isKo={isKo} retryHref={back} />
+        ) : comments.length === 0 ? (
+          <StateBox kind="empty" title={statusFilter !== "all" ? (isKo ? "조건에 맞는 댓글이 없습니다" : "No comments match") : (isKo ? "댓글이 없습니다" : "No comments")} />
         ) : (
-          <div
-            style={{
-              backgroundColor: "#ffffff",
-              border: "1px solid #e5e7eb",
-              borderRadius: 10,
-              overflow: "hidden",
-            }}
-          >
-            {/* Table header */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "2fr 1.2fr 90px 80px 190px",
-                gap: 8,
-                padding: "10px 16px",
-                borderBottom: "1px solid #f3f4f6",
-                fontSize: 11,
-                fontWeight: 700,
-                color: "#6b7280",
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-              }}
-            >
-              <span>{isKo ? "내용" : "Content"}</span>
-              <span>{isKo ? "게시글" : "Post"}</span>
-              <span>{isKo ? "작성자" : "Author"}</span>
-              <span>{isKo ? "상태" : "Status"}</span>
-              <span>{isKo ? "액션" : "Actions"}</span>
+          <div className={`${cardCls} overflow-hidden`} data-admin-list="comments">
+            <div aria-hidden="true" className={`hidden border-b border-gray-100 bg-gray-50 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 ${COLS}`}>
+              <span>{isKo ? "내용" : "Content"}</span><span>{isKo ? "게시글" : "Post"}</span><span>{isKo ? "작성자" : "Author"}</span><span>{isKo ? "상태" : "Status"}</span><span>{isKo ? "처리" : "Actions"}</span>
             </div>
-
-            {/* Rows */}
-            {comments.map((c) => {
-              const deleteAction = deleteCommentAsAdmin.bind(null, c.id);
-              const hideAction = hideCommentAsAdmin.bind(null, c.id);
-              const restoreAction = restoreCommentAsAdmin.bind(null, c.id);
-              const isModerated = c.deletedAt !== null || c.isHidden || c.isDeleted;
-
-              return (
-                <div
-                  key={c.id}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "2fr 1.2fr 90px 80px 190px",
-                    gap: 8,
-                    padding: "12px 16px",
-                    borderBottom: "1px solid #f3f4f6",
-                    alignItems: "start",
-                    opacity: c.deletedAt ? 0.55 : 1,
-                  }}
-                >
-                  {/* Content */}
-                  <div>
-                    <p
-                      style={{
-                        color: "#111827",
-                        fontSize: 13,
-                        margin: 0,
-                        display: "-webkit-box",
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                      }}
-                    >
-                      {c.content}
-                    </p>
-                    {c.deleteReason && (
-                      <span style={{ color: "#6b7280", fontSize: 11, display: "block", marginTop: 3 }}>
-                        {isKo ? "사유: " : "Reason: "}{c.deleteReason}
-                      </span>
-                    )}
-                    <div style={{ color: "#6b7280", fontSize: 11, marginTop: 3 }}>
-                      {new Date(c.createdAt).toLocaleDateString()}
+            <ul className="divide-y divide-gray-100">
+              {comments.map((c) => {
+                const removed = c.deletedAt !== null || c.isDeleted;
+                const isModerated = removed || c.isHidden;
+                return (
+                  <li key={c.id} data-admin-row={c.id} className={`flex flex-col gap-2 px-4 py-3 ${COLS} ${removed ? "opacity-60" : ""}`}>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 break-words text-sm text-gray-900">{c.content}</p>
+                      {c.deleteReason && <span className="text-[11px] text-gray-500">{isKo ? "사유: " : "Reason: "}{c.deleteReason}</span>}
+                      <div className="text-[11px] text-gray-400">{new Date(c.createdAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}</div>
                     </div>
-                  </div>
-
-                  {/* Post link */}
-                  <div style={{ paddingTop: 2 }}>
-                    <a
-                      href={`/${loc}/community/post/${c.postId}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        color: "#3b82f6",
-                        fontSize: 12,
-                        textDecoration: "none",
-                        display: "block",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {c.postTitle}
+                    <a href={`/${loc}/community/post/${c.postId}`} target="_blank" rel="noopener noreferrer" className={`min-w-0 truncate rounded text-xs text-emerald-700 hover:underline ${focusRing}`}>
+                      <span className="md:hidden">{isKo ? "게시글: " : "Post: "}</span>{c.postTitle}
                     </a>
-                  </div>
-
-                  {/* Author */}
-                  <div style={{ color: "#6b7280", fontSize: 12, paddingTop: 2 }}>
-                    {c.authorName}
-                  </div>
-
-                  {/* Status */}
-                  <div style={{ paddingTop: 2 }}>{statusBadge(c)}</div>
-
-                  {/* Actions */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {isModerated ? (
-                      <form action={restoreAction}>
-                        <button
-                          type="submit"
-                          style={{
-                            width: "100%",
-                            background: "rgba(34,197,94,0.1)",
-                            color: "#059669",
-                            border: "1px solid rgba(34,197,94,0.25)",
-                            borderRadius: 6,
-                            padding: "5px 10px",
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: "pointer",
-                          }}
-                        >
-                          {isKo ? "복원" : "Restore"}
-                        </button>
-                      </form>
-                    ) : (
-                      <>
-                        <form action={hideAction} style={{ display: "flex", gap: 4 }}>
-                          <input
-                            name="reason"
-                            placeholder={isKo ? "사유 (선택)" : "Reason (opt.)"}
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              background: "#f9fafb",
-                              border: "1px solid #e5e7eb",
-                              borderRadius: 5,
-                              color: "#111827",
-                              fontSize: 11,
-                              padding: "4px 7px",
-                            }}
-                          />
-                          <button
-                            type="submit"
-                            style={{
-                              background: "rgba(245,158,11,0.1)",
-                              color: "#f59e0b",
-                              border: "1px solid rgba(245,158,11,0.25)",
-                              borderRadius: 5,
-                              padding: "4px 8px",
-                              fontSize: 11,
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {isKo ? "숨김" : "Hide"}
-                          </button>
-                        </form>
-
-                        <form action={deleteAction} style={{ display: "flex", gap: 4 }}>
-                          <input
-                            name="reason"
-                            placeholder={isKo ? "사유 (선택)" : "Reason (opt.)"}
-                            style={{
-                              flex: 1,
-                              minWidth: 0,
-                              background: "#f9fafb",
-                              border: "1px solid #e5e7eb",
-                              borderRadius: 5,
-                              color: "#111827",
-                              fontSize: 11,
-                              padding: "4px 7px",
-                            }}
-                          />
-                          <button
-                            type="submit"
-                            style={{
-                              background: "rgba(239,68,68,0.1)",
-                              color: "#ef4444",
-                              border: "1px solid rgba(239,68,68,0.25)",
-                              borderRadius: 5,
-                              padding: "4px 8px",
-                              fontSize: 11,
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {isKo ? "삭제" : "Delete"}
-                          </button>
-                        </form>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                    <div className="text-xs text-gray-500"><span className="md:hidden">{isKo ? "작성자 " : "Author "}</span>{c.authorName}</div>
+                    <div><StatusBadge kind={removed ? "deleted" : c.isHidden ? "hidden" : "visible"} isKo={isKo} /></div>
+                    <div className="flex flex-col gap-1.5">
+                      {isModerated ? (
+                        <ModForm action={restoreCommentAsAdmin.bind(null, c.id)} back={back} label={isKo ? "복원" : "Restore"} tone="ok" isKo={isKo} />
+                      ) : (
+                        <>
+                          <ModForm action={hideCommentAsAdmin.bind(null, c.id)} back={back} label={isKo ? "숨김" : "Hide"} tone="warn" reason isKo={isKo} />
+                          <ModForm action={deleteCommentAsAdmin.bind(null, c.id)} back={back} label={isKo ? "삭제" : "Delete"} tone="danger" reason isKo={isKo} />
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              gap: 8,
-              marginTop: 24,
-              flexWrap: "wrap",
-            }}
-          >
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <a
-                key={p}
-                href={`${baseUrl}?status=${statusFilter}&page=${p}`}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: 34,
-                  height: 34,
-                  borderRadius: 7,
-                  fontSize: 13,
-                  fontWeight: p === currentPage ? 700 : 400,
-                  backgroundColor:
-                    p === currentPage ? "#059669" : "#ffffff",
-                  color: p === currentPage ? "#ffffff" : "#6b7280",
-                  border: "1px solid #e5e7eb",
-                  textDecoration: "none",
-                }}
-              >
-                {p}
-              </a>
-            ))}
-          </div>
-        )}
+        <AdminPager page={currentPage} totalPages={totalPages} hrefFor={listHref} isKo={isKo} />
       </div>
     </main>
   );

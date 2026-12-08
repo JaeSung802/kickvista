@@ -9,7 +9,7 @@ interface NavbarProps {
   locale: "ko" | "en";
   user?: {
     nickname: string;
-    points: number;
+    points: number | null;
     rankBadge: string;
     avatarUrl?: string;
     avatarBorderColor?: string;
@@ -36,11 +36,13 @@ const defaultLabels = {
     matches:    "Matches",
     standings:  "Standings",
     aiPicks:    "AI Picks",
-    teams:      "Teams",
+    teams:      "Team Boards", // /team is the per-club community board list, not club info
     community:  "Community",
     notice:     "📢 Notices",
     attendance: "Attendance",
-    transfers:  "Transfer News",
+    transfers:  "Transfers",
+    search:     "Search",
+    favorites:  "Favourites",
   },
   ko: {
     home:       "홈",
@@ -48,11 +50,13 @@ const defaultLabels = {
     matches:    "경기",
     standings:  "순위",
     aiPicks:    "AI 분석",
-    teams:      "팀",
+    teams:      "팀 게시판",
     community:  "커뮤니티",
     notice:     "📢 공지사항",
     attendance: "출석",
-    transfers:  "이적 소식",
+    transfers:  "이적 센터",
+    search:     "검색",
+    favorites:  "즐겨찾기",
   },
 };
 
@@ -63,32 +67,35 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
   const labels   = { ...defaultLabels[locale], ...dict };
   const moreRef  = useRef<HTMLDivElement>(null);
 
+  const current = (pathname ?? "").replace(/\/$/, "") || `/${locale}`;
+  const under   = (prefix: string) => current === prefix || current.startsWith(`${prefix}/`);
+  const isStandingsPage = /^\/[a-z]{2}\/league\/[^/]+\/standings$/.test(current);
+
   // ── 6 primary links shown directly in the desktop nav ──────────────────────
-  const primaryLinks = [
-    { label: labels.home,      href: `/${locale}` },
-    { label: labels.matches,   href: `/${locale}/league/epl` },
-    { label: labels.leagues,   href: `/${locale}/leagues` },
-    { label: labels.standings, href: `/${locale}/league/epl/standings` },
-    { label: labels.aiPicks,   href: `/${locale}/analysis` },
-    { label: labels.community, href: `/${locale}/community` },
+  // The home page IS the date-based match list (as on FotMob), so there is no separate "Matches" link
+  // (it used to open the Premier League page). Each link says when it is the current section, so only
+  // one item is highlighted (League pages → Leagues, a standings page → Standings).
+  type NavLink = { label: string; href: string; active: boolean };
+  const primaryLinks: NavLink[] = [
+    { label: labels.home,      href: `/${locale}`,                       active: current === `/${locale}` },
+    { label: labels.leagues,   href: `/${locale}/leagues`,               active: under(`/${locale}/leagues`) || (under(`/${locale}/league`) && !isStandingsPage) },
+    { label: labels.standings, href: `/${locale}/league/epl/standings`,  active: isStandingsPage },
+    { label: labels.transfers, href: `/${locale}/transfers`,             active: under(`/${locale}/transfers`) },
+    { label: labels.aiPicks,   href: `/${locale}/analysis`,              active: under(`/${locale}/analysis`) },
+    { label: labels.community, href: `/${locale}/community`,             active: under(`/${locale}/community`) },
   ];
 
-  // ── 4 overflow links in the "More" dropdown ─────────────────────────────────
-  const moreLinks = [
-    { label: labels.transfers,  href: `/${locale}/transfers` },
-    { label: labels.teams,      href: `/${locale}/team` },
-    { label: labels.notice,     href: `/${locale}/notice` },
-    { label: labels.attendance, href: `/${locale}/attendance` },
+  // ── Overflow links in the "More" dropdown ──────────────────────────────────
+  const moreLinks: NavLink[] = [
+    { label: labels.favorites,  href: `/${locale}/favorites`,  active: under(`/${locale}/favorites`) },
+    { label: labels.teams,      href: `/${locale}/team`,       active: under(`/${locale}/team`) },
+    { label: labels.notice,     href: `/${locale}/notice`,     active: under(`/${locale}/notice`) },
+    { label: labels.attendance, href: `/${locale}/attendance`, active: under(`/${locale}/attendance`) },
   ];
 
-  function isActive(href: string) {
-    const path    = href.split("#")[0].replace(/\/$/, "") || `/${locale}`;
-    const current = pathname.replace(/\/$/, "") || `/${locale}`;
-    if (path === `/${locale}`) return current === `/${locale}`;
-    return current.startsWith(path);
-  }
+  const searchActive = under(`/${locale}/search`);
 
-  const moreIsActive = moreLinks.some((link) => isActive(link.href));
+  const moreIsActive = moreLinks.some((link) => link.active);
 
   // Close More dropdown on outside click or Escape
   useEffect(() => {
@@ -156,11 +163,12 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
             aria-label={locale === "ko" ? "기본 메뉴" : "Main navigation"}
           >
             {primaryLinks.map((link) => {
-              const active = isActive(link.href);
+              const active = link.active;
               return (
                 <a
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                     active
                       ? "text-emerald-600 bg-emerald-50"
@@ -204,12 +212,13 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
                   className="absolute top-full right-0 mt-1 w-44 bg-white border border-gray-200 rounded-xl shadow-lg py-1 z-50"
                 >
                   {moreLinks.map((link) => {
-                    const active = isActive(link.href);
+                    const active = link.active;
                     return (
                       <a
                         key={link.href}
                         href={link.href}
                         role="menuitem"
+                        aria-current={active ? "page" : undefined}
                         onClick={() => setMoreOpen(false)}
                         className={`block px-4 py-2.5 text-sm font-medium transition-colors ${
                           active
@@ -228,6 +237,21 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
 
           {/* Right: locale + coin badge + auth + mobile toggle */}
           <div className="flex items-center gap-2 flex-shrink-0">
+            {/* Search — every width (site search over leagues and teams) */}
+            <a
+              href={`/${locale}/search`}
+              aria-label={labels.search}
+              title={labels.search}
+              aria-current={searchActive ? "page" : undefined}
+              className={`p-2 rounded-lg transition-colors ${
+                searchActive ? "text-emerald-600 bg-emerald-50" : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+              }`}
+            >
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" strokeWidth={2} />
+                <path strokeLinecap="round" strokeWidth={2} d="M20 20l-3.5-3.5" />
+              </svg>
+            </a>
             <LocaleSwitcher currentLocale={locale} className="hidden sm:inline-flex" />
 
             {/* Coin badge — visible when logged in */}
@@ -246,7 +270,7 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
                   className="text-xs font-bold tabular-nums"
                   style={{ color: "#b45309" }}
                 >
-                  {user.points.toLocaleString()}
+                  {user.points === null ? "—" : user.points.toLocaleString()}
                 </span>
               </a>
             )}
@@ -285,11 +309,12 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
         <div className="xl:hidden bg-white border-t border-gray-200">
           <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col gap-0.5">
             {[...primaryLinks, ...moreLinks].map((link) => {
-              const active = isActive(link.href);
+              const active = link.active;
               return (
                 <a
                   key={link.href}
                   href={link.href}
+                  aria-current={active ? "page" : undefined}
                   className={`px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                     active
                       ? "text-emerald-600 bg-emerald-50"

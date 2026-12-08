@@ -10,7 +10,6 @@
  */
 
 import type { Fixture, MatchDetail, H2HData, TeamStatistics, FixturePlayerStats } from "./football/types";
-import { statisticsSectionToRows } from "./football/match-detail";
 
 export type AnalysisLocale = "en" | "ko";
 
@@ -168,19 +167,9 @@ function buildH2HSummary(h2h: H2HData, homeName: string, awayName: string): stri
   const { summary, matches } = h2h;
   const total = summary.team1Wins + summary.team2Wins + summary.draws;
   if (total === 0) return "No head-to-head data available.";
-  const FINISHED_H2H = new Set(["FT", "AET", "PEN"]);
-  const recent = matches
-    .filter(
-      (m) =>
-        m.homeScore !== null &&
-        m.awayScore !== null &&
-        FINISHED_H2H.has(m.status),
-    )
-    .slice(0, 5)
-    .map(
-      (m) => `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} (${m.date.split("T")[0]})`,
-    )
-    .join(", ");
+  const recent = matches.slice(0, 5).map(
+    (m) => `${m.homeTeam} ${m.homeScore}–${m.awayScore} ${m.awayTeam} (${m.date.split("T")[0]})`
+  ).join(", ");
   return `H2H last ${total} meetings — ${homeName}: ${summary.team1Wins}W | Draws: ${summary.draws} | ${awayName}: ${summary.team2Wins}W. Recent: ${recent}`;
 }
 
@@ -219,7 +208,7 @@ Match data:
 - Home: ${home}
 - Away: ${away}
 - Date: ${fixture.date}
-- League: ${fixture.leagueName ?? fixture.leagueSlug ?? ""}
+- League: ${fixture.leagueSlug}
 - Status: ${fixture.status}
 
 Statistical context:
@@ -247,21 +236,24 @@ Rules:
     ? `Man of the Match (highest rating): ${mom.playerName} (${mom.teamName}) — Rating: ${mom.rating}, Goals: ${mom.goals}, Assists: ${mom.assists}, Shots on target: ${mom.shotsOnTarget}`
     : "MOM data not available.";
 
-  // Match statistics summary (Phase 4-D1: md.statistics is now a per-team
-  // section object, not a flat array — statisticsSectionToRows() reuses the
-  // same STAT_LABEL_MAP pairing logic the match-detail UI relies on, never
-  // deriving a new metric or coercing a real null to 0).
-  const statsLines: string[] = statisticsSectionToRows(md.statistics)
-    .map((s) => `${s.label}: Home=${s.home ?? "N/A"} Away=${s.away ?? "N/A"}`);
+  // Match statistics summary
+  const statsLines: string[] = [];
+  if (md.statistics?.length) {
+    for (const s of md.statistics) {
+      statsLines.push(`${s.type}: Home=${s.home} Away=${s.away}`);
+    }
+  }
   const statsBlock = statsLines.length
     ? statsLines.join("\n")
     : "Match statistics not available.";
 
-  // Timeline events (Phase 4-D1: md.events is now { status, items } — iterate items)
+  // Timeline events
   const eventLines: string[] = [];
-  for (const e of md.events.items) {
-    if (e.type === "goal") eventLines.push(`${e.minute}' GOAL — ${e.playerName} (${e.assistName ? `assist: ${e.assistName}` : "no assist"})`);
-    else if (e.type === "red-card") eventLines.push(`${e.minute}' RED CARD — ${e.playerName}`);
+  if (md.events?.length) {
+    for (const e of (md as MatchDetail).events) {
+      if (e.type === "goal") eventLines.push(`${e.minute}' GOAL — ${e.playerName} (${e.assistName ? `assist: ${e.assistName}` : "no assist"})`);
+      else if (e.type === "red-card") eventLines.push(`${e.minute}' RED CARD — ${e.playerName}`);
+    }
   }
   const eventsBlock = eventLines.length ? eventLines.join("\n") : "No key events recorded.";
 
@@ -273,7 +265,7 @@ ${JSON_SCHEMA}
 Match data:
 - Home: ${home} ${score} ${away}
 - Date: ${fixture.date}
-- League: ${fixture.leagueName ?? fixture.leagueSlug ?? ""}
+- League: ${fixture.leagueSlug}
 
 ${momLine}
 

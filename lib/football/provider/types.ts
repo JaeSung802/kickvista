@@ -1,5 +1,5 @@
 import type { Fixture, Standings, MatchDetail, Team, H2HData, TeamStatistics, FixturePlayerStats } from "../types";
-import type { PlayerDetail } from "../player";
+import type { FootballFetchOptions } from "./errors";
 
 /**
  * IFootballProvider
@@ -26,13 +26,13 @@ export interface IFootballProvider {
    * Fetch the standings table for a given league and season.
    * Returns null if the data cannot be retrieved.
    */
-  fetchStandings(leagueId: number, season: number): Promise<Standings | null>;
+  fetchStandings(leagueId: number, season: number, opts?: FootballFetchOptions): Promise<Standings | null>;
 
   /**
    * Fetch full match detail (events, statistics, lineups) for a single fixture.
    * Returns null if the fixture is not found or the request fails.
    */
-  fetchMatchDetail(fixtureId: number): Promise<MatchDetail | null>;
+  fetchMatchDetail(fixtureId: number, opts?: FootballFetchOptions): Promise<MatchDetail | null>;
 
   /**
    * Fetch team information by its numeric ID.
@@ -49,8 +49,9 @@ export interface IFootballProvider {
   /**
    * Fetch fixtures within a date range (inclusive) with KST timezone.
    * More reliable than single-date query for cross-midnight kick-offs.
+   * With `{ strict: true }` a failed request throws FootballApiError instead of returning [].
    */
-  fetchFixturesRange(leagueId: number, from: string, to: string, season?: number): Promise<Fixture[]>;
+  fetchFixturesRange(leagueId: number, from: string, to: string, season?: number, opts?: FootballFetchOptions): Promise<Fixture[]>;
 
   /**
    * Fetch the N most recent finished fixtures for a league.
@@ -60,9 +61,10 @@ export interface IFootballProvider {
 
   /**
    * Fetch the N next scheduled (NS) fixtures for a league.
-   * Last-resort fallback so the home page always shows something.
+   * Fallback when the date-range query returns nothing.
+   * With `{ strict: true }` a failed request throws FootballApiError instead of returning [].
    */
-  fetchFixturesNext(leagueId: number, season: number, n: number): Promise<Fixture[]>;
+  fetchFixturesNext(leagueId: number, season: number, n: number, opts?: FootballFetchOptions): Promise<Fixture[]>;
 
   /**
    * Fetch head-to-head record between two teams (last 10 matches).
@@ -82,32 +84,44 @@ export interface IFootballProvider {
   fetchFixturePlayers(fixtureId: number): Promise<FixturePlayerStats[]>;
 
   /**
-   * Fetch the last N finished fixtures for a specific team across all competitions.
-   * Filtered by team ID at the API level.
+   * Fetch the last N finished fixtures for a specific team in a league season.
+   * More precise than fetchResults — filtered by team ID at the API level.
    */
-  fetchTeamResults(teamId: number, n: number): Promise<Fixture[]>;
+  fetchTeamResults(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]>;
 
   /**
-   * Fetch the next N scheduled fixtures for a specific team across all competitions.
+   * Fetch the next N scheduled fixtures for a specific team in a league season.
    */
-  fetchTeamFixturesNext(teamId: number, n: number): Promise<Fixture[]>;
+  fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]>;
 
   /**
-   * Fetch a player's biographical profile and per-competition season statistics.
-   * Returns null if the player isn't found or the request fails. Never merges
-   * multiple competitions' statistics into one — each entry in
-   * `PlayerDetail.seasonStats` stays scoped to its own team+competition.
+   * Raw `response` array of GET /transfers?team=<id> (every recorded transfer of players linked
+   * to the team; no date filter in the API). Always strict: a failed request throws
+   * FootballApiError. Not cached here — the caller caches the trimmed, normalised result
+   * (the raw response can be large).
    */
-  fetchPlayerProfile(playerId: number, season: number): Promise<PlayerDetail | null>;
+  fetchTeamTransfers(teamId: number): Promise<unknown[]>;
 
   /**
-   * Fetch the current squad's player IDs for one team (Phase 4-C4.3).
-   * Returns `null` when membership cannot be confirmed either way — API
-   * error, malformed response, an empty response, or no squad data for this
-   * team at all — never an empty array standing in for "confirmed empty
-   * roster". Callers must treat `null` as "unknown", never as "not a member".
-   * Only ever queries the ONE requested team — no full-league or
-   * cross-team reverse lookups.
+   * Raw `response` array of GET /teams?league=<id>&season=<year>: the teams taking part in that league
+   * season ([{ team: { id, name, logo, ... }, venue }]). Always strict: a failed request throws
+   * FootballApiError. Not cached here — the caller caches the normalised list per league and season.
    */
-  fetchTeamSquadPlayerIds(teamId: number): Promise<number[] | null>;
+  fetchLeagueTeams(leagueId: number, season: number): Promise<unknown[]>;
+
+  /**
+   * Raw `response` array of GET /players/squads?team=<id> ([{ team, players: [...] }]): the current
+   * squad list. Always strict (a failed request throws FootballApiError, no automatic retry);
+   * a valid answer is cached for CACHE_TTL.SQUAD.
+   */
+  fetchTeamSquad(teamId: number): Promise<unknown[]>;
+
+  /**
+   * One page of GET /players?team=<id>&season=<y>&page=<n> (season statistics of a team's players).
+   * Always strict, cached like fetchTeamSquad.
+   */
+  fetchTeamPlayersPage(teamId: number, season: number, page: number): Promise<{ response: unknown[]; paging: { current: number; total: number } }>;
+
+  /** First entry of GET /players?id=<id>&season=<y> (player + statistics), or null. Always strict. */
+  fetchPlayerSeason(playerId: number, season: number): Promise<unknown | null>;
 }

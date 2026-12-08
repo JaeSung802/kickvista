@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
+import { searchLocal, SEARCH_MAX_QUERY } from "@/lib/search/local";
+import { canonicalLeagueUrl } from "@/lib/football/slugs";
+import type { LeagueSlug } from "@/lib/football/types";
+import { PageHeader, StateBox, cardCls } from "@/components/ui/kv";
 
 // ─── Metadata ─────────────────────────────────────────────────────────────────
 
@@ -51,20 +55,27 @@ export default async function SearchPage({
   const loc   = locale as Locale;
   const isKo  = loc === "ko";
   const { q } = await searchParams;
-  const query = q?.trim() ?? "";
+  const query = (typeof q === "string" ? q : "").trim().slice(0, SEARCH_MAX_QUERY);
+  // Local data only (leagues + team registry): no provider or database call per search.
+  const result = searchLocal(query, loc);
+  const hitCount = result.leagues.length + result.teams.length;
 
   const labels = {
     ko: {
       heading:        "검색",
-      placeholder:    "리그, 팀, 경기 검색...",
+      placeholder:    "리그·팀 이름 (예: 아스널, 라리가)",
       searchBtn:      "검색",
       noResults:      "검색 결과가 없습니다",
-      noResultsHint:  `"${query}"에 대한 결과를 찾지 못했습니다. 다른 검색어를 입력해 보세요.`,
-      emptyHint:      "리그명, 팀명, 또는 선수 이름으로 검색해 보세요.",
+      noResultsHint:  `"${query}"와 일치하는 리그나 팀을 찾지 못했습니다. 한글 또는 영문 이름으로 다시 검색해 보세요.`,
+      emptyHint:      "리그 이름이나 팀 이름(한글·영문)으로 검색할 수 있습니다.",
+      scopeNote:      "리그와 팀 이름을 검색합니다. 선수·경기 검색은 아직 지원하지 않습니다.",
+      resultCount:    (n: number) => `"${query}" 검색 결과 ${n}건`,
+      leaguesHeading: "리그",
+      teamsHeading:   "팀",
       backHome:       "홈으로 돌아가기",
-      suggestions:    "이런 건 어떠세요?",
+      suggestions:    "바로가기",
       suggestionItems: [
-        { label: "프리미어리그 순위",    href: `/${loc}/league/premier-league/standings` },
+        { label: "프리미어리그 순위",    href: `/${loc}/league/epl/standings` },
         { label: "라리가 경기 일정",      href: `/${loc}/league/la-liga/fixtures` },
         { label: "AI 경기 분석",          href: `/${loc}/analysis` },
         { label: "팬 커뮤니티",           href: `/${loc}/community` },
@@ -72,15 +83,19 @@ export default async function SearchPage({
     },
     en: {
       heading:        "Search",
-      placeholder:    "Search leagues, teams, matches...",
+      placeholder:    "League or team name (e.g. Arsenal, LaLiga)",
       searchBtn:      "Search",
       noResults:      "No results found",
-      noResultsHint:  `We couldn't find anything for "${query}". Try a different search term.`,
-      emptyHint:      "Try searching for a league, team, or player name.",
+      noResultsHint:  `No league or team matches "${query}". Try the English or Korean name.`,
+      emptyHint:      "Search by league or team name (English or Korean).",
+      scopeNote:      "Searches league and team names. Player and match search is not available yet.",
+      resultCount:    (n: number) => `${n} result${n === 1 ? "" : "s"} for "${query}"`,
+      leaguesHeading: "Leagues",
+      teamsHeading:   "Teams",
       backHome:       "Back to Home",
-      suggestions:    "Try these instead",
+      suggestions:    "Shortcuts",
       suggestionItems: [
-        { label: "Premier League Standings", href: `/${loc}/league/premier-league/standings` },
+        { label: "Premier League Standings", href: `/${loc}/league/epl/standings` },
         { label: "La Liga Fixtures",          href: `/${loc}/league/la-liga/fixtures` },
         { label: "AI Match Analysis",         href: `/${loc}/analysis` },
         { label: "Fan Community",             href: `/${loc}/community` },
@@ -93,19 +108,22 @@ export default async function SearchPage({
   return (
     <main className="bg-gray-50 min-h-screen">
       {/* ── Search header ──────────────────────────────────────────────────── */}
-      <div className="bg-white border-b border-gray-200">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <h1 className="text-2xl font-black text-gray-900 mb-5">{tx.heading}</h1>
+      <div>
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <PageHeader title={tx.heading} description={tx.scopeNote} />
 
           {/* Search bar */}
           <form action={`/${loc}/search`} method="GET">
             <div className="flex gap-2">
+              <label htmlFor="site-search" className="sr-only">{tx.heading}</label>
               <input
+                id="site-search"
                 name="q"
                 type="search"
                 defaultValue={query}
                 placeholder={tx.placeholder}
-                autoFocus
+                maxLength={SEARCH_MAX_QUERY}
+                autoFocus={!query}
                 className="flex-1 h-11 px-4 text-sm text-gray-900 bg-white border border-gray-300 rounded-xl placeholder-gray-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-colors"
               />
               <button
@@ -120,52 +138,66 @@ export default async function SearchPage({
       </div>
 
       {/* ── Body ────────────────────────────────────────────────────────────── */}
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-16">
 
-        {/* No results / empty state */}
-        <div className="flex flex-col items-center gap-8 text-center">
-          {/* Icon */}
-          <div className="w-20 h-20 rounded-full bg-white border border-gray-200 shadow-sm flex items-center justify-center text-4xl">
-            {query ? "🔍" : "⚽"}
+        {hitCount > 0 ? (
+          <div data-search-state="results" className="flex flex-col gap-6">
+            <p className="text-sm text-gray-500" role="status">{tx.resultCount(hitCount)}</p>
+            {result.leagues.length > 0 && (
+              <section aria-labelledby="search-leagues">
+                <h2 id="search-leagues" className="text-xs font-bold text-gray-500 mb-2">{tx.leaguesHeading}</h2>
+                <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 overflow-hidden">
+                  {result.leagues.map((l) => (
+                    <li key={l.slug}>
+                      <a href={`/${loc}/league/${canonicalLeagueUrl(l.slug as LeagueSlug)}`} data-search-hit="league" className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
+                        <span aria-hidden="true" className="w-6 text-center">{l.flag}</span>
+                        <span className="font-semibold text-gray-900 truncate">{l.name}</span>
+                        <span className="ml-auto text-xs text-gray-400 shrink-0">{l.country}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {result.teams.length > 0 && (
+              <section aria-labelledby="search-teams">
+                <h2 id="search-teams" className="text-xs font-bold text-gray-500 mb-2">{tx.teamsHeading}</h2>
+                <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 overflow-hidden">
+                  {result.teams.map((t) => (
+                    <li key={t.slug}>
+                      <a href={`/${loc}/team/${t.slug}`} data-search-hit="team" className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
+                        <span className="font-semibold text-gray-900 truncate min-w-0">{t.name}</span>
+                        <span className="ml-auto text-xs text-gray-400 shrink-0">{t.leagueName}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
-
-          {/* Heading + hint */}
-          <div className="flex flex-col gap-2">
-            <h2 className="text-xl font-extrabold text-gray-900">
-              {query ? tx.noResults : tx.heading}
-            </h2>
-            <p className="text-sm text-gray-500 max-w-sm leading-relaxed">
-              {query ? tx.noResultsHint : tx.emptyHint}
-            </p>
-          </div>
-
-          {/* Return to Home — primary CTA */}
-          <a
-            href={`/${loc}`}
-            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-7 py-3 rounded-xl transition-colors shadow-sm"
-          >
-            ← {tx.backHome}
-          </a>
-
-          {/* Suggestion links */}
-          <div className="w-full max-w-sm">
-            <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">
-              {tx.suggestions}
-            </p>
-            <div className="flex flex-col gap-2">
+        ) : (
+        /* Before searching: a hint + shortcuts. No match: say so + the same shortcuts (no "back home" detour). */
+        <div data-search-state={query ? "no-results" : "empty"} className="flex flex-col gap-6">
+          {query ? (
+            <StateBox kind="empty" title={tx.noResults}>{tx.noResultsHint}</StateBox>
+          ) : (
+            <p className="text-sm text-gray-500">{tx.emptyHint}</p>
+          )}
+          <section aria-labelledby="search-shortcuts">
+            <h2 id="search-shortcuts" className="mb-2 text-xs font-bold text-gray-500">{tx.suggestions}</h2>
+            <ul className={`${cardCls} divide-y divide-gray-100 overflow-hidden`}>
               {tx.suggestionItems.map((item) => (
-                <a
-                  key={item.href}
-                  href={item.href}
-                  className="flex items-center justify-between px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:border-emerald-300 hover:text-emerald-700 transition-colors no-underline group"
-                >
-                  <span>{item.label}</span>
-                  <span className="text-gray-300 group-hover:text-emerald-500 transition-colors">→</span>
-                </a>
+                <li key={item.href}>
+                  <a href={item.href} className="flex items-center justify-between px-4 py-3 text-sm font-medium text-gray-700 hover:bg-gray-50 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
+                    <span>{item.label}</span>
+                    <span aria-hidden="true" className="text-gray-300">→</span>
+                  </a>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </section>
         </div>
+        )}
       </div>
     </main>
   );

@@ -4,12 +4,12 @@ import type { Metadata } from "next";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { websiteJsonLd } from "@/lib/seo/jsonld";
-import { queryHomeMatches, queryStandings } from "@/lib/football/query";
-import { fixturesToMatches, standingsToRows, firstGroupStandingsTable } from "@/lib/football/adapters";
+import { queryHomeMatches, queryStandings, isHomeFootballDataAvailable, homeFootballSource } from "@/lib/football/query";
+import { fixturesToMatches, standingsToRows } from "@/lib/football/adapters";
 
 import { listHotPosts } from "@/lib/community/hotPosts";
 import { QuickLinksBar } from "@/components/home/HomePageContent";
-import HomePageContent, { type StandingsMap } from "@/components/home/HomePageContent";
+import HomePageContent, { type StandingsMap, type HomeMatchesState } from "@/components/home/HomePageContent";
 
 // 홈 화면의 기본 재검증 주기: 5분
 // API-Football 요청은 provider에 설정된 개별 next.revalidate 캐시를 따른다.
@@ -41,6 +41,10 @@ async function HomeContent({
 }) {
   // allSettled: a slow or failing API (standings, hot posts) never blocks the
   // rest of the page — each result is checked individually.
+  // Without a real data source the standings widget is skipped as well, so the
+  // mock provider's tables never reach the page.
+  const footballAvailable = isHomeFootballDataAvailable();
+  const noStandings = Promise.resolve(null);
   const [
     fixturesResult,
     plResult,
@@ -50,33 +54,49 @@ async function HomeContent({
     hotPostsResult,
   ] = await Promise.allSettled([
     queryHomeMatches(),
-    queryStandings("premier-league"),
-    queryStandings("la-liga"),
-    queryStandings("bundesliga"),
-    queryStandings("serie-a"),
+    footballAvailable ? queryStandings("premier-league", { strict: true }) : noStandings,
+    footballAvailable ? queryStandings("la-liga",        { strict: true }) : noStandings,
+    footballAvailable ? queryStandings("bundesliga",     { strict: true }) : noStandings,
+    footballAvailable ? queryStandings("serie-a",        { strict: true }) : noStandings,
     listHotPosts({ limit: 12 }),
   ]);
 
-  const fixtures    = fixturesResult.status  === "fulfilled" ? fixturesResult.value  : [];
+  // A rejected query is a failure, never an empty schedule.
+  const fixtures    = fixturesResult.status  === "fulfilled"
+    ? fixturesResult.value
+    : { status: "error" as const, failedLeagues: [], retryAfterSec: 0 };
   const plStandings = plResult.status        === "fulfilled" ? plResult.value        : null;
   const laLiga      = laLigaResult.status    === "fulfilled" ? laLigaResult.value    : null;
   const bundesliga  = bundesResult.status    === "fulfilled" ? bundesResult.value    : null;
   const serieA      = serieAResult.status    === "fulfilled" ? serieAResult.value    : null;
-  const hotPosts    = hotPostsResult.status  === "fulfilled" ? hotPostsResult.value.posts : [];
+  // listHotPosts reports read failures as { failed: true }; a rejection is a code error → error boundary (p7)
+  if (hotPostsResult.status === "rejected") throw hotPostsResult.reason;
+  const hotPosts    = hotPostsResult.value.posts;
+  const hotPostsFailed = hotPostsResult.value.failed === true;
+
+  const matchesState: HomeMatchesState =
+    fixtures.status === "ok"
+      ? { status: "ok", matches: fixturesToMatches(fixtures.fixtures, locale), partial: fixtures.failedLeagues.length > 0, retryAfterSec: fixtures.retryAfterSec }
+      : fixtures.status === "error"
+      ? { status: "error", retryAfterSec: fixtures.retryAfterSec }
+      : { status: fixtures.status };
 
   const standingsData: StandingsMap = {
-    ...(plStandings && { "premier-league": standingsToRows(firstGroupStandingsTable(plStandings), locale) }),
-    ...(laLiga      && { "la-liga":        standingsToRows(firstGroupStandingsTable(laLiga),      locale) }),
-    ...(bundesliga  && { "bundesliga":     standingsToRows(firstGroupStandingsTable(bundesliga),  locale) }),
-    ...(serieA      && { "serie-a":        standingsToRows(firstGroupStandingsTable(serieA),      locale) }),
+    ...(plStandings && { "premier-league": standingsToRows(plStandings, locale) }),
+    ...(laLiga      && { "la-liga":        standingsToRows(laLiga,      locale) }),
+    ...(bundesliga  && { "bundesliga":     standingsToRows(bundesliga,  locale) }),
+    ...(serieA      && { "serie-a":        standingsToRows(serieA,      locale) }),
   };
 
   return (
     <HomePageContent
       locale={locale}
-      matches={fixturesToMatches(fixtures, locale)}
+      matchesState={matchesState}
+      footballSource={homeFootballSource()}
       standingsData={standingsData}
+      standingsUnavailable={!footballAvailable}
       hotPosts={hotPosts}
+      hotPostsFailed={hotPostsFailed}
       dateFilter={dateFilter}
       viewFilter={viewFilter}
     />
@@ -89,9 +109,9 @@ function HomeContentSkeleton() {
   return (
     <div className="bg-gray-50 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-12 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[220px_minmax(0,1fr)_320px] gap-6">
           {/* Left league rail skeleton — xl only */}
-          <div className="hidden xl:block xl:col-span-3">
+          <div className="hidden xl:block">
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="shimmer h-10 w-full" />
               {[...Array(7)].map((_, i) => (
@@ -103,7 +123,7 @@ function HomeContentSkeleton() {
             </div>
           </div>
           {/* Center column skeleton */}
-          <div className="lg:col-span-2 xl:col-span-6 flex flex-col gap-4">
+          <div className="min-w-0 flex flex-col gap-4">
             {[...Array(5)].map((_, i) => (
               <div key={i} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 <div className="shimmer h-10 w-full" />
@@ -120,7 +140,7 @@ function HomeContentSkeleton() {
             ))}
           </div>
           {/* Right column skeleton */}
-          <div className="lg:col-span-1 xl:col-span-3 flex flex-col gap-4">
+          <div className="min-w-0 flex flex-col gap-4">
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="shimmer h-10 w-full" />
               {[...Array(6)].map((_, i) => (
@@ -151,15 +171,17 @@ export default async function HomePage({
   const { locale } = await params;
   const { date, view } = await searchParams;
   if (!isValidLocale(locale)) notFound();
-  const loc    = locale as Locale;
-  const jsonLd = websiteJsonLd(loc);
-
+  const loc       = locale as Locale;
+  const jsonLd    = websiteJsonLd(loc);
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
+      <main id="main-content" className="min-h-screen bg-gray-50">
+      {/* One page title for assistive tech and outline (the visual design has no title bar on the home page) */}
+      <h1 className="sr-only">{loc === "ko" ? "KickVista — 오늘의 축구 경기·순위·커뮤니티" : "KickVista — today’s football matches, tables and community"}</h1>
       {/* QuickLinksBar — hidden at xl where the league rail takes over */}
       <div className="xl:hidden">
         <QuickLinksBar locale={loc} />
@@ -168,6 +190,7 @@ export default async function HomePage({
       <Suspense fallback={<HomeContentSkeleton />}>
         <HomeContent locale={loc} dateFilter={date} viewFilter={view} />
       </Suspense>
+      </main>
     </>
   );
 }

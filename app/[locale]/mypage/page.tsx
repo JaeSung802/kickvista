@@ -3,11 +3,13 @@ import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import AdSidebar from "@/components/ads/AdSidebar";
 import AttendanceWidget from "@/components/attendance/AttendanceWidget";
+import { ATTENDANCE_CHECKIN_PAUSED, ATTENDANCE_RESUME_NOTICE } from "@/lib/attendance-pause";
 import type { Metadata } from "next";
 import { getServerUser, getServerProfile } from "@/lib/auth";
-import { hasCheckedInToday } from "@/lib/attendance";
+import { getMyCheckInStatus } from "@/lib/attendance";
 import { getRank, getProgressToNextRank } from "@/lib/ranks";
 import { createClient } from "@/lib/supabase/server";
+import { SUPPORTED_LEAGUES } from "@/lib/football/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -32,25 +34,6 @@ export async function generateMetadata({
     path: "/mypage",
     noIndex: true,
   });
-}
-
-// ─── Server Actions ───────────────────────────────────────────────────────────
-
-async function updateNickname(formData: FormData) {
-  "use server";
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
-
-  const nickname = (formData.get("nickname") as string ?? "").trim();
-  if (!nickname) return;
-
-  await supabase
-    .from("profiles")
-    .update({ nickname })
-    .eq("id", user.id);
-
-  redirect("?tab=settings&saved=1");
 }
 
 // ─── Real data helpers ────────────────────────────────────────────────────────
@@ -162,11 +145,13 @@ export default async function MyPage({
   searchParams: Promise<{ tab?: string; saved?: string }>;
 }) {
   const { locale } = await params;
-  const { tab: tabParam, saved } = await searchParams;
+  const { tab: tabParam } = await searchParams;
   if (!isValidLocale(locale)) notFound();
   const loc = locale as Locale;
   const isKo = loc === "ko";
-  const activeTab = tabParam ?? "overview";
+  // The old "settings" tab duplicated /settings (nickname); its links now go there.
+  if (tabParam === "settings") redirect(`/${loc}/settings`);
+  const activeTab = tabParam === "activity" || tabParam === "stats" ? tabParam : "overview";
 
   // Auth gate — must be authenticated to view MyPage
   const supabaseUser = await getServerUser();
@@ -220,24 +205,27 @@ export default async function MyPage({
   }
 
   // Authenticated — fetch all real data in parallel
-  const [profileR, checkedInR, myPostsR, myCommentsR, pointsHistoryR, thisMonthPointsR, countsR] = await Promise.allSettled([
+  const [profileR, myPostsR, myCommentsR, pointsHistoryR, thisMonthPointsR, countsR, checkInStatusR] = await Promise.allSettled([
     getServerProfile(supabaseUser.id),
-    hasCheckedInToday(supabaseUser.id),
     fetchMyPosts(supabaseUser.id),
     fetchMyComments(supabaseUser.id),
     fetchPointsHistory(supabaseUser.id),
     fetchThisMonthPoints(supabaseUser.id),
     fetchCounts(supabaseUser.id),
+    getMyCheckInStatus(),
   ]);
   const profile         = profileR.status         === "fulfilled" ? profileR.value         : null;
-  const checkedIn       = checkedInR.status       === "fulfilled" ? checkedInR.value       : false;
   const myPosts         = myPostsR.status         === "fulfilled" ? myPostsR.value         : [];
   const myComments      = myCommentsR.status      === "fulfilled" ? myCommentsR.value      : [];
   const pointsHistory   = pointsHistoryR.status   === "fulfilled" ? pointsHistoryR.value   : [];
   const thisMonthPoints = thisMonthPointsR.status === "fulfilled" ? thisMonthPointsR.value : 0;
   const counts          = countsR.status          === "fulfilled" ? countsR.value          : { postCount: 0, commentCount: 0 };
+  // Streak and "checked in today" come only from the trusted status RPC;
+  // when it fails they stay unknown (null) instead of using legacy values.
+  const checkInStatus   = checkInStatusR.status   === "fulfilled" && checkInStatusR.value.ok ? checkInStatusR.value : null;
 
   const rank = profile ? getRank(profile.total_points) : null;
+  const favLeague = profile?.favorite_league ? SUPPORTED_LEAGUES.find((l) => l.slug === profile.favorite_league) ?? null : null;
 
   const u = {
     nickname: profile?.nickname ?? supabaseUser.email?.split("@")[0] ?? "fan",
@@ -248,21 +236,21 @@ export default async function MyPage({
     totalPoints: profile?.total_points ?? 0,
     postCount: counts.postCount,
     commentCount: counts.commentCount,
-    streak: profile?.current_streak ?? 0,
+    streak: checkInStatus ? checkInStatus.streak : null,
     joinDate: profile?.created_at.split("T")[0] ?? "",
     email: supabaseUser.email ?? "",
     provider: (supabaseUser.app_metadata?.provider as string) ?? "email",
   };
 
   const attendanceWidgetProps = {
-    totalDays: 0,
-    currentStreak: profile?.current_streak ?? 0,
+    totalDays: null, // this page does not load the 30-day history; "—" instead of a wrong 0
+    currentStreak: checkInStatus ? checkInStatus.streak : null,
     totalPoints: profile?.total_points ?? 0,
     rankTier: (rank?.tier ?? "bronze") as import("@/lib/ranks").RankTier,
     rankLabel: rank ? rank.label[loc] : isKo ? "브론즈" : "Bronze",
     rankColor: rank?.color ?? "#cd7f32",
     rankBadge: rank?.badge ?? "🥉",
-    hasCheckedInToday: checkedIn,
+    hasCheckedInToday: checkInStatus ? checkInStatus.checkedInToday : null,
     progressToNextRank: profile ? getProgressToNextRank(profile.total_points) : 0,
     locale: loc,
   };
@@ -342,7 +330,6 @@ export default async function MyPage({
     { key: "overview",  label: tx.overview },
     { key: "activity",  label: tx.activity },
     { key: "stats",     label: tx.stats },
-    { key: "settings",  label: tx.settings },
   ];
 
   return (
@@ -354,63 +341,57 @@ export default async function MyPage({
           {/* Rank color stripe */}
           <div style={{ height: 4, backgroundColor: u.rankColor }} />
 
-          <div className="p-7">
-            <div className="flex flex-wrap items-start gap-6 mb-6">
+          <div className="p-5 sm:p-7">
+            <div className="flex items-start gap-4">
               {/* Avatar */}
               <div
-                className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center text-4xl shrink-0"
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gray-100 text-3xl sm:h-20 sm:w-20 sm:text-4xl"
                 style={{ border: `3px solid ${u.rankColor}` }}
+                aria-hidden="true"
               >
                 {u.rankBadge}
               </div>
-
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap mb-1.5">
-                  <h1 className="text-xl font-extrabold text-gray-900">{u.nickname}</h1>
+              <div className="min-w-0 flex-1">
+                <h1 className="break-words text-xl font-extrabold text-gray-900">{u.nickname}</h1>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <span
-                    className="text-xs font-bold rounded-full px-2.5 py-0.5 border"
+                    className="rounded-full border px-2.5 py-0.5 text-xs font-bold"
                     style={{ color: u.rankColor, backgroundColor: `${u.rankColor}18`, borderColor: `${u.rankColor}40` }}
                   >
                     {u.rankBadge} {u.rankLabel}
                   </span>
-                  <span className="text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">
-                    {u.totalPoints.toLocaleString()} pt
-                  </span>
-                </div>
-                <div className="text-sm text-gray-400 mb-4">{u.rankLabel}</div>
-                <div className="flex gap-5 flex-wrap">
-                  {[
-                    { value: u.totalPoints.toLocaleString(), label: tx.totalPoints, accent: true },
-                    { value: u.postCount, label: tx.posts, accent: false },
-                    { value: u.commentCount, label: tx.comments, accent: false },
-                    { value: `🔥 ${u.streak}`, label: tx.streak, accent: false },
-                  ].map((s) => (
-                    <div key={s.label} className="flex flex-col gap-0.5">
-                      <span className={`text-lg font-extrabold ${s.accent ? "text-emerald-600" : "text-gray-900"}`}>{s.value}</span>
-                      <span className="text-xs text-gray-400">{s.label}</span>
-                    </div>
-                  ))}
                 </div>
               </div>
-
-              {/* Edit button → goes to settings tab */}
               <a
-                href={`/${loc}/mypage?tab=settings`}
-                className="self-start px-4 py-2 text-sm font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors whitespace-nowrap no-underline"
+                href={`/${loc}/settings`}
+                className="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 no-underline transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
-                ✏️ {tx.editProfile}
+                {tx.editProfile}
               </a>
             </div>
+            <dl className="mt-5 grid grid-cols-4 gap-2 border-t border-gray-100 pt-4 text-center">
+              {[
+                { value: u.totalPoints.toLocaleString(), label: tx.totalPoints, accent: true },
+                { value: u.postCount, label: tx.posts, accent: false },
+                { value: u.commentCount, label: tx.comments, accent: false },
+                { value: u.streak ?? "—", label: tx.streak, accent: false },
+              ].map((st) => (
+                <div key={st.label} className="flex min-w-0 flex-col-reverse gap-0.5">
+                  <dt className="truncate text-[11px] text-gray-400">{st.label}</dt>
+                  <dd className={`text-lg font-extrabold tabular-nums ${st.accent ? "text-emerald-600" : "text-gray-900"}`}>{st.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
           {/* 2. Tabs row */}
-          <nav className="flex border-t border-gray-100 pl-4 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+          <nav aria-label={isKo ? "마이페이지 메뉴" : "My page sections"} className="flex border-t border-gray-100 pl-2 sm:pl-4 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
             {tabs.map((tab) => (
               <a
                 key={tab.key}
-                href={`/${loc}/mypage?tab=${tab.key}`}
-                className={`px-5 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
+                href={tab.key === "overview" ? `/${loc}/mypage` : `/${loc}/mypage?tab=${tab.key}`}
+                aria-current={activeTab === tab.key ? "page" : undefined}
+                className={`px-4 sm:px-5 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
                   activeTab === tab.key
                     ? "text-gray-900 border-emerald-600"
                     : "text-gray-500 border-transparent hover:text-gray-800"
@@ -433,7 +414,11 @@ export default async function MyPage({
                 {/* 3. Attendance widget */}
                 <section>
                   <h2 className="text-sm font-bold text-gray-900 mb-3">{tx.attendance}</h2>
-                  <AttendanceWidget {...attendanceWidgetProps} />
+                  <AttendanceWidget
+                    {...attendanceWidgetProps}
+                    checkInPaused={ATTENDANCE_CHECKIN_PAUSED}
+                    resumeNotice={ATTENDANCE_RESUME_NOTICE}
+                  />
                 </section>
 
                 {/* 4. Points summary */}
@@ -589,7 +574,7 @@ export default async function MyPage({
                       <StatCard label={tx.totalPoints} value={u.totalPoints} accent />
                       <StatCard label={tx.thisMonth} value={thisMonthPoints} />
                       <StatCard label={tx.rank} value={u.rankLabel} />
-                      <StatCard label={tx.streak} value={`🔥 ${u.streak}`} />
+                      <StatCard label={tx.streak} value={`🔥 ${u.streak ?? "—"}`} />
                       <StatCard label={tx.posts} value={u.postCount} />
                       <StatCard label={tx.comments} value={u.commentCount} />
                     </div>
@@ -626,142 +611,54 @@ export default async function MyPage({
               </>
             )}
 
-            {/* ── Settings tab ── */}
-            {activeTab === "settings" && (
-              <>
-                {/* Profile settings */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.profileSettings}</h2>
-                  </div>
-                  <div className="p-5">
-                    {saved && (
-                      <div className="mb-4 px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-sm font-semibold text-emerald-700">
-                        ✓ {tx.saved}
-                      </div>
-                    )}
-                    <form action={updateNickname} className="flex flex-col gap-4">
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-semibold text-gray-500" htmlFor="nickname">
-                          {tx.nickname}
-                        </label>
-                        <input
-                          id="nickname"
-                          name="nickname"
-                          type="text"
-                          defaultValue={u.nickname}
-                          maxLength={20}
-                          required
-                          className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="self-start px-5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
-                      >
-                        {tx.save}
-                      </button>
-                    </form>
-                  </div>
-                </section>
-
-                {/* Account info */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.accountInfo}</h2>
-                  </div>
-                  <div className="px-5 py-1">
-                    {[
-                      { label: tx.email, value: u.email },
-                      {
-                        label: tx.memberSince,
-                        value: new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        }),
-                      },
-                      { label: tx.provider, value: u.provider },
-                    ].map((row, idx, arr) => (
-                      <div
-                        key={row.label}
-                        className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}
-                      >
-                        <span className="text-xs text-gray-500">{row.label}</span>
-                        <span className="text-xs font-semibold text-gray-800 truncate max-w-35">
-                          {row.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              </>
-            )}
           </div>
 
           {/* Right sidebar */}
           <div className="flex flex-col gap-6">
 
-            {/* Favourite league */}
+            {/* Favourites: the account's own favourite league if set (profiles.favorite_league), plus the
+                browser-only favourites page. No made-up default league. */}
             <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                <h3 className="text-xs font-bold text-gray-900">{tx.favoriteLeague}</h3>
+                <h2 className="text-xs font-bold text-gray-900">{tx.favoriteLeague}</h2>
               </div>
-              <a
-                href={`/${loc}/league/premier-league`}
-                className="block px-4 py-4 hover:bg-gray-50 transition-colors no-underline"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-13 h-13 rounded-xl bg-gray-100 border border-gray-200 flex items-center justify-center text-3xl shrink-0" style={{ width: 52, height: 52 }}>
-                    🏴󠁧󠁢󠁥󠁮󠁧󠁿
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-gray-900 mb-0.5">
-                      {isKo ? "프리미어리그" : "Premier League"}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {isKo ? "잉글랜드 · 2025/26 시즌" : "England · 2025/26 Season"}
-                    </div>
-                  </div>
-                </div>
-              </a>
+              <div className="px-4 py-3 text-sm">
+                {favLeague ? (
+                  <a href={`/${loc}/league/${favLeague.slug}`} className="font-semibold text-gray-900 hover:text-emerald-700">
+                    {favLeague.flag} {isKo ? favLeague.nameKo : favLeague.name}
+                  </a>
+                ) : (
+                  <p className="text-xs text-gray-500">{isKo ? "계정에 저장된 관심 리그가 없습니다." : "No favourite league saved on the account."}</p>
+                )}
+                <a href={`/${loc}/favorites`} className="mt-2 inline-block text-xs font-semibold text-emerald-700 hover:text-emerald-800">
+                  {isKo ? "이 브라우저의 즐겨찾기 보기 →" : "Favourites in this browser →"}
+                </a>
+              </div>
             </section>
 
-            {/* Account info in sidebar for non-settings tabs */}
-            {activeTab !== "settings" && (
-              <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                  <h3 className="text-xs font-bold text-gray-900">{tx.accountInfo}</h3>
-                </div>
-                <div className="px-4 py-1">
-                  {[
-                    { label: tx.email, value: u.email },
-                    {
-                      label: tx.memberSince,
-                      value: new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      }),
-                    },
-                    { label: tx.provider, value: u.provider },
-                  ].map((row, idx, arr) => (
-                    <div
-                      key={row.label}
-                      className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}
-                    >
-                      <span className="text-xs text-gray-500">{row.label}</span>
-                      <span className="text-xs font-semibold text-gray-800 truncate max-w-35">
-                        {row.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
+            <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+                <h2 className="text-xs font-bold text-gray-900">{tx.accountInfo}</h2>
+              </div>
+              <div className="px-4 py-1">
+                {[
+                  { label: tx.email, value: u.email },
+                  {
+                    label: tx.memberSince,
+                    value: u.joinDate ? new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", { year: "numeric", month: "long", day: "numeric" }) : "—",
+                  },
+                  { label: tx.provider, value: u.provider },
+                ].map((row, idx, arr) => (
+                  <div key={row.label} className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}>
+                    <span className="text-xs text-gray-500">{row.label}</span>
+                    <span className="text-xs font-semibold text-gray-800 truncate max-w-[60%]">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
 
             {/* Ad slot */}
-            <AdSidebar />
+            <AdSidebar slot="mypage-sidebar" />
           </div>
         </div>
       </div>

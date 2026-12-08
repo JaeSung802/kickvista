@@ -2,32 +2,50 @@
  * HomePageContent — Server Component (assembler)
  *
  * 3-column dashboard layout:
- * - Left  (xl 3/12): Popular league rail — sticky, xl+ only
- * - Center (xl 6/12, lg 2/3): Today's matches + Community hot posts
- * - Right  (xl 3/12, lg 1/3): Standings mini + AI Analysis CTA + Notices
+ * - Left  (xl 220px): Popular league rail — sticky, xl+ only
+ * - Center (flexible): Today's matches + Community hot posts
+ * - Right  (lg+ 320px): Standings mini + AI Analysis CTA + Notices + sidebar ad.
+ *   Fixed width so the 300px sidebar ad always fits (a 3/12 column was ~286px
+ *   at 1280px+, and a 1/3 column can drop below 300px with a desktop scrollbar).
  */
 
 import type { Locale } from "@/lib/i18n";
 import type { MatchViewModel } from "@/lib/football/adapters";
 import type { StandingRowViewModel } from "@/lib/football/adapters";
-import type { LeagueSlug } from "@/lib/football/types";
 import type { PostListItem } from "@/lib/community/actions";
 
 import NoticeWidget from "./NoticeWidget";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
-import { getAdUnit } from "@/lib/ads/config";
+import { isAdConfigured } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
 import StandingsMiniClient from "./StandingsMiniClient";
+import HomeRetryButton from "./HomeRetryButton";
 
 export type StandingsMap = Partial<Record<string, StandingRowViewModel[]>>;
 
+/**
+ * Home match list state. Only "ok" carries matches; the other states render
+ * their own message and never fall back to mock or placeholder fixtures.
+ * partial = some leagues failed to load, the list shows the ones that answered.
+ */
+export type HomeMatchesState =
+  | { status: "ok"; matches: MatchViewModel[]; partial: boolean; retryAfterSec: number }
+  | { status: "empty" }
+  | { status: "error"; retryAfterSec: number }
+  | { status: "unavailable" };
+
 interface HomePageContentProps {
   locale: Locale;
-  matches: MatchViewModel[];
+  matchesState: HomeMatchesState;
+  /** "api" | "mock" | "none" — rendered as data-football-source for QA (no secrets) */
+  footballSource?: string;
   standingsData: StandingsMap;
+  /** true when there is no real football data source (standings were not requested) */
+  standingsUnavailable?: boolean;
   hotPosts: PostListItem[];
+  hotPostsFailed?: boolean;
   dateFilter?: string;
   viewFilter?: string;
 }
@@ -58,57 +76,106 @@ export function SectionHeader({
   );
 }
 
+// ─── Empty / failure message box ──────────────────────────────────────────────
+
+function StatusBox({
+  tone,
+  message,
+  retry,
+  retryAfterSec = 0,
+  locale,
+}: {
+  tone: "empty" | "error";
+  message: string;
+  retry?: boolean;
+  retryAfterSec?: number;
+  locale: Locale;
+}) {
+  return (
+    <div
+      role={tone === "error" ? "alert" : "status"}
+      data-home-state={tone}
+      className="bg-white border border-gray-200 rounded-xl py-12 px-4 text-center shadow-sm flex flex-col items-center gap-3"
+    >
+      <span className="text-3xl" aria-hidden="true">{tone === "error" ? "⚠️" : "⚽"}</span>
+      <p className={`text-sm ${tone === "error" ? "text-gray-600" : "text-gray-400"}`}>{message}</p>
+      {retry && <HomeRetryButton locale={locale} retryAfterSec={retryAfterSec} />}
+    </div>
+  );
+}
+
 // ─── Today's Matches compact list ─────────────────────────────────────────────
 
-function MatchRow({ match, locale: _locale }: { match: MatchViewModel; locale: Locale }) {
-  void _locale;
+/** Status column text: finished / live minute / postponed / cancelled; nothing for an upcoming match. */
+function statusLabel(match: MatchViewModel, isKo: boolean): string | null {
+  switch (match.status) {
+    case "finished":
+      if (match.finishKind === "AET") return isKo ? "연장" : "AET";
+      if (match.finishKind === "PEN") return isKo ? "승부차기" : "PEN";
+      return isKo ? "종료" : "FT";
+    case "live":      return typeof match.minute === "number" ? `${match.minute}'` : "LIVE";
+    case "postponed": return isKo ? "연기" : "PST";
+    case "cancelled": return isKo ? "취소" : "CANC";
+    default:          return null;
+  }
+}
+
+/**
+ * One match row, symmetric around the centre (score or kick-off time): home team right-aligned next to the
+ * centre, away team left-aligned, so teams and scores read as a pair. A status column on the left says
+ * finished / minute / postponed. The league flag is in the group header, not repeated per row.
+ */
+function MatchRow({ match, locale }: { match: MatchViewModel; locale: Locale }) {
+  const isKo       = locale === "ko";
   const isLive     = match.status === "live";
-  const isFinished = match.status === "finished";
-  const homeWins   = (match.homeScore ?? 0) > (match.awayScore ?? 0);
-  const awayWins   = (match.awayScore ?? 0) > (match.homeScore ?? 0);
+  const hasScore   = (match.status === "live" || match.status === "finished") && match.homeScore != null && match.awayScore != null;
+  const homeWins   = hasScore && (match.homeScore ?? 0) > (match.awayScore ?? 0);
+  const awayWins   = hasScore && (match.awayScore ?? 0) > (match.homeScore ?? 0);
+  const status     = statusLabel(match, isKo);
+  const centre     = hasScore ? `${match.homeScore} – ${match.awayScore}` : match.status === "upcoming" ? (match.time ?? "—") : "–";
+  const a11y       = `${match.homeTeam} ${hasScore ? `${match.homeScore} : ${match.awayScore}` : centre} ${match.awayTeam}${status ? `, ${status}` : ""}`;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 transition-colors">
-      {/* League flag */}
-      <span className="text-sm shrink-0 w-5">{match.leagueFlag}</span>
+    <a
+      href={`/${locale}/match/${match.id}`}
+      data-match-row={match.id}
+      data-match-status={match.status}
+      aria-label={a11y}
+      className="grid grid-cols-[3rem_minmax(0,1fr)_3.75rem_minmax(0,1fr)] items-center gap-2 px-3 sm:px-4 py-2.5 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 transition-colors"
+    >
+      {/* Status */}
+      <span
+        data-match-state=""
+        className={`text-[11px] font-semibold tabular-nums truncate ${isLive ? "text-red-600" : "text-gray-400"}`}
+      >
+        {status ?? ""}
+      </span>
 
-      {/* Home team */}
-      <div className="flex items-center gap-1.5 flex-1 min-w-0">
-        <TeamLogo logo={match.homeLogo} name={match.homeTeam} size={18} />
-        <span className={`text-xs truncate ${homeWins ? "font-bold text-gray-900" : "text-gray-600"}`}>
+      {/* Home team — right-aligned next to the centre */}
+      <span className="flex items-center justify-end gap-1.5 min-w-0">
+        <span className={`text-[13px] truncate text-right ${homeWins ? "font-bold text-gray-900" : "text-gray-700"}`}>
           {match.homeTeam}
         </span>
-      </div>
+        <TeamLogo logo={match.homeLogo} name={match.homeTeam} size={18} />
+      </span>
 
-      {/* Score / time */}
-      <div className="shrink-0 flex items-center justify-center w-20">
-        {isLive ? (
-          <span className="flex items-center gap-1 text-xs font-bold text-red-600">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-            </span>
-            {match.homeScore}–{match.awayScore}
-          </span>
-        ) : isFinished ? (
-          <span className="text-xs font-black text-gray-800 tabular-nums">
-            {match.homeScore}–{match.awayScore}
-          </span>
-        ) : (
-          <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
-            {match.time ?? "—"}
-          </span>
-        )}
-      </div>
+      {/* Centre: score or kick-off time */}
+      <span
+        className={`text-center text-[13px] tabular-nums whitespace-nowrap ${
+          hasScore ? `font-black ${isLive ? "text-red-600" : "text-gray-900"}` : "font-semibold text-gray-500"
+        }`}
+      >
+        {centre}
+      </span>
 
-      {/* Away team */}
-      <div className="flex items-center gap-1.5 flex-1 min-w-0 justify-end">
-        <span className={`text-xs truncate text-right ${awayWins ? "font-bold text-gray-900" : "text-gray-600"}`}>
+      {/* Away team — left-aligned next to the centre */}
+      <span className="flex items-center gap-1.5 min-w-0">
+        <TeamLogo logo={match.awayLogo} name={match.awayTeam} size={18} />
+        <span className={`text-[13px] truncate ${awayWins ? "font-bold text-gray-900" : "text-gray-700"}`}>
           {match.awayTeam}
         </span>
-        <TeamLogo logo={match.awayLogo} name={match.awayTeam} size={18} />
-      </div>
-    </div>
+      </span>
+    </a>
   );
 }
 
@@ -121,7 +188,8 @@ const CATEGORY_META: Record<string, { labelKo: string; labelEn: string; color: s
   "highlights":       { labelKo: "하이라이트",  labelEn: "Clips",         color: "#dc2626", bg: "#fef2f2" },
   "predictions":      { labelKo: "예측",        labelEn: "Predict",       color: "#0891b2", bg: "#ecfeff" },
   "general":          { labelKo: "일반",        labelEn: "General",       color: "#6b7280", bg: "#f9fafb" },
-  "notice":           { labelKo: "공지사항",    labelEn: "Notice",        color: "#059669", bg: "#ecfdf5" },};
+  "notice":           { labelKo: "공지사항",    labelEn: "Notice",        color: "#059669", bg: "#ecfdf5" },
+};
 
 function PostRow({ post, locale }: { post: PostListItem; locale: Locale }) {
   const isKo = locale === "ko";
@@ -167,7 +235,6 @@ const LEAGUE_LOGO_MAP: Record<string, string> = {
   "champions-league":  `${CDN}/2.png`,
   "europa-league":     `${CDN}/3.png`,
   "k-league-1":        `${CDN}/292.png`,
-  "k-league-2":        `${CDN}/293.png`,
 };
 
 const LEAGUE_PRIORITY: Record<string, number> = {
@@ -206,8 +273,7 @@ interface DayGroup {
 }
 
 interface LeagueGroup {
-  groupKey: string;            // always string: leagueSlug or "league-id:<n>" for unsupported
-  leagueSlug: LeagueSlug | null; // null = unsupported (no KickVista league page)
+  leagueSlug: string;
   leagueName: string;
   leagueFlag: string;
   leagueLogo?: string;
@@ -219,13 +285,12 @@ function groupMatchesByLeague(matches: MatchViewModel[], locale: Locale): League
   const today = kstToday();
   const leagueMap = new Map<string, MatchViewModel[]>();
   for (const m of matches) {
-    const key = m.leagueSlug ?? `league-id:${m.leagueId}`;
-    if (!leagueMap.has(key)) leagueMap.set(key, []);
-    leagueMap.get(key)!.push(m);
+    if (!leagueMap.has(m.leagueSlug)) leagueMap.set(m.leagueSlug, []);
+    leagueMap.get(m.leagueSlug)!.push(m);
   }
 
   return Array.from(leagueMap.entries())
-    .map(([groupKey, ms]) => {
+    .map(([slug, ms]) => {
       const sorted = [...ms].sort((a, b) => {
         if (a.status === "live" && b.status !== "live") return -1;
         if (b.status === "live" && a.status !== "live") return 1;
@@ -248,16 +313,15 @@ function groupMatchesByLeague(matches: MatchViewModel[], locale: Locale): League
       }));
 
       return {
-        groupKey,
-        leagueSlug: ms[0].leagueSlug,
+        leagueSlug: slug,
         leagueName: ms[0].league,
         leagueFlag: ms[0].leagueFlag,
-        leagueLogo: LEAGUE_LOGO_MAP[groupKey],
+        leagueLogo: LEAGUE_LOGO_MAP[slug],
         dayGroups,
         allMatches: sorted,
       };
     })
-    .sort((a, b) => (LEAGUE_PRIORITY[a.groupKey] ?? 99) - (LEAGUE_PRIORITY[b.groupKey] ?? 99));
+    .sort((a, b) => (LEAGUE_PRIORITY[a.leagueSlug] ?? 99) - (LEAGUE_PRIORITY[b.leagueSlug] ?? 99));
 }
 
 // ─── Standings mini sidebar ───────────────────────────────────────────────────
@@ -344,20 +408,25 @@ function StandingsMini({
     </div>
   );
 }
-void StandingsMini;
 
 // ─── Quick links bar ──────────────────────────────────────────────────────────
 
 const LEAGUE_QUICK = [
-  { href: "epl",              flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", en: "PL",   ko: "PL",   logo: `${CDN}/39.png`  },
-  { href: "la-liga",          flag: "🇪🇸",          en: "Liga", ko: "라리가", logo: `${CDN}/140.png` },
-  { href: "bundesliga",       flag: "🇩🇪",          en: "BL",   ko: "분데",   logo: `${CDN}/78.png`  },
-  { href: "serie-a",          flag: "🇮🇹",          en: "SA",   ko: "세리에", logo: `${CDN}/135.png` },
-  { href: "ligue-1",          flag: "🇫🇷",          en: "L1",   ko: "리그1",  logo: `${CDN}/61.png`  },
-  { href: "champions-league", flag: "🌍",           en: "UCL",  ko: "UCL",   logo: `${CDN}/2.png`   },
-  { href: "k-league-1",       flag: "🇰🇷",          en: "K리그", ko: "K리그", logo: `${CDN}/292.png` },
-  { href: "k-league-2",       flag: "🇰🇷",          en: "K리그2", ko: "K리그2", logo: `${CDN}/293.png` },
+  // Same naming style for every league (no mix of abbreviations and full names).
+  { href: "epl",              flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", en: "Premier League",   ko: "프리미어리그",   logo: `${CDN}/39.png`  },
+  { href: "la-liga",          flag: "🇪🇸",          en: "LaLiga",           ko: "라리가",         logo: `${CDN}/140.png` },
+  { href: "bundesliga",       flag: "🇩🇪",          en: "Bundesliga",       ko: "분데스리가",     logo: `${CDN}/78.png`  },
+  { href: "serie-a",          flag: "🇮🇹",          en: "Serie A",          ko: "세리에 A",       logo: `${CDN}/135.png` },
+  { href: "ligue-1",          flag: "🇫🇷",          en: "Ligue 1",          ko: "리그 1",         logo: `${CDN}/61.png`  },
+  { href: "champions-league", flag: "🌍",           en: "Champions League", ko: "챔피언스리그",   logo: `${CDN}/2.png`   },
+  { href: "k-league-1",       flag: "🇰🇷",          en: "K League 1",       ko: "K리그1",         logo: `${CDN}/292.png` },
 ];
+
+const StarIcon = () => (
+  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+    <path strokeLinejoin="round" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5z" />
+  </svg>
+);
 
 export function QuickLinksBar({ locale }: { locale: Locale }) {
   const isKo = locale === "ko";
@@ -365,11 +434,20 @@ export function QuickLinksBar({ locale }: { locale: Locale }) {
     <div className="bg-white border-b border-gray-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-0.5 overflow-x-auto py-2" style={{ scrollbarWidth: "none" }}>
+          {/* Entry to the favourites saved in this browser (server-rendered link: no layout shift on hydration) */}
+          <a
+            href={`/${locale}/favorites`}
+            data-home-favorites-link=""
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 mr-1 rounded-lg border border-amber-200 bg-amber-50 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          >
+            <StarIcon />
+            <span>{isKo ? "즐겨찾기" : "Favourites"}</span>
+          </a>
           {LEAGUE_QUICK.map((l) => (
             <a
               key={l.href}
               href={`/${locale}/league/${l.href}`}
-              className="shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-emerald-50 hover:text-emerald-700 transition-colors whitespace-nowrap group"
+              className="shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-emerald-50 hover:text-emerald-700 transition-colors whitespace-nowrap group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
             >
               <LeagueLogo logo={l.logo} name={isKo ? l.ko : l.en} flag={l.flag} size={22} className="group-hover:scale-110" />
               <span>{isKo ? l.ko : l.en}</span>
@@ -421,11 +499,13 @@ function MatchFilterBar({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pb-2">
+    <div data-match-filters className="flex flex-wrap items-center gap-1.5 pb-2">
+      {/* "All" is the selected view only when neither a day nor LIVE is selected (one highlighted choice) */}
       <a
-        href={buildUrl(undefined, isLiveView ? "live" : undefined)}
+        href={buildUrl(undefined, undefined)}
+        aria-current={!activeDate && !isLiveView ? "true" : undefined}
         className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
-          !activeDate
+          !activeDate && !isLiveView
             ? "bg-emerald-600 text-white border-emerald-600"
             : "bg-white text-gray-500 border-gray-200 hover:border-emerald-400 hover:text-emerald-600"
         }`}
@@ -437,6 +517,7 @@ function MatchFilterBar({
         <a
           key={d}
           href={buildUrl(d, isLiveView ? "live" : undefined)}
+          aria-current={activeDate === d ? "true" : undefined}
           className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
             activeDate === d
               ? "bg-emerald-600 text-white border-emerald-600"
@@ -452,6 +533,7 @@ function MatchFilterBar({
       {(liveCount > 0 || isLiveView) && (
         <a
           href={buildUrl(activeDate, isLiveView ? undefined : "live")}
+          aria-current={isLiveView ? "true" : undefined}
           className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors ${
             isLiveView
               ? "bg-red-600 text-white border-red-600"
@@ -499,6 +581,16 @@ function HomeLeagueRail({ locale }: { locale: Locale }) {
             </a>
           ))}
         </div>
+        <div className="border-t border-gray-100 p-2">
+          <a
+            href={`/${locale}/favorites`}
+            data-home-favorites-link=""
+            className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold text-amber-700 hover:bg-amber-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          >
+            <StarIcon />
+            <span>{isKo ? "내 즐겨찾기" : "My favourites"}</span>
+          </a>
+        </div>
       </div>
     </aside>
   );
@@ -508,16 +600,19 @@ function HomeLeagueRail({ locale }: { locale: Locale }) {
 
 export default function HomePageContent({
   locale,
-  matches,
+  matchesState,
+  footballSource,
   standingsData,
+  standingsUnavailable = false,
   hotPosts,
+  hotPostsFailed = false,
   dateFilter,
   viewFilter,
 }: HomePageContentProps) {
   const isKo = locale === "ko";
-  // Top banner's two-level wrapper (border strip + container) must vanish
-  // with the ad, so it is gated here rather than via `wrapperClassName`.
-  const hasBannerAd = getAdUnit("banner") !== null;
+  const matches = matchesState.status === "ok" ? matchesState.matches : [];
+  const adBanner = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000";
+  const adRect   = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111";
 
   const uniqueDates = [...new Set(matches.map((m) => m.date ?? "").filter(Boolean))].sort();
   const validDate   = dateFilter && uniqueDates.includes(dateFilter) ? dateFilter : undefined;
@@ -543,11 +638,12 @@ export default function HomePageContent({
 
   return (
     <>
-      {/* ── Top ad ── */}
-      {hasBannerAd && (
-        <div className="bg-gray-50 border-b border-gray-200">
+      {/* ── Top ad ── (data-home-top-ad: collapsed by globals.css when the unit is unfilled; not rendered at
+          all when ads are not configured, so no empty grey band is left) */}
+      {isAdConfigured(adBanner) && (
+        <div data-home-top-ad="" className="bg-gray-50 border-b border-gray-200">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-            <AdBanner />
+            <AdBanner slot={adBanner} />
           </div>
         </div>
       )}
@@ -555,47 +651,81 @@ export default function HomePageContent({
       {/* ── Main 3-col portal layout ── */}
       <div className="bg-gray-50 min-h-screen">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[220px_minmax(0,1fr)_320px] gap-6">
 
             {/* ── LEFT — league rail (xl only, display:none below xl) ── */}
-            <div className="hidden xl:block xl:col-span-3">
+            <div className="hidden xl:block">
               <HomeLeagueRail locale={locale} />
             </div>
 
             {/* ── CENTER — main content ── */}
-            <div className="lg:col-span-2 xl:col-span-6 flex flex-col gap-6">
+            <div className="min-w-0 flex flex-col gap-6">
 
               {/* Today's Matches — grouped by league */}
-              <section id="matches">
+              <section id="matches" data-football-source={footballSource}>
                 <SectionHeader
                   title={sectionTitle}
-                  href={`/${locale}/league/premier-league`}
+                  href={`/${locale}/leagues`}
                   linkLabel={isKo ? "전체 리그" : "All leagues"}
                 />
 
-                <MatchFilterBar
-                  dates={uniqueDates}
-                  liveCount={liveCount}
-                  activeDate={validDate}
-                  activeView={isLiveView ? "live" : undefined}
-                  locale={locale}
-                  basePath={`/${locale}`}
-                />
+                {matchesState.status === "ok" && (
+                  <MatchFilterBar
+                    dates={uniqueDates}
+                    liveCount={liveCount}
+                    activeDate={validDate}
+                    activeView={isLiveView ? "live" : undefined}
+                    locale={locale}
+                    basePath={`/${locale}`}
+                  />
+                )}
 
-                {leagueGroups.length === 0 ? (
-                  <div className="bg-white border border-gray-200 rounded-xl py-12 text-center shadow-sm">
-                    <span className="text-3xl">⚽</span>
-                    <p className="text-sm text-gray-400 mt-2">
-                      {isLiveView
-                        ? (isKo ? "현재 진행 중인 경기가 없습니다" : "No live matches right now")
-                        : (isKo ? "오늘 예정된 경기가 없습니다" : "No matches scheduled today")}
+                {matchesState.status === "ok" && matchesState.partial && (
+                  <div
+                    role="status"
+                    data-home-state="partial"
+                    className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5"
+                  >
+                    <p className="text-xs text-amber-800">
+                      {isKo
+                        ? "일부 리그의 경기 정보를 불러오지 못했습니다."
+                        : "Some leagues could not be loaded."}
                     </p>
+                    <HomeRetryButton locale={locale} retryAfterSec={matchesState.retryAfterSec} />
                   </div>
+                )}
+
+                {matchesState.status === "error" ? (
+                  <StatusBox
+                    tone="error"
+                    retry
+                    retryAfterSec={matchesState.retryAfterSec}
+                    locale={locale}
+                    message={isKo
+                      ? "경기 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+                      : "Couldn't load matches. Please try again in a moment."}
+                  />
+                ) : matchesState.status === "unavailable" ? (
+                  <StatusBox
+                    tone="error"
+                    locale={locale}
+                    message={isKo
+                      ? "지금은 경기 정보를 제공할 수 없습니다."
+                      : "Match data is not available right now."}
+                  />
+                ) : leagueGroups.length === 0 ? (
+                  <StatusBox
+                    tone="empty"
+                    locale={locale}
+                    message={isLiveView
+                      ? (isKo ? "현재 진행 중인 경기가 없습니다" : "No live matches right now")
+                      : (isKo ? "예정된 경기가 없습니다" : "No upcoming matches")}
+                  />
                 ) : (
                   <div className="flex flex-col gap-3">
                     {leagueGroups.map((group) => (
                       <div
-                        key={group.groupKey}
+                        key={group.leagueSlug}
                         className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm"
                       >
                         {/* League header */}
@@ -618,14 +748,12 @@ export default function HomePageContent({
                               LIVE
                             </span>
                           )}
-                          {group.leagueSlug && (
-                            <a
-                              href={`/${locale}/league/${group.leagueSlug}`}
-                              className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
-                            >
-                              {isKo ? "전체 →" : "All →"}
-                            </a>
-                          )}
+                          <a
+                            href={`/${locale}/league/${group.leagueSlug}`}
+                            className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
+                          >
+                            {isKo ? "전체 →" : "All →"}
+                          </a>
                         </div>
 
                         {/* Match rows — 날짜별 서브 그룹 */}
@@ -637,11 +765,6 @@ export default function HomePageContent({
                                 <span className={`text-[11px] font-bold ${dayGroup.isToday ? "text-emerald-600" : "text-gray-400"}`}>
                                   {dayGroup.dateLabel}
                                 </span>
-                                {dayGroup.isToday && (
-                                  <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 leading-none">
-                                    TODAY
-                                  </span>
-                                )}
                               </div>
                               {dayGroup.matches.map((match) => (
                                 <MatchRow key={match.id} match={match} locale={locale} />
@@ -656,7 +779,7 @@ export default function HomePageContent({
               </section>
 
               {/* Mid ad */}
-              <AdBanner />
+              <AdBanner slot={adBanner} />
 
               {/* Community Hot Posts */}
               <section>
@@ -666,9 +789,22 @@ export default function HomePageContent({
                   linkLabel={isKo ? "커뮤니티 전체" : "View all"}
                 />
                 <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-                  {hotPosts.length === 0 ? (
-                    <div className="py-12 text-center text-gray-400 text-sm">
-                      {isKo ? "아직 게시글이 없습니다" : "No posts yet — be the first!"}
+                  {hotPostsFailed ? (
+                    <div role="alert" data-home-state="posts-error" className="py-10 px-4 flex flex-col items-center gap-3 text-center">
+                      <p className="text-sm text-gray-600">
+                        {isKo ? "인기 글을 불러오지 못했습니다." : "Couldn't load posts."}
+                      </p>
+                      <HomeRetryButton locale={locale} />
+                    </div>
+                  ) : hotPosts.length === 0 ? (
+                    // listHotPosts only ranks posts of the last 30 days: say so instead of "no posts"
+                    <div role="status" data-home-state="posts-empty" className="py-10 px-4 flex flex-col items-center gap-2 text-center">
+                      <p className="text-sm text-gray-500">
+                        {isKo ? "최근 30일 동안 올라온 인기 글이 없습니다." : "No hot posts in the last 30 days."}
+                      </p>
+                      <a href={`/${locale}/community?sort=latest`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                        {isKo ? "최신 글 보기 →" : "See latest posts →"}
+                      </a>
                     </div>
                   ) : (
                     <div className="divide-y divide-gray-100">
@@ -688,14 +824,14 @@ export default function HomePageContent({
                 </div>
               </section>
 
-              <AdBanner />
+              <AdBanner slot={adBanner} />
             </div>
 
             {/* ── RIGHT — sidebar ── */}
-            <div className="lg:col-span-1 xl:col-span-3 flex flex-col gap-5">
+            <div className="min-w-0 flex flex-col gap-5">
 
               {/* League standings mini */}
-              <StandingsMiniClient standingsData={standingsData} locale={locale} />
+              <StandingsMiniClient standingsData={standingsData} locale={locale} unavailable={standingsUnavailable} />
 
               {/* AI Analysis CTA */}
               <a
@@ -748,7 +884,7 @@ export default function HomePageContent({
               </a>
 
               {/* Sticky ad */}
-              <AdSidebar />
+              <AdSidebar slot={adRect} />
             </div>
           </div>
         </div>

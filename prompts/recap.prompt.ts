@@ -4,7 +4,7 @@ import type { AnalysisLocale } from "../lib/ai-analysis";
 export function buildRecapPrompt(fixture: MatchDetail, locale: AnalysisLocale): string {
   const isKo = locale === "ko";
   const score = `${fixture.homeScore ?? 0}-${fixture.awayScore ?? 0}`;
-  const events = fixture.events.items
+  const events = fixture.events
     .map(
       (e) =>
         `${e.minute}' ${e.type}: ${e.playerName} (${

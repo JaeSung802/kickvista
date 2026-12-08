@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import MatchCard, { Match } from "@/components/match/MatchCard";
-import AdBannerFrame from "@/components/ads/AdBannerFrame";
-import type { AdUnit } from "@/lib/ads/config";
+import AdBanner from "@/components/ads/AdBanner";
 
 /** Insert one in-feed ad after every AD_AFTER_N match cards. */
 const AD_AFTER_N = 3;
+// Slot is now read from NEXT_PUBLIC_ADSENSE_SLOT_BANNER inside AdBanner itself.
 
 interface MatchesSectionProps {
   locale: "ko" | "en";
@@ -16,12 +16,6 @@ interface MatchesSectionProps {
    * built-in MOCK_MATCHES. Omit to keep the default mock data.
    */
   matches?: Match[];
-  /**
-   * In-feed banner unit resolved server-side via `getAdUnit("banner")` —
-   * plain data, since this Client Component can't read the server-only
-   * activation flag. Omitted/null → no in-feed ads at all.
-   */
-  bannerAd?: AdUnit | null;
 }
 
 const MATCHES: Match[] = [
@@ -134,7 +128,7 @@ function filterMatches(matches: Match[], tab: TabKey): Match[] {
   return matches;
 }
 
-export default function MatchesSection({ locale, matches: propMatches, bannerAd = null }: MatchesSectionProps) {
+export default function MatchesSection({ locale, matches: propMatches }: MatchesSectionProps) {
   const [activeTab, setActiveTab] = useState<TabKey>("all");
   const t = labels[locale];
   // Use injected data when provided (real API or pre-processed mock), else built-in mock
@@ -231,8 +225,8 @@ export default function MatchesSection({ locale, matches: propMatches, bannerAd 
                   ))}
                 </div>
                 {/* In-feed ad between chunks — never after the last row */}
-                {bannerAd && chunkIdx < chunks.length - 1 && (
-                  <AdBannerFrame unit={bannerAd} />
+                {chunkIdx < chunks.length - 1 && (
+                  <AdBanner />
                 )}
               </div>
             ));

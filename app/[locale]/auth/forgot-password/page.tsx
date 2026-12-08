@@ -10,6 +10,8 @@ const labels = {
     emailLabel: "이메일 주소",
     emailPlaceholder: "example@email.com",
     submit: "재설정 메일 보내기",
+    errorRateLimited: "요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+    errorGeneric: "메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.",
     backToLogin: "로그인 페이지로 돌아가기",
     successTitle: "이메일을 확인해주세요!",
     successBody: "비밀번호 재설정 링크를 보냈습니다:",
@@ -21,6 +23,8 @@ const labels = {
     emailLabel: "Email address",
     emailPlaceholder: "you@example.com",
     submit: "Send reset link",
+    errorRateLimited: "Too many attempts. Please wait a moment and try again.",
+    errorGeneric: "Could not send the email. Please try again in a moment.",
     backToLogin: "Back to login",
     successTitle: "Check your inbox!",
     successBody: "We sent a password reset link to:",
@@ -55,7 +59,9 @@ export default function ForgotPasswordPage({
     });
 
     if (resetError) {
-      setError(resetError.message);
+      // No raw auth-server message (and nothing that says whether the address has an account).
+      const code = (resetError as { code?: string }).code ?? "";
+      setError(code.startsWith("over_") || resetError.status === 429 ? t.errorRateLimited : t.errorGeneric);
       setLoading(false);
     } else {
       setSuccessEmail(email);
@@ -82,7 +88,7 @@ export default function ForgotPasswordPage({
               </p>
               <p className="text-xs text-gray-400 mt-1">{t.successNote}</p>
             </div>
-            <a href={`/${locale}/auth/login`} className="text-sm text-red-500 font-semibold hover:text-red-600 no-underline">
+            <a href={`/${locale}/auth/login`} className="text-sm text-emerald-600 font-semibold hover:text-emerald-700 no-underline">
               {t.backToLogin}
             </a>
           </div>
@@ -147,8 +153,7 @@ export default function ForgotPasswordPage({
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60"
-              style={{ backgroundColor: loading ? "#f87171" : "#ef4444" }}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
             >
               {loading ? "…" : t.submit}
             </button>
@@ -156,7 +161,7 @@ export default function ForgotPasswordPage({
         </div>
 
         <p className="text-sm text-gray-500 text-center">
-          <a href={`/${locale}/auth/login`} className="text-red-500 font-semibold hover:text-red-600 no-underline">
+          <a href={`/${locale}/auth/login`} className="text-emerald-600 font-semibold hover:text-emerald-700 no-underline">
             ← {t.backToLogin}
           </a>
         </p>

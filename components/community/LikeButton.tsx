@@ -1,6 +1,11 @@
 "use client";
 
-import { useState } from "react";
+/**
+ * Post like (▲ upvote): optimistic, confirmed by the server action; a failure rolls back AND says so.
+ * Comment likes ("heart"): there is no comment-like storage, so the count is shown read-only — the previous
+ * client-only toggle changed the number without saving anything (WORKLOG #50).
+ */
+import { useRef, useState } from "react";
 import { togglePostLike } from "@/lib/community/actions";
 
 interface LikeButtonProps {
@@ -11,9 +16,11 @@ interface LikeButtonProps {
   /** Pass false when user is not logged in — click redirects to login */
   isLoggedIn?: boolean;
   loginHref?: string;
-  /** "upvote" = ▲ arrow style (post-level), "heart" = ❤️ style (per-comment) */
+  /** "upvote" = ▲ arrow style (post-level), "heart" = read-only count (per-comment) */
   variant?: "upvote" | "heart";
   size?: "sm" | "md";
+  /** When given, the like reports its outcome here (the caller shows the message) instead of its own status line. */
+  onResult?: (r: "ok" | "error") => void;
 }
 
 export default function LikeButton({
@@ -25,111 +32,81 @@ export default function LikeButton({
   loginHref,
   variant = "upvote",
   size = "md",
+  onResult,
 }: LikeButtonProps) {
   const [liked,   setLiked]   = useState(initialLiked);
   const [count,   setCount]   = useState(initialCount);
   const [pending, setPending] = useState(false);
+  const [failed,  setFailed]  = useState(false);
+  // Blocks a second click in the same tick, before `pending` re-renders.
+  const busyRef = useRef(false);
   const isSm = size === "sm";
+  const isKo = locale === "ko";
+  const countLabel = count >= 1000 ? `${(count / 1000).toFixed(1)}k` : count;
+
+  if (variant === "heart") {
+    return (
+      <span data-comment-likes={count} className={`inline-flex shrink-0 items-center gap-1 text-gray-400 ${isSm ? "text-[11px]" : "text-xs"}`}
+        aria-label={isKo ? `좋아요 ${count}` : `${count} likes`} title={isKo ? "댓글 좋아요는 아직 누를 수 없습니다" : "Comment likes are read-only for now"}>
+        <span aria-hidden="true">♡</span>{countLabel}
+      </span>
+    );
+  }
 
   async function handleClick() {
     if (!isLoggedIn) {
       if (loginHref) window.location.href = loginHref;
       return;
     }
-    if (pending) return;
-
-    if (variant === "upvote") {
-      setPending(true);
-      const prevLiked = liked;
-      const prevCount = count;
-      // Optimistic update
-      setLiked(!prevLiked);
-      setCount(prevLiked ? prevCount - 1 : prevCount + 1);
+    if (pending || busyRef.current) return;
+    busyRef.current = true;
+    setPending(true);
+    setFailed(false);
+    const prevLiked = liked;
+    const prevCount = count;
+    setLiked(!prevLiked);
+    setCount(prevLiked ? prevCount - 1 : prevCount + 1);
+    let ok = false;
+    try {
       const result = await togglePostLike(postId);
-      if (result.error) {
-        setLiked(prevLiked);
-        setCount(prevCount);
-      } else {
-        setLiked(result.liked!);
-        setCount(result.count!);
+      if (!result.error) {
+        const nowLiked = result.liked!;
+        setLiked(nowLiked);
+        // count null: saved, but the new total was not read → previous count ± 1 from the confirmed state
+        setCount(typeof result.count === "number" ? result.count : prevCount + (nowLiked === prevLiked ? 0 : nowLiked ? 1 : -1));
+        ok = true;
       }
-      setPending(false);
-    } else {
-      // heart variant — client-only (comment likes not yet persisted)
-      setLiked((prev) => {
-        setCount((c) => (prev ? c - 1 : c + 1));
-        return !prev;
-      });
+    } catch {
+      ok = false;
     }
+    if (!ok) { setLiked(prevLiked); setCount(prevCount); setFailed(true); }
+    onResult?.(ok ? "ok" : "error");
+    busyRef.current = false;
+    setPending(false);
   }
 
-  const countLabel = count >= 1000 ? `${(count / 1000).toFixed(1)}k` : count;
-
-  if (variant === "heart") {
-    return (
-      <button
-        onClick={handleClick}
-        aria-label={liked ? "Unlike" : "Like"}
-        style={{
-          background: "none",
-          border: "none",
-          cursor: "pointer",
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 4,
-          color: liked ? "#f87171" : "#8b949e",
-          fontSize: isSm ? 11 : 12,
-          padding: 0,
-          transition: "color 0.15s",
-          flexShrink: 0,
-        }}
-      >
-        <span style={{ fontSize: isSm ? 12 : 14, transition: "transform 0.15s", transform: liked ? "scale(1.2)" : "scale(1)", display: "inline-block" }}>
-          {liked ? "❤️" : "🤍"}
-        </span>
-        {countLabel}
-      </button>
-    );
-  }
-
-  // upvote variant
   return (
-    <button
-      onClick={handleClick}
-      disabled={pending}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: isSm ? 4 : 6,
-        padding: isSm ? "5px 12px" : "8px 18px",
-        borderRadius: 8,
-        fontSize: isSm ? 12 : 13,
-        fontWeight: 600,
-        backgroundColor: liked ? "rgba(34,197,94,0.1)" : "transparent",
-        color: liked ? "#059669" : "#8b949e",
-        border: `1px solid ${liked ? "rgba(34,197,94,0.3)" : "#30363d"}`,
-        cursor: pending ? "default" : "pointer",
-        opacity: pending ? 0.7 : 1,
-        transition: "all 0.15s",
-        flexShrink: 0,
-      }}
-      onMouseEnter={(e) => {
-        if (!liked && !pending) {
-          e.currentTarget.style.color = "#c9d1d9";
-          e.currentTarget.style.borderColor = "#484f58";
-        }
-      }}
-      onMouseLeave={(e) => {
-        if (!liked && !pending) {
-          e.currentTarget.style.color = "#8b949e";
-          e.currentTarget.style.borderColor = "#30363d";
-        }
-      }}
-      aria-label={locale === "ko" ? "추천" : "Like"}
-    >
-      <span>▲</span>
-      <span>{countLabel}</span>
-      {!isSm && <span>{locale === "ko" ? "추천" : "Like"}</span>}
-    </button>
+    <span className="inline-flex flex-col items-start gap-1">
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={pending}
+        aria-pressed={liked}
+        aria-label={isKo ? `추천 ${count}` : `Like, ${count}`}
+        data-like-button=""
+        className={`inline-flex shrink-0 items-center rounded-lg border font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 disabled:opacity-70 ${
+          isSm ? "gap-1 px-3 py-1.5 text-xs" : "gap-1.5 px-4 py-2 text-[13px]"} ${
+          liked ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-800"}`}
+      >
+        <span aria-hidden="true">▲</span>
+        <span>{countLabel}</span>
+        {!isSm && <span>{isKo ? "추천" : "Like"}</span>}
+      </button>
+      {!onResult && (
+        <span role="status" aria-live="polite" data-like-status={failed ? "error" : ""} className="text-[11px] text-red-600">
+          {failed ? (isKo ? "추천하지 못했습니다. 다시 시도해 주세요." : "Could not save your like. Please try again.") : ""}
+        </span>
+      )}
+    </span>
   );
 }

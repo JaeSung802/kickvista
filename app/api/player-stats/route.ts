@@ -1,44 +1,29 @@
 import { currentFootballSeason } from "@/lib/football/constants";
+import { getFootballProvider } from "@/lib/football/provider";
+import { isHomeFootballDataAvailable } from "@/lib/football/query";
 
 /**
  * GET /api/player-stats?id={playerId}&season={year}
  *
- * Proxies to api-sports /players endpoint so the API key stays server-side.
- * Returns the first response entry (player + statistics array), or null.
+ * Season stats for the squad's player modal, through the configured football provider (FOOTBALL_API_HOST,
+ * strict path: no automatic retry, a failure is not cached and the URL is not asked again for 30 s+).
+ * Returns the first response entry (player + statistics array), or null — the modal then keeps what it has.
+ * The API key stays server-side; no upstream detail is passed to the client.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const id     = searchParams.get("id");
+  const id     = searchParams.get("id") ?? "";
   const season = searchParams.get("season") ?? String(currentFootballSeason());
 
-  if (!id) {
-    return Response.json({ error: "Missing player id" }, { status: 400 });
+  if (!/^\d{1,10}$/.test(id) || !/^\d{4}$/.test(season)) {
+    return Response.json({ error: "Invalid player id or season" }, { status: 400 });
   }
-
-  const apiKey = process.env.API_FOOTBALL_KEY;
-  if (!apiKey) {
-    return Response.json(null); // graceful: client falls back to existing data
-  }
+  if (!isHomeFootballDataAvailable()) return Response.json(null); // no real data source
 
   try {
-    const res = await fetch(
-      `https://v3.football.api-sports.io/players?id=${id}&season=${season}`,
-      {
-        headers: { "x-apisports-key": apiKey },
-        next: { revalidate: 3600 }, // cache for 1 hour
-      },
-    );
-
-    if (!res.ok) {
-      console.warn(`[player-stats] upstream ${res.status} for id=${id}`);
-      return Response.json(null);
-    }
-
-    const json = await res.json();
-    const entry = json.response?.[0] ?? null;
-    return Response.json(entry);
+    return Response.json(await getFootballProvider().fetchPlayerSeason(Number(id), Number(season)));
   } catch (err) {
-    console.error("[player-stats] error:", err);
+    console.error("[player-stats] request failed:", err instanceof Error ? err.message : "error");
     return Response.json(null);
   }
 }

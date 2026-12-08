@@ -1,11 +1,11 @@
 /**
  * AdInContent — medium rectangle (336 × 280) inserted between content blocks.
  *
- * Env vars — see `lib/ads/config.ts` for the full activation policy:
- *   NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT  → default slot ID for this unit
+ * Env vars (set in Vercel Dashboard → Environment Variables):
+ *   NEXT_PUBLIC_ADSENSE_ID               → publisher ID
+ *   NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT  → slot ID for this unit
  *
  * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT.
- * Renders NOTHING unless the unit resolves.
  *
  * Placement rules (AdSense policy):
  *  - Insert after paragraph 1 and paragraph 3 in long-form articles
@@ -13,7 +13,6 @@
  *  - 24px top/bottom margin clearly separates the ad from surrounding text
  */
 
-import { getAdUnit } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
@@ -23,9 +22,12 @@ interface AdInContentProps {
   className?: string;
 }
 
-export default function AdInContent({ slot, className = "" }: AdInContentProps) {
-  const unit = getAdUnit("inContent", slot);
-  if (!unit) return null;
+const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID                ?? "";
+const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT  ?? "";
+
+export default function AdInContent({ slot = DEFAULT_SLOT, className = "" }: AdInContentProps) {
+  // Not configured → nothing at all (no label, no reserved space, no placeholder text).
+  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
 
   return (
     <div
@@ -53,8 +55,7 @@ export default function AdInContent({ slot, className = "" }: AdInContentProps) 
         }}
       >
         <GoogleAdUnit
-          clientId={unit.clientId}
-          slot={unit.slot}
+          slot={slot}
           format="rectangle"
           style={{ minHeight: 280, width: "100%" }}
         />

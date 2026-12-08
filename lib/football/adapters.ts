@@ -36,9 +36,10 @@ export interface MatchViewModel {
   status: "live" | "upcoming" | "finished" | "postponed" | "cancelled";
   time?: string;       // "HH:MM" local kick-off time for upcoming matches
   minute?: number;     // elapsed minute for live matches
-  leagueId: number;    // numeric league ID (always present, even for unsupported leagues)
+  /** How a finished match ended (provider status FT / AET / PEN); unset unless status is "finished". */
+  finishKind?: "FT" | "AET" | "PEN";
   league: string;      // display name
-  leagueSlug: LeagueSlug | null; // null = unsupported (no KickVista league page)
+  leagueSlug: string;  // e.g. "premier-league" — for routing and grouping
   leagueFlag: string;  // flag emoji
   venue?: string;
   date?: string;       // ISO date string (YYYY-MM-DD) for grouping by date
@@ -52,7 +53,7 @@ export function fixtureToMatch(
   fixture: Fixture,
   locale: "ko" | "en" = "en"
 ): MatchViewModel {
-  const league = fixture.leagueSlug ? LEAGUE_BY_SLUG[fixture.leagueSlug] : undefined;
+  const league = LEAGUE_BY_SLUG[fixture.leagueSlug];
 
   const status: MatchViewModel["status"] = LIVE_SET.has(fixture.status)
     ? "live"
@@ -80,12 +81,12 @@ export function fixtureToMatch(
     status,
     time: status === "upcoming" ? kickOffTime : undefined,
     minute: fixture.minute,
-    leagueId: fixture.leagueId,
-    league: league
-      ? locale === "ko" ? league.nameKo : league.name
-      : (fixture.leagueName ?? "Unknown competition"),
+    ...(status === "finished" && (fixture.status === "FT" || fixture.status === "AET" || fixture.status === "PEN")
+      ? { finishKind: fixture.status }
+      : {}),
+    league: locale === "ko" ? league.nameKo : league.name,
     leagueSlug: fixture.leagueSlug,
-    leagueFlag: league?.flag ?? "⚽",
+    leagueFlag: league.flag,
     venue: fixture.venue,
     date: fixture.date ? fixtureDateKey(fixture.date) : undefined,
   };
@@ -110,7 +111,7 @@ export interface StandingRowViewModel {
   teamId: number;      // API team ID (for CDN logo URL and slug lookup)
   team: string;
   teamKo?: string;
-  displayName: string;  // locale-resolved: nameKo for "ko", name for "en"
+  displayName: string;  // "en" → name; "ko" or no locale → nameKo ?? name
   flag: string;
   logo?: string;       // API logo URL
   played: number;
@@ -124,12 +125,9 @@ export interface StandingRowViewModel {
 }
 
 /**
- * Format goal difference as a signed string: "+5", "0", "-3". A missing or
- * non-finite value (null/undefined/NaN/Infinity, or a non-number) is "-",
- * never "null"/"NaN" and never parsed out of a string.
+ * Format goal difference as a signed string.
  */
-export function formatGD(gd: unknown): string {
-  if (typeof gd !== "number" || !Number.isFinite(gd)) return "-";
+function formatGD(gd: number): string {
   if (gd > 0) return `+${gd}`;
   return String(gd);
 }
@@ -139,14 +137,14 @@ export function formatGD(gd: unknown): string {
  */
 export function standingEntryToRow(
   entry: StandingEntry,
-  locale: Locale
+  locale?: Locale
 ): StandingRowViewModel {
   return {
     pos: entry.rank,
     teamId: entry.team.id,
     team: entry.team.name,
     teamKo: entry.team.nameKo,
-    displayName: locale === "ko" ? (entry.team.nameKo ?? entry.team.name) : entry.team.name,
+    displayName: locale === "en" ? entry.team.name : (entry.team.nameKo ?? entry.team.name),
     flag: entry.team.flag,
     logo: entry.team.logo,
     played: entry.played,
@@ -161,50 +159,16 @@ export function standingEntryToRow(
 }
 
 /**
- * Compatibility adapter for flat, single-table consumers (home, league,
- * team pages): returns ONLY the first group's entries, exactly what those
- * pages showed before groups were preserved. Correct for every single-table
- * league; for a multi-group competition it deliberately ignores the other
- * groups — use `standings.groups` directly when every group matters.
- */
-export function firstGroupStandingsTable(standings: Standings): StandingEntry[] {
-  return standings.groups[0]?.entries ?? [];
-}
-
-function isValidRank(rank: unknown): rank is number {
-  return typeof rank === "number" && Number.isInteger(rank) && rank > 0;
-}
-
-/**
- * Returns a NEW array sorted by valid `rank` ascending (positive integers);
- * ties keep their original order, and entries with a missing/invalid rank
- * follow in their original order. The input array is never mutated.
- */
-export function sortStandingEntriesByRank<T extends { rank: unknown }>(entries: readonly T[]): T[] {
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => {
-      const aValid = isValidRank(a.entry.rank);
-      const bValid = isValidRank(b.entry.rank);
-      if (aValid && bValid && a.entry.rank !== b.entry.rank) {
-        return (a.entry.rank as number) - (b.entry.rank as number);
-      }
-      if (aValid !== bValid) return aValid ? -1 : 1;
-      return a.index - b.index;
-    })
-    .map(({ entry }) => entry);
-}
-
-/**
- * Convert one table's entries to view-model rows, rank-sorted (stable,
- * non-mutating). Optionally limit to the top N entries.
+ * Convert domain Standings to an array of view-model rows.
+ * Optionally limit to the top N entries.
  */
 export function standingsToRows(
-  entries: readonly StandingEntry[],
-  locale: Locale,
+  standings: Standings,
+  locale?: Locale,
   limit?: number
 ): StandingRowViewModel[] {
-  const rows = sortStandingEntriesByRank(entries)
+  const rows = standings.table
+    .sort((a, b) => a.rank - b.rank)
     .map((entry) => standingEntryToRow(entry, locale));
 
   return limit !== undefined ? rows.slice(0, limit) : rows;

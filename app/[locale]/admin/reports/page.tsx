@@ -3,6 +3,8 @@ import { isValidLocale, type Locale } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import ReportStatusActions from "@/components/admin/ReportStatusActions";
 import type { Metadata } from "next";
+import { AdminListHeader, AdminLoadError, AdminPager, adminSelect } from "@/components/admin/AdminUi";
+import { StateBox, btnPrimary, cardCls, focusRing } from "@/components/ui/kv";
 
 export async function generateMetadata({
   params,
@@ -12,7 +14,7 @@ export async function generateMetadata({
   const { locale } = await params;
   const isKo = locale === "ko";
   return {
-    title: isKo ? "신고 관리 · KickVista" : "Report Review · KickVista",
+    title: isKo ? "신고 관리" : "Report Review",
   };
 }
 
@@ -65,10 +67,11 @@ export default async function AdminReportsPage({
     page   = "1",
   } = await searchParams;
 
-  const currentPage    = Math.max(1, parseInt(page, 10) || 1);
+  const currentPage    = Math.min(9999, Math.max(1, parseInt(page, 10) || 1));
   const offset         = (currentPage - 1) * PAGE_SIZE;
-  const statusFilter   = status as ReportStatusFilter;
-  const typeFilter     = type   as ReportTypeFilter;
+  // Unknown values fall back to "all" (never an unfiltered list labelled as filtered).
+  const statusFilter: ReportStatusFilter = (["all", "open", "reviewed", "dismissed", "actioned"] as const).includes(status as ReportStatusFilter) ? (status as ReportStatusFilter) : "all";
+  const typeFilter: ReportTypeFilter     = (["all", "post", "comment"] as const).includes(type as ReportTypeFilter) ? (type as ReportTypeFilter) : "all";
 
   let reports: ReportRow[] = [];
   let total = 0;
@@ -164,48 +167,24 @@ export default async function AdminReportsPage({
     openCount = 0;
   }
 
-  const totalPages = Math.ceil(total / PAGE_SIZE);
+  const totalPages = loadFailed ? 0 : Math.ceil(total / PAGE_SIZE);
   const baseUrl    = `/${loc}/admin/reports`;
+  const listHref = (p: number) => {
+    const sp = new URLSearchParams();
+    if (statusFilter !== "all") sp.set("status", statusFilter);
+    if (typeFilter !== "all") sp.set("type", typeFilter);
+    if (p > 1) sp.set("page", String(p));
+    const qs = sp.toString();
+    return qs ? `${baseUrl}?${qs}` : baseUrl;
+  };
 
-  // ── status badge ────────────────────────────────────────────────
-  function statusBadge(s: string) {
-    const cfg: Record<string, { bg: string; color: string; border: string; label: string }> = {
-      open:      { bg: "rgba(239,68,68,0.12)",   color: "#ef4444", border: "rgba(239,68,68,0.25)",   label: isKo ? "미검토" : "Open" },
-      reviewed:  { bg: "rgba(59,130,246,0.12)",   color: "#3b82f6", border: "rgba(59,130,246,0.25)",  label: isKo ? "검토됨" : "Reviewed" },
-      dismissed: { bg: "rgba(139,148,158,0.12)", color: "#6b7280", border: "rgba(139,148,158,0.2)",  label: isKo ? "기각" : "Dismissed" },
-      actioned:  { bg: "rgba(34,197,94,0.12)",   color: "#059669", border: "rgba(34,197,94,0.25)",   label: isKo ? "조치됨" : "Actioned" },
-    };
-    const c = cfg[s] ?? cfg.open;
-    return (
-      <span
-        style={{
-          fontSize: 11, fontWeight: 700, padding: "2px 8px",
-          borderRadius: 20, whiteSpace: "nowrap",
-          backgroundColor: c.bg, color: c.color,
-          border: `1px solid ${c.border}`,
-        }}
-      >
-        {c.label}
-      </span>
-    );
-  }
-
-  function typeBadge(t: "post" | "comment") {
-    return (
-      <span
-        style={{
-          fontSize: 11, fontWeight: 700, padding: "2px 8px",
-          borderRadius: 20, whiteSpace: "nowrap",
-          backgroundColor: t === "post" ? "rgba(59,130,246,0.1)" : "rgba(245,158,11,0.1)",
-          color: t === "post" ? "#3b82f6" : "#f59e0b",
-          border: `1px solid ${t === "post" ? "rgba(59,130,246,0.25)" : "rgba(245,158,11,0.25)"}`,
-        }}
-      >
-        {t === "post" ? (isKo ? "게시글" : "Post") : (isKo ? "댓글" : "Comment")}
-      </span>
-    );
-  }
-
+  const STATUS: Record<string, { cls: string; ko: string; en: string }> = {
+    open:      { cls: "border-red-200 bg-red-50 text-red-600",            ko: "미검토", en: "Open" },
+    reviewed:  { cls: "border-blue-200 bg-blue-50 text-blue-700",         ko: "검토됨", en: "Reviewed" },
+    dismissed: { cls: "border-gray-200 bg-gray-50 text-gray-600",         ko: "기각",   en: "Dismissed" },
+    actioned:  { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", ko: "조치됨", en: "Actioned" },
+  };
+  const badge = (cls: string, text: string) => <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold ${cls}`}>{text}</span>;
   const statusOptions: { value: ReportStatusFilter; label: string }[] = [
     { value: "all",       label: isKo ? "전체" : "All" },
     { value: "open",      label: isKo ? "미검토" : "Open" },
@@ -213,254 +192,75 @@ export default async function AdminReportsPage({
     { value: "dismissed", label: isKo ? "기각" : "Dismissed" },
     { value: "actioned",  label: isKo ? "조치됨" : "Actioned" },
   ];
-
   const typeOptions: { value: ReportTypeFilter; label: string }[] = [
-    { value: "all",     label: isKo ? "전체 유형" : "All Types" },
+    { value: "all",     label: isKo ? "전체 유형" : "All types" },
     { value: "post",    label: isKo ? "게시글" : "Posts" },
     { value: "comment", label: isKo ? "댓글" : "Comments" },
   ];
+  const COLS = "md:grid md:grid-cols-[76px_80px_minmax(0,2fr)_100px_80px_90px_230px] md:items-start md:gap-3";
 
   return (
-    <main className="min-h-screen">
-      {/* Header */}
-      <div
-        style={{
-          borderBottom: "1px solid #f3f4f6",
-          backgroundColor: "#ffffff",
-          padding: "28px 0",
-        }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-            <span style={{ width: 3, height: 22, borderRadius: 2, backgroundColor: "#ef4444", flexShrink: 0 }} />
-            <h1 style={{ color: "#111827", fontSize: 20, fontWeight: 900, margin: 0 }}>
-              {isKo ? "신고 관리" : "Report Review"}
-            </h1>
-            <span style={{ color: "#6b7280", fontSize: 13, marginLeft: 4 }}>
-              ({total.toLocaleString()})
-            </span>
-            {openCount > 0 && (
-              <span
-                style={{
-                  fontSize: 11, fontWeight: 700, padding: "2px 8px",
-                  borderRadius: 20, marginLeft: 4,
-                  backgroundColor: "rgba(239,68,68,0.12)",
-                  color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)",
-                }}
-              >
-                {openCount} {isKo ? "미검토" : "open"}
-              </span>
-            )}
-          </div>
-          <p style={{ color: "#6b7280", fontSize: 13, margin: "0 0 16px 13px" }}>
-            {isKo ? "커뮤니티 신고 내역을 검토하고 조치하세요" : "Review and action community reports"}
-          </p>
+    <main className="min-h-screen bg-gray-50 pb-16">
+      <AdminListHeader title={isKo ? "신고 관리" : "Report review"} count={loadFailed ? null : total}>
+        <p className="-mt-2 mb-4 text-sm text-gray-500">
+          {isKo ? "커뮤니티 신고 내역을 검토하고 조치하세요." : "Review and act on community reports."}
+          {!loadFailed && openCount > 0 && <span className="ml-2 font-semibold text-red-600">{isKo ? `미검토 ${openCount}건` : `${openCount} open`}</span>}
+        </p>
+        <form method="GET" action={baseUrl} className="flex flex-wrap items-center gap-2">
+          <label htmlFor="admin-reports-status" className="sr-only">{isKo ? "상태" : "Status"}</label>
+          <select id="admin-reports-status" name="status" defaultValue={statusFilter} className={adminSelect}>
+            {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <label htmlFor="admin-reports-type" className="sr-only">{isKo ? "유형" : "Type"}</label>
+          <select id="admin-reports-type" name="type" defaultValue={typeFilter} className={adminSelect}>
+            {typeOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <button type="submit" className={btnPrimary}>{isKo ? "필터" : "Filter"}</button>
+          {(statusFilter !== "all" || typeFilter !== "all") && <a href={baseUrl} className={`rounded text-sm text-gray-500 hover:text-gray-800 ${focusRing}`}>{isKo ? "초기화" : "Reset"}</a>}
+        </form>
+      </AdminListHeader>
 
-          {/* Filters */}
-          <form
-            method="GET"
-            action={baseUrl}
-            style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}
-          >
-            <select
-              name="status"
-              defaultValue={statusFilter}
-              style={{
-                background: "#ffffff", border: "1px solid #e5e7eb",
-                borderRadius: 7, color: "#111827", fontSize: 13,
-                padding: "7px 12px", cursor: "pointer",
-              }}
-            >
-              {statusOptions.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-            <select
-              name="type"
-              defaultValue={typeFilter}
-              style={{
-                background: "#ffffff", border: "1px solid #e5e7eb",
-                borderRadius: 7, color: "#111827", fontSize: 13,
-                padding: "7px 12px", cursor: "pointer",
-              }}
-            >
-              {typeOptions.map((o) => (
-                <option key={o.value} value={o.value}>{o.label}</option>
-              ))}
-            </select>
-            <button
-              type="submit"
-              style={{
-                background: "#059669", color: "#ffffff", border: "none",
-                borderRadius: 7, padding: "7px 16px",
-                fontSize: 13, fontWeight: 700, cursor: "pointer",
-              }}
-            >
-              {isKo ? "필터" : "Filter"}
-            </button>
-            {(statusFilter !== "all" || typeFilter !== "all") && (
-              <a href={baseUrl} style={{ color: "#6b7280", fontSize: 13, textDecoration: "none" }}>
-                {isKo ? "초기화" : "Reset"}
-              </a>
-            )}
-          </form>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {loadFailed ? (
-          <div role="alert" style={{ textAlign: "center", color: "#b91c1c", padding: "60px 0", fontSize: 14 }}>
-            {isKo
-              ? "신고 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
-              : "Failed to load reports. Please try again later."}
-          </div>
+          <AdminLoadError isKo={isKo} retryHref={listHref(currentPage)} />
         ) : reports.length === 0 ? (
-          <div style={{ textAlign: "center", color: "#6b7280", padding: "60px 0", fontSize: 14 }}>
-            {isKo ? "신고 내역이 없습니다." : "No reports found."}
-          </div>
+          <StateBox kind="empty" title={statusFilter !== "all" || typeFilter !== "all" ? (isKo ? "조건에 맞는 신고가 없습니다" : "No reports match") : (isKo ? "신고 내역이 없습니다" : "No reports")} />
         ) : (
-          <div
-            style={{
-              backgroundColor: "#ffffff", border: "1px solid #e5e7eb",
-              borderRadius: 10, overflow: "hidden",
-            }}
-          >
-            {/* Table header */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "80px 70px 2fr 90px 90px 80px 220px",
-                gap: 8, padding: "10px 16px",
-                borderBottom: "1px solid #f3f4f6",
-                fontSize: 11, fontWeight: 700, color: "#6b7280",
-                letterSpacing: "0.06em", textTransform: "uppercase",
-              }}
-            >
-              <span>{isKo ? "유형" : "Type"}</span>
-              <span>{isKo ? "사유" : "Reason"}</span>
-              <span>{isKo ? "대상 콘텐츠" : "Content"}</span>
-              <span>{isKo ? "신고자" : "Reporter"}</span>
-              <span>{isKo ? "상태" : "Status"}</span>
-              <span>{isKo ? "날짜" : "Date"}</span>
-              <span>{isKo ? "액션" : "Actions"}</span>
+          <div className={`${cardCls} overflow-hidden`} data-admin-list="reports">
+            <div aria-hidden="true" className={`hidden border-b border-gray-100 bg-gray-50 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 ${COLS}`}>
+              <span>{isKo ? "유형" : "Type"}</span><span>{isKo ? "사유" : "Reason"}</span><span>{isKo ? "대상 콘텐츠" : "Content"}</span>
+              <span>{isKo ? "신고자" : "Reporter"}</span><span>{isKo ? "상태" : "Status"}</span><span>{isKo ? "날짜" : "Date"}</span><span>{isKo ? "처리" : "Actions"}</span>
             </div>
-
-            {/* Rows */}
-            {reports.map((r) => {
-              const reasonLabel =
-                REASON_LABELS[r.reason]?.[isKo ? "ko" : "en"] ?? r.reason;
-
-              return (
-                <div
-                  key={r.id}
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "80px 70px 2fr 90px 90px 80px 220px",
-                    gap: 8, padding: "12px 16px",
-                    borderBottom: "1px solid #f3f4f6",
-                    alignItems: "start",
-                    backgroundColor: r.status === "open" ? "rgba(239,68,68,0.02)" : "transparent",
-                  }}
-                >
-                  {/* Type */}
-                  <div style={{ paddingTop: 2 }}>{typeBadge(r.type)}</div>
-
-                  {/* Reason */}
-                  <div style={{ color: "#374151", fontSize: 12, paddingTop: 3 }}>
-                    {reasonLabel}
-                  </div>
-
-                  {/* Target content */}
-                  <div>
-                    {r.targetId ? (
-                      <a
-                        href={`/${loc}/community/post/${r.targetId}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          color: "#3b82f6", fontSize: 12, textDecoration: "none",
-                          display: "block", overflow: "hidden",
-                          textOverflow: "ellipsis", whiteSpace: "nowrap",
-                        }}
-                      >
-                        {r.targetPreview || "—"}
-                      </a>
-                    ) : (
-                      <span style={{ color: "#6b7280", fontSize: 12 }}>{r.targetPreview || "—"}</span>
-                    )}
-                    {r.details && (
-                      <p
-                        style={{
-                          color: "#6b7280", fontSize: 11, margin: "3px 0 0",
-                          fontStyle: "italic",
-                          display: "-webkit-box",
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: "vertical",
-                          overflow: "hidden",
-                        }}
-                      >
-                        &ldquo;{r.details}&rdquo;
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Reporter */}
-                  <div style={{ color: "#6b7280", fontSize: 12, paddingTop: 3 }}>
-                    {r.reporterName}
-                  </div>
-
-                  {/* Status */}
-                  <div style={{ paddingTop: 2 }}>{statusBadge(r.status)}</div>
-
-                  {/* Date */}
-                  <div style={{ color: "#6b7280", fontSize: 11, paddingTop: 3 }}>
-                    {new Date(r.createdAt).toLocaleDateString()}
-                    {r.reviewedAt && (
-                      <div style={{ marginTop: 2 }}>
-                        ✓ {new Date(r.reviewedAt).toLocaleDateString()}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <ReportStatusActions
-                    reportId={r.id}
-                    reportType={r.type}
-                    status={r.status}
-                    isKo={isKo}
-                  />
-                </div>
-              );
-            })}
+            <ul className="divide-y divide-gray-100">
+              {reports.map((r) => {
+                const reasonLabel = REASON_LABELS[r.reason]?.[isKo ? "ko" : "en"] ?? r.reason;
+                const st = STATUS[r.status] ?? STATUS.open;
+                return (
+                  <li key={r.id} data-admin-row={r.id} className={`flex flex-col gap-2 px-4 py-3 ${COLS} ${r.status === "open" ? "bg-red-50/30" : ""}`}>
+                    <div>{badge(r.type === "post" ? "border-blue-200 bg-blue-50 text-blue-700" : "border-amber-200 bg-amber-50 text-amber-700", r.type === "post" ? (isKo ? "게시글" : "Post") : (isKo ? "댓글" : "Comment"))}</div>
+                    <div className="text-xs text-gray-700">{reasonLabel}</div>
+                    <div className="min-w-0">
+                      {r.targetId ? (
+                        <a href={`/${loc}/community/post/${r.targetId}`} target="_blank" rel="noopener noreferrer" className={`block truncate rounded text-xs text-emerald-700 hover:underline ${focusRing}`}>{r.targetPreview || "—"}</a>
+                      ) : (
+                        <span className="text-xs text-gray-500">{r.targetPreview || "—"}</span>
+                      )}
+                      {r.details && <p className="mt-0.5 line-clamp-2 text-[11px] italic text-gray-500">&ldquo;{r.details}&rdquo;</p>}
+                    </div>
+                    <div className="text-xs text-gray-500"><span className="md:hidden">{isKo ? "신고자 " : "Reporter "}</span>{r.reporterName}</div>
+                    <div>{badge(st.cls, isKo ? st.ko : st.en)}</div>
+                    <div className="text-[11px] text-gray-500">
+                      {new Date(r.createdAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}
+                      {r.reviewedAt && <div>✓ {new Date(r.reviewedAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}</div>}
+                    </div>
+                    <ReportStatusActions reportId={r.id} reportType={r.type} status={r.status} isKo={isKo} />
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
-
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div
-            style={{
-              display: "flex", justifyContent: "center",
-              gap: 8, marginTop: 24, flexWrap: "wrap",
-            }}
-          >
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-              <a
-                key={p}
-                href={`${baseUrl}?status=${statusFilter}&type=${typeFilter}&page=${p}`}
-                style={{
-                  display: "inline-flex", alignItems: "center", justifyContent: "center",
-                  width: 34, height: 34, borderRadius: 7, fontSize: 13,
-                  fontWeight: p === currentPage ? 700 : 400,
-                  backgroundColor: p === currentPage ? "#059669" : "#ffffff",
-                  color: p === currentPage ? "#ffffff" : "#6b7280",
-                  border: "1px solid #e5e7eb", textDecoration: "none",
-                }}
-              >
-                {p}
-              </a>
-            ))}
-          </div>
-        )}
+        <AdminPager page={currentPage} totalPages={totalPages} hrefFor={listHref} isKo={isKo} />
       </div>
     </main>
   );

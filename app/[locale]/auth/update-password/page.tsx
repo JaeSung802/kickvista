@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 
 const labels = {
@@ -17,6 +17,11 @@ const labels = {
     errorShort: "비밀번호는 8자 이상이어야 합니다.",
     errorMatch: "비밀번호가 일치하지 않습니다.",
     errorSession: "세션이 만료되었습니다. 비밀번호 재설정을 다시 요청해주세요.",
+    errorGeneric: "비밀번호를 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    errorSamePassword: "이전과 다른 비밀번호를 입력해 주세요.",
+    noSessionTitle: "재설정 링크가 필요합니다",
+    noSessionBody: "이메일로 받은 재설정 링크로 들어오거나, 링크가 만료됐다면 다시 요청해 주세요.",
+    requestAgain: "재설정 메일 다시 받기",
     successTitle: "비밀번호가 변경되었습니다!",
     successNote: "새 비밀번호로 로그인해주세요.",
     toLogin: "로그인하기",
@@ -35,6 +40,11 @@ const labels = {
     errorShort: "Password must be at least 8 characters.",
     errorMatch: "Passwords do not match.",
     errorSession: "Session expired. Please request a new password reset link.",
+    errorGeneric: "Could not update the password. Please try again in a moment.",
+    errorSamePassword: "Please choose a password different from the old one.",
+    noSessionTitle: "A reset link is needed",
+    noSessionBody: "Open the reset link from your email, or request a new one if it has expired.",
+    requestAgain: "Send a new reset link",
     successTitle: "Password updated!",
     successNote: "You can now sign in with your new password.",
     toLogin: "Sign in",
@@ -77,6 +87,18 @@ export default function UpdatePasswordPage({
 
   const supabase = createClient();
 
+  // Only a recovery session (set by /api/auth/callback from the email link) can change the password.
+  // Without one, say so up front instead of showing a form that can only fail.
+  const [hasSession, setHasSession] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    createClient().auth.getSession().then(
+      ({ data }) => { if (alive) setHasSession(Boolean(data.session)); },
+      () => { if (alive) setHasSession(false); },
+    );
+    return () => { alive = false; };
+  }, []);
+
   const strength = getPasswordStrength(password);
   const meta = strength > 0 ? STRENGTH_META[strength as 1 | 2 | 3] : null;
 
@@ -103,11 +125,26 @@ export default function UpdatePasswordPage({
         updateError.message.toLowerCase().includes("session") ||
         updateError.message.toLowerCase().includes("expired") ||
         updateError.status === 403;
-      setError(isSessionError ? t.errorSession : updateError.message);
+      const same = (updateError as { code?: string }).code === "same_password";
+      setError(isSessionError ? t.errorSession : same ? t.errorSamePassword : t.errorGeneric);
       setLoading(false);
     } else {
       setSuccess(true);
     }
+  }
+
+  // No recovery session → explain and link to a new reset email (no form that can only fail).
+  if (!success && hasSession === false) {
+    return (
+      <main className="min-h-dvh flex items-center justify-center px-4 py-10 bg-gray-50">
+        <div role="status" data-state="no-session" className="w-full max-w-md bg-white rounded-xl border border-gray-200 shadow-sm p-8 flex flex-col items-center gap-3 text-center">
+          <span aria-hidden="true" className="text-3xl">🔑</span>
+          <h1 className="text-lg font-extrabold text-gray-900">{t.noSessionTitle}</h1>
+          <p className="text-sm text-gray-500">{t.noSessionBody}</p>
+          <a href={`/${locale}/auth/forgot-password`} className="mt-2 inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">{t.requestAgain}</a>
+        </div>
+      </main>
+    );
   }
 
   // Success screen
@@ -125,7 +162,7 @@ export default function UpdatePasswordPage({
               <h1 className="text-xl font-bold text-gray-900">{t.successTitle}</h1>
               <p className="text-xs text-gray-400">{t.successNote}</p>
             </div>
-            <a href={`/${locale}/auth/login`} className="text-sm text-red-500 font-semibold hover:text-red-600 no-underline">
+            <a href={`/${locale}/auth/login`} className="text-sm text-emerald-600 font-semibold hover:text-emerald-700 no-underline">
               {t.toLogin} →
             </a>
           </div>
@@ -222,9 +259,8 @@ export default function UpdatePasswordPage({
 
             <button
               type="submit"
-              disabled={loading}
-              className="w-full py-3 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60"
-              style={{ backgroundColor: loading ? "#f87171" : "#ef4444" }}
+              disabled={loading || hasSession !== true}
+              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
             >
               {loading ? "…" : t.submit}
             </button>

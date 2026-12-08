@@ -25,14 +25,6 @@ function UserIcon({ className }: { className?: string }) {
   );
 }
 
-function BellIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </svg>
-  );
-}
 
 function GlobeIcon({ className }: { className?: string }) {
   return (
@@ -44,27 +36,6 @@ function GlobeIcon({ className }: { className?: string }) {
   );
 }
 
-// ─── Toggle ───────────────────────────────────────────────────────────────────
-
-function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${
-        checked ? "bg-emerald-600" : "bg-gray-200"
-      }`}
-    >
-      <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-          checked ? "translate-x-6" : "translate-x-1"
-        }`}
-      />
-    </button>
-  );
-}
 
 // ─── Section card ─────────────────────────────────────────────────────────────
 
@@ -103,6 +74,11 @@ const labels = {
     saveAccount:         "저장",
     saving:              "저장 중...",
     saved:               "저장됨",
+    errNickname:         "닉네임은 3~20자로 입력해 주세요.",
+    errAvatar:           "프로필 이미지는 https:// 로 시작하는 주소만 사용할 수 있습니다.",
+    errTaken:            "이미 사용 중인 닉네임입니다.",
+    errSession:          "로그인이 만료됐습니다. 다시 로그인해 주세요.",
+    errSave:             "저장하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     notifications:       "알림 설정",
     matchAlerts:         "경기 알림",
     matchAlertsDesc:     "경기 시작 전 푸시 알림",
@@ -125,6 +101,11 @@ const labels = {
     saveAccount:         "Save",
     saving:              "Saving...",
     saved:               "Saved",
+    errNickname:         "Use 3–20 characters for the username.",
+    errAvatar:           "The profile image must be an https:// address.",
+    errTaken:            "This username is already taken.",
+    errSession:          "Your session has expired. Please sign in again.",
+    errSave:             "Could not save. Please try again in a moment.",
     notifications:       "Notification Preferences",
     matchAlerts:         "Match Alerts",
     matchAlertsDesc:     "Push notifications before matches start",
@@ -202,10 +183,20 @@ export default function SettingsPage() {
     return () => { cancelled = true; };
   }, []);
 
+  // The shop section is rendered only after the profile loads, so the browser's own jump to #point-shop
+  // (header points chip / user menu link) finds nothing. Scroll once the section exists.
+  const hasUser = userData !== null;
+  useEffect(() => {
+    if (hasUser && window.location.hash === "#point-shop") {
+      document.getElementById("point-shop")?.scrollIntoView();
+    }
+  }, [hasUser]);
+
   // ── Account form state ───────────────────────────────────────────────────
   const [nickname,   setNickname]   = useState("");
   const [avatarUrl,  setAvatarUrl]  = useState("");
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveError,  setSaveError]  = useState<string | null>(null);
 
   // Sync local form state when userData loads
   useEffect(() => {
@@ -216,26 +207,35 @@ export default function SettingsPage() {
   }, [userData]);
 
   // ── Notification state (UI only) ─────────────────────────────────────────
-  const [matchAlerts,      setMatchAlerts]      = useState(true);
-  const [communityReplies, setCommunityReplies] = useState(true);
 
   // ── Handlers ─────────────────────────────────────────────────────────────
 
   async function handleSaveAccount(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Validate first; then check the database result instead of assuming it worked.
+    const nick = nickname.trim(), avatar = avatarUrl.trim();
+    const fail = (msg: string) => { setSaveError(msg); setSaveStatus("error"); };
+    if ([...nick].length < 3 || [...nick].length > 20) return fail(t.errNickname);
+    if (avatar && !/^https:\/\/[^\s]+$/i.test(avatar)) return fail(t.errAvatar);
+    setSaveError(null);
     setSaveStatus("saving");
     try {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      await supabase
+      if (!user) return fail(t.errSession);
+      // Success only when exactly the user's own row came back updated. No error but 0 rows (RLS / a missing profile)
+      // is NOT a save; neither is more than one row.
+      const { data: rows, error } = await supabase
         .from("profiles")
-        .update({ nickname: nickname.trim(), avatar_url: avatarUrl.trim() || null })
-        .eq("id", user.id);
+        .update({ nickname: nick, avatar_url: avatar || null })
+        .eq("id", user.id)
+        .select("id");
+      if (error) return fail(error.code === "23505" ? t.errTaken : t.errSave);
+      if (!Array.isArray(rows) || rows.length !== 1 || rows[0]?.id !== user.id) return fail(t.errSave);
       setSaveStatus("saved");
       setTimeout(() => setSaveStatus("idle"), 2000);
     } catch {
-      setSaveStatus("idle");
+      fail(t.errSave);
     }
   }
 
@@ -272,6 +272,7 @@ export default function SettingsPage() {
           <div className="w-14 h-14 rounded-2xl bg-emerald-50 flex items-center justify-center">
             <UserIcon className="text-emerald-600 w-7 h-7" />
           </div>
+          <h1 className="text-lg font-extrabold text-gray-900">{t.pageTitle}</h1>
           <p className="text-sm text-gray-600">{t.loginRequired}</p>
           <a
             href={`/${locale}/auth/login`}
@@ -306,11 +307,13 @@ export default function SettingsPage() {
           <form onSubmit={handleSaveAccount} className="flex flex-col gap-4">
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              <label htmlFor="settings-nickname" className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                 {t.nickname}
               </label>
               <input
+                id="settings-nickname"
                 type="text"
+                aria-invalid={saveStatus === "error" && saveError === t.errNickname}
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 maxLength={20}
@@ -319,10 +322,11 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              <label htmlFor="settings-email" className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                 {t.email}
               </label>
               <input
+                id="settings-email"
                 type="email"
                 value={userData.email}
                 disabled
@@ -331,7 +335,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
+              <label htmlFor="settings-avatar" className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                 {t.profileImage}
               </label>
               <div className="flex items-center gap-3">
@@ -347,6 +351,7 @@ export default function SettingsPage() {
                   </div>
                 )}
                 <input
+                  id="settings-avatar"
                   type="url"
                   value={avatarUrl}
                   onChange={(e) => setAvatarUrl(e.target.value)}
@@ -356,11 +361,14 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <span role="status" aria-live="polite" className={`text-xs ${saveStatus === "error" ? "text-red-600" : "text-emerald-700"}`}>
+                {saveStatus === "error" ? saveError : saveStatus === "saved" ? t.saved : ""}
+              </span>
               <button
                 type="submit"
                 disabled={saveStatus === "saving"}
-                className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-60"
+                className="px-6 py-2.5 rounded-lg bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
               >
                 {saveStatus === "saving"
                   ? t.saving
@@ -373,30 +381,7 @@ export default function SettingsPage() {
           </form>
         </SectionCard>
 
-        {/* ── Notification Preferences ───────────────────────────────────── */}
-        <SectionCard icon={<BellIcon />} title={t.notifications}>
-          <div className="flex flex-col gap-4">
-
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-semibold text-gray-900">{t.matchAlerts}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{t.matchAlertsDesc}</p>
-              </div>
-              <Toggle checked={matchAlerts} onChange={setMatchAlerts} />
-            </div>
-
-            <div className="h-px bg-gray-100" />
-
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-semibold text-gray-900">{t.communityReplies}</p>
-                <p className="text-xs text-gray-500 mt-0.5">{t.communityRepliesDesc}</p>
-              </div>
-              <Toggle checked={communityReplies} onChange={setCommunityReplies} />
-            </div>
-
-          </div>
-        </SectionCard>
+        {/* (Notification toggles removed: KickVista has no notification system, so they saved nothing.) */}
 
         {/* ── Point Shop ─────────────────────────────────────────────────── */}
         {userData && (

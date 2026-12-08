@@ -1,7 +1,7 @@
 // Core domain types for football data
 // These mirror the structure of football-data.org / api-football.com APIs
 
-import type { MatchLineups, MatchEvents, MatchStatisticsSection, MatchFixturePlayers } from "./match-detail";
+import type { MatchCore } from "./match-core";
 
 export type LeagueSlug =
   | "premier-league"
@@ -16,7 +16,6 @@ export type LeagueSlug =
   | "saudi-pro-league"
   | "mls"
   | "k-league-1"
-  | "k-league-2"
   | "j1-league"
   | "liga-mx"
   | "super-lig"
@@ -66,13 +65,11 @@ export type FixtureStatus =
 export interface Fixture {
   id: number;
   leagueId: number;
-  leagueName?: string;
-  leagueSlug: LeagueSlug | null;
+  leagueSlug: LeagueSlug;
   season: number;
   round: string;
   date: string;       // ISO date string
   venue?: string;
-  referee?: string;
   status: FixtureStatus;
   minute?: number;
   homeTeam: Team;
@@ -98,32 +95,29 @@ export interface StandingEntry {
   goalDifference: number;
   form?: string;      // e.g. "WWDLW"
   description?: string; // "Champions League", "Relegation"
-  /** API `group` string for this entry ("Premier League", "Group A", …);
-   *  null when the API sent none. Never synthesized. Optional only because
-   *  static mock tables predate it. */
-  group?: string | null;
-}
-
-/** One table from the API's `league.standings` array-of-arrays. */
-export interface StandingGroup {
-  /** The group's API name (its first entry's non-empty `group`), or null —
-   *  never a made-up "Group A". */
-  name: string | null;
-  /** Entries in the API's original order. */
-  entries: StandingEntry[];
 }
 
 export interface Standings {
   leagueId: number;
-  /** The supported league's slug for `leagueId`, or null when `leagueId`
-   *  isn't a supported league — never a stand-in slug. */
-  leagueSlug: LeagueSlug | null;
+  leagueSlug: LeagueSlug;
   season: number;
-  /** EVERY group the API returned, in API order (single-table leagues have
-   *  exactly one). Flat, first-group-only consumers must go through
-   *  `firstGroupStandingsTable()` in `adapters.ts`, never index `[0]` here. */
-  groups: StandingGroup[];
+  table: StandingEntry[];
   updatedAt: string;  // ISO date string
+}
+
+export interface MatchEvent {
+  minute: number;
+  type: "goal" | "yellow-card" | "red-card" | "substitution" | "var";
+  teamId: number;
+  playerName: string;
+  assistName?: string;
+  detail?: string;
+}
+
+export interface MatchStatistic {
+  type: string;
+  home: number | string;
+  away: number | string;
 }
 
 /** A single player in a starting XI or substitute list */
@@ -133,21 +127,17 @@ export interface LineupPlayer {
   pos?: string;     // "G" | "D" | "M" | "F"  (from API)
 }
 
-/**
- * Phase 4-D1: `events`/`statistics`/`lineups`/`players` are now the
- * canonical, per-section types from `./match-detail` (each independently
- * "available" or "unavailable" — see `MatchSectionStatus`). Previously this
- * interface declared `events: MatchEvent[]` / `statistics: MatchStatistic[]`,
- * but nothing in the real provider path ever populated those shapes
- * correctly (Phase 4-D0 confirmed `/fixtures?id=` does not embed events or
- * statistics at all) — those aspirational types are removed rather than
- * kept alongside working ones.
- */
 export interface MatchDetail extends Fixture {
-  lineups: MatchLineups;
-  events: MatchEvents;
-  statistics: MatchStatisticsSection;
-  players: MatchFixturePlayers;
+  events: MatchEvent[];
+  statistics: MatchStatistic[];
+  /**
+   * The provider's own status code (e.g. "ABD", "INT", "AWD"). `status` maps
+   * codes it does not know to "NS", so the match page uses this to avoid showing
+   * an abandoned or interrupted match as "not started".
+   */
+  statusRaw?: string;
+  /** Match page only (strict request): events, lineups and team statistics from the same response. */
+  core?: MatchCore;
 }
 
 export type SyncResult =
@@ -158,65 +148,19 @@ export type SyncResult =
 
 /** Head-to-head record between two teams */
 export interface H2HRecord {
-  fixtureId:       number;
-  status:          string;         // raw API code ("FT" | "NS" | "1H" etc.)
-  date:            string;         // ISO datetime
-  leagueId:        number;
-  leagueName:      string;
-  homeTeamId:      number;
-  homeTeam:        string;         // kept for ai-analysis.ts buildH2HSummary compat
-  homeTeamLogoUrl: string | null;
-  awayTeamId:      number;
-  awayTeam:        string;         // kept for compat
-  awayTeamLogoUrl: string | null;
-  homeScore:       number | null;  // null for NS/live — never coerced to 0
-  awayScore:       number | null;
-  result?:         "home" | "away" | "draw"; // set only when the outcome is decided — see resolveH2HOutcome
-  /** API `teams.{home|away}.winner === true` → that team's ID; null when not explicit. */
-  winnerTeamId?:   number | null;
-  /** Shoot-out score (`score.penalty`); null unless the API sent a number. */
-  penaltyHome?:    number | null;
-  penaltyAway?:    number | null;
-  season?:         number | null;
-  round?:          string | null;
-}
-
-const H2H_FINISHED = new Set(["FT", "AET", "PEN"]);
-const isScore = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-
-/**
- * Single source of truth for an H2H record's outcome (used for both each
- * record's `result` and the H2H summary). Only FT/AET/PEN are decided:
- *   1. explicit API winner (`winnerTeamId`, must be one of the two sides)
- *   2. PEN with both shoot-out scores valid and different
- *   3. full-time score (`goals`, which already includes extra time)
- *   4. level score with no winner → draw
- * Returns null when the outcome can't be determined (never guessed).
- */
-export function resolveH2HOutcome(m: H2HRecord): { result: "home" | "away" | "draw"; winnerTeamId: number | null } | null {
-  if (!H2H_FINISHED.has(m.status)) return null;
-  const w = m.winnerTeamId;
-  if (typeof w === "number" && w > 0 && (w === m.homeTeamId || w === m.awayTeamId) && m.homeTeamId !== m.awayTeamId) {
-    return { result: w === m.homeTeamId ? "home" : "away", winnerTeamId: w };
-  }
-  if (m.status === "PEN" && isScore(m.penaltyHome) && isScore(m.penaltyAway) && m.penaltyHome !== m.penaltyAway) {
-    return m.penaltyHome > m.penaltyAway
-      ? { result: "home", winnerTeamId: m.homeTeamId }
-      : { result: "away", winnerTeamId: m.awayTeamId };
-  }
-  if (isScore(m.homeScore) && isScore(m.awayScore)) {
-    if (m.homeScore > m.awayScore) return { result: "home", winnerTeamId: m.homeTeamId };
-    if (m.awayScore > m.homeScore) return { result: "away", winnerTeamId: m.awayTeamId };
-    return { result: "draw", winnerTeamId: null };
-  }
-  return null;
+  homeTeam: string;
+  awayTeam: string;
+  homeScore: number;
+  awayScore: number;
+  date: string;
+  result: "home" | "away" | "draw";
 }
 
 export interface H2HData {
   team1Id: number;
   team2Id: number;
   matches: H2HRecord[];
-  /** Summary over the fetched matches (exact team pair only, FT/AET/PEN only) */
+  /** Summary over the fetched matches */
   summary: {
     team1Wins: number;
     team2Wins: number;
@@ -242,54 +186,23 @@ export interface TeamStatistics {
   avgGoalsAgainst: number;
 }
 
-/**
- * Per-player stats for a single fixture (from /fixtures/players).
- *
- * Phase 4-D1: extended in place (never renamed — `lib/ai-analysis.ts`,
- * `components/match/MatchRecap.tsx`, and the admin/cron analysis routes all
- * depend on the existing field names) with the fuller field set the real
- * endpoint actually returns (Phase 4-D0 confirmed EPL/K League 1 samples are
- * structurally identical). `goals`/`assists`/`shotsTotal`/`shotsOnTarget`/
- * `duelsWon` widen from `number` to `number | null` to stop silently
- * treating "not provided" the same as "confirmed zero" — existing `> 0`
- * comparisons in MatchRecap.tsx remain safe against `null`.
- */
+/** Per-player stats for a single fixture (from /fixtures/players) */
 export interface FixturePlayerStats {
   playerId: number;
   playerName: string;
-  playerPhoto: string | null;
   teamId: number;
   teamName: string;
   position: string;
   rating: number | null;
   minutesPlayed: number;
-  captain: boolean;
-  substitute: boolean;
-  goals: number | null;
-  assists: number | null;
-  goalsConceded: number | null;
-  saves: number | null;
-  shotsTotal: number | null;
-  shotsOnTarget: number | null;
-  passesTotal: number | null;
-  passesKey: number | null;
+  goals: number;
+  assists: number;
+  shotsTotal: number;
+  shotsOnTarget: number;
   passAccuracy: number | null;
-  tacklesTotal: number | null;
-  tacklesBlocks: number | null;
-  interceptions: number | null;
-  duelsTotal: number | null;
-  duelsWon: number | null;
-  dribbleAttempts: number | null;
-  dribbleSuccess: number | null;
-  foulsDrawn: number | null;
-  foulsCommitted: number | null;
+  duelsWon: number;
   yellowCard: boolean;
   redCard: boolean;
-  penaltyWon: number | null;
-  penaltyCommitted: number | null;
-  penaltyScored: number | null;
-  penaltyMissed: number | null;
-  penaltySaved: number | null;
 }
 
 export interface Player {

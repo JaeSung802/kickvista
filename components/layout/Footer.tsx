@@ -15,7 +15,7 @@ const buildContent = (locale: string) => ({
       "Your daily football dashboard. Live scores, AI-powered analysis, and fan discussion for every major league.",
     sections: {
       Leagues: [
-        { label: "Premier League",     href: `/${locale}/league/premier-league` },
+        { label: "Premier League",     href: `/${locale}/league/epl` },
         { label: "La Liga",            href: `/${locale}/league/la-liga` },
         { label: "Bundesliga",         href: `/${locale}/league/bundesliga` },
         { label: "Serie A",            href: `/${locale}/league/serie-a` },
@@ -25,12 +25,11 @@ const buildContent = (locale: string) => ({
       Features: [
         { label: "Live Scores",        href: `/${locale}/#matches` },
         { label: "AI Match Analysis",  href: `/${locale}/analysis` },
-        { label: "Standings",          href: `/${locale}/#standings` },
+        { label: "Standings",          href: `/${locale}/league/epl/standings` },
         { label: "Community",          href: `/${locale}/community` },
         { label: "Attendance",         href: `/${locale}/attendance` },
       ] as FooterLink[],
       Company: [
-        { label: "About KickVista",    href: "#" },
         { label: "Contact",            href: "mailto:support@kickvista.io" },
         { label: "Privacy Policy",     href: `/${locale}/privacy` },
         { label: "Terms of Service",   href: `/${locale}/terms` },
@@ -50,7 +49,7 @@ const buildContent = (locale: string) => ({
       "매일 완성되는 축구 허브. 라이브 스코어, AI 분석, 주요 리그 팬 커뮤니티를 한 곳에서.",
     sections: {
       리그: [
-        { label: "프리미어리그",         href: `/${locale}/league/premier-league` },
+        { label: "프리미어리그",         href: `/${locale}/league/epl` },
         { label: "라리가",               href: `/${locale}/league/la-liga` },
         { label: "분데스리가",            href: `/${locale}/league/bundesliga` },
         { label: "세리에 A",             href: `/${locale}/league/serie-a` },
@@ -60,12 +59,11 @@ const buildContent = (locale: string) => ({
       기능: [
         { label: "라이브 스코어",         href: `/${locale}/#matches` },
         { label: "AI 경기 분석",          href: `/${locale}/analysis` },
-        { label: "순위표",               href: `/${locale}/#standings` },
+        { label: "순위표",               href: `/${locale}/league/epl/standings` },
         { label: "커뮤니티",             href: `/${locale}/community` },
         { label: "출석 체크",             href: `/${locale}/attendance` },
       ] as FooterLink[],
       회사: [
-        { label: "KickVista 소개",       href: "#" },
         { label: "문의하기",             href: "mailto:support@kickvista.io" },
         { label: "개인정보처리방침",       href: `/${locale}/privacy` },
         { label: "이용약관",             href: `/${locale}/terms` },
@@ -81,13 +79,6 @@ const buildContent = (locale: string) => ({
     ] as FooterLink[],
   },
 });
-
-const SOCIAL_LINKS = [
-  { icon: "𝕏", label: "X / Twitter",  href: "#" },
-  { icon: "📘", label: "Facebook",     href: "#" },
-  { icon: "📸", label: "Instagram",    href: "#" },
-  { icon: "▶️", label: "YouTube",      href: "#" },
-];
 
 export default function Footer({ locale }: FooterProps) {
   const all = buildContent(locale);
@@ -127,19 +118,7 @@ export default function Footer({ locale }: FooterProps) {
                 <span style={{ color: "#022C22" }}>Kick</span><span style={{ color: "#10B981" }}>Vista</span>
               </span>
             </a>
-            <p className="text-xs text-gray-400 leading-relaxed mb-5">{c.tagline}</p>
-            <div className="flex items-center gap-2">
-              {SOCIAL_LINKS.map((s) => (
-                <a
-                  key={s.label}
-                  href={s.href}
-                  aria-label={s.label}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg text-sm text-gray-400 bg-gray-50 border border-gray-200 hover:border-emerald-300 hover:text-emerald-600 transition-colors no-underline"
-                >
-                  {s.icon}
-                </a>
-              ))}
-            </div>
+            <p className="text-xs text-gray-400 leading-relaxed">{c.tagline}</p>
           </div>
 
           {/* Link columns */}

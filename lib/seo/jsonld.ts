@@ -30,8 +30,7 @@ export function sportsTeamJsonLd({
 }: {
   nameEn: string;
   nameKo: string;
-  /** Omit when the team isn't currently active in a supported league — no memberOf is emitted. */
-  leagueName?: string;
+  leagueName: string;
   slug: string;
   locale: Locale;
 }) {
@@ -41,43 +40,12 @@ export function sportsTeamJsonLd({
     "@type": "SportsTeam",
     "name": name,
     "sport": "Soccer",
-    ...(leagueName && {
-      "memberOf": {
-        "@type": "SportsOrganization",
-        "name": leagueName,
-      },
-    }),
+    "memberOf": {
+      "@type": "SportsOrganization",
+      "name": leagueName,
+    },
     "url": `${BASE_URL}/${locale}/team/${slug}`,
     "sameAs": `${BASE_URL}/en/team/${slug}`,
-  };
-}
-
-/**
- * Person JSON-LD for a player detail page. Only emits fields we actually
- * have verified data for — nationality/birthDate are omitted entirely when
- * the API didn't provide them, never guessed.
- */
-export function personJsonLd({
-  name,
-  nationality,
-  birthDate,
-  playerId,
-  locale,
-}: {
-  name: string;
-  nationality?: string | null;
-  birthDate?: string | null;
-  playerId: number;
-  locale: Locale;
-}) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    "name": name,
-    ...(nationality && { "nationality": nationality }),
-    ...(birthDate && { "birthDate": birthDate }),
-    "url": `${BASE_URL}/${locale}/player/${playerId}`,
-    "sameAs": `${BASE_URL}/en/player/${playerId}`,
   };
 }
 

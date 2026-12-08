@@ -1,12 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // app/[locale]/layout.tsx is the root layout (it sets <html lang>), so
-  // unmatched URLs render app/global-not-found.tsx.
-  experimental: {
-    globalNotFound: true,
-  },
-
   // Internationalization handled via middleware + app/[locale] routing
   // No next/i18n config needed with App Router
 
@@ -40,12 +34,6 @@ const nextConfig: NextConfig = {
   // Redirects for backward compatibility
   async redirects() {
     return [
-      // Root → default locale (replaces the former app/page.tsx redirect)
-      {
-        source: "/",
-        destination: "/ko",
-        permanent: false,
-      },
       {
         source: "/league/:slug",
         destination: "/ko/league/:slug",

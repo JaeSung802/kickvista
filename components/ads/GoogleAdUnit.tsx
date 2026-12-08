@@ -1,25 +1,28 @@
 "use client";
 
 /**
- * GoogleAdUnit — renders a real AdSense <ins> element.
+ * GoogleAdUnit — renders a real AdSense <ins> element in production.
  * Lazy-loads via IntersectionObserver (rootMargin: 300px) so ads never
  * block the initial render and only initialise when near the viewport.
  *
- * Only ever rendered with an `AdUnit` already validated server-side by
- * `lib/ads/config.ts` — `clientId`/`slot` arrive as plain props, so this
- * client bundle never reads AdSense env vars itself.
+ * In dev (NEXT_PUBLIC_ADSENSE_ID not set) this component renders nothing;
+ * the parent placeholder is shown instead.
  */
 
 import { useEffect, useRef } from "react";
 
 interface GoogleAdUnitProps {
-  /** Validated AdSense publisher ID (ca-pub-…) */
-  clientId: string;
-  /** Validated AdSense data-ad-slot value */
+  /** AdSense data-ad-slot value (from your AdSense dashboard) */
   slot: string;
   format?: "auto" | "rectangle" | "vertical" | "horizontal" | "fluid";
   style?: React.CSSProperties;
   className?: string;
+  /**
+   * data-full-width-responsive. true (default) lets AdSense widen the unit to
+   * the screen and choose its height on mobile; banners pass false so the unit
+   * keeps a banner shape instead of growing into a tall block.
+   */
+  fullWidthResponsive?: boolean;
 }
 
 declare global {
@@ -29,45 +32,35 @@ declare global {
 }
 
 export default function GoogleAdUnit({
-  clientId,
   slot,
   format = "auto",
   style,
   className,
+  fullWidthResponsive = true,
 }: GoogleAdUnitProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pushed = useRef(false);
 
+  // One push per unit, once, on mount. push({}) does not name the unit it is
+  // for, so a push cannot be tied to the unit that made it; pushing exactly once
+  // per mounted unit keeps the number of pushes equal to the number of units.
+  // (Pushing lazily on intersection lost pushes in local mock tests when an
+  // unfilled unit collapsed before its own push ran.) The ref keeps it to one
+  // push per mount, also under React Strict Mode's double effect in development.
   useEffect(() => {
     if (pushed.current || !containerRef.current) return;
-
-    const el = containerRef.current;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries[0].isIntersecting || pushed.current) return;
-        // AdSense marks an initialised <ins> with data-adsbygoogle-status —
-        // never push twice for the same element (e.g. a dev-mode remount).
-        if (el.querySelector("ins.adsbygoogle[data-adsbygoogle-status]")) {
-          pushed.current = true;
-          observer.disconnect();
-          return;
-        }
-        try {
-          window.adsbygoogle = window.adsbygoogle || [];
-          window.adsbygoogle.push({});
-          pushed.current = true;
-        } catch {
-          // adsbygoogle not ready yet; script's onload will handle it
-        }
-        observer.disconnect();
-      },
-      { rootMargin: "300px" }
-    );
-
-    observer.observe(el);
-    return () => observer.disconnect();
+    pushed.current = true;
+    try {
+      window.adsbygoogle = window.adsbygoogle || [];
+      window.adsbygoogle.push({});
+    } catch (err) {
+      // Only the error type: AdSense messages can carry the client ID or URLs.
+      console.warn("[ads] adsbygoogle.push failed:", err instanceof Error ? err.name : typeof err);
+    }
   }, []);
+
+  const clientId = process.env.NEXT_PUBLIC_ADSENSE_ID;
+  if (!clientId) return null;
 
   return (
     <div ref={containerRef} className={className}>
@@ -77,7 +70,7 @@ export default function GoogleAdUnit({
         data-ad-client={clientId}
         data-ad-slot={slot}
         data-ad-format={format}
-        data-full-width-responsive="true"
+        data-full-width-responsive={fullWidthResponsive ? "true" : "false"}
       />
     </div>
   );
