@@ -307,9 +307,16 @@ export default async function TeamPage({
                         href={`/${loc}/match/${m.id}`}
                         className={`flex items-center justify-between px-5 py-3 no-underline hover:bg-gray-50 transition-colors ${idx < recentMatches.length - 1 ? "border-b border-gray-100" : ""}`}
                       >
-                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black shrink-0 mr-3 ${FORM_BG[result] ?? "bg-gray-100 text-gray-500"}`}>
-                          {result}
-                        </span>
+                        <div className="flex flex-col items-center gap-1 shrink-0 mr-3">
+                          <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black ${FORM_BG[result] ?? "bg-gray-100 text-gray-500"}`}>
+                            {result}
+                          </span>
+                          {m.date && (
+                            <span className="text-[10px] text-gray-400 tabular-nums">
+                              {new Date(m.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "numeric", day: "numeric" })}
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-2 flex-1 min-w-0">
                           <TeamLogo logo={m.homeLogo} name={m.homeTeam} size={20} />
                           <span className={`truncate text-sm ${m.homeTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>
@@ -370,7 +377,11 @@ export default async function TeamPage({
                             {m.time}
                           </span>
                         )}
-                        {m.venue && <span className="text-gray-400 text-xs truncate max-w-28">{m.venue}</span>}
+                        {m.date && (
+                          <span className="text-[10px] text-gray-400 tabular-nums">
+                            {new Date(m.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "short", day: "numeric" })}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
                         <span className={`truncate text-right text-sm ${m.awayTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>

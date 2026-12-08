@@ -1,12 +1,12 @@
 /**
- * MatchLineupsPanel — starting XI, substitutes, formation and coach per team,
- * as listed in the fixture response. A team the response has no lineup for
- * shows "not provided" in its own card.
+ * MatchLineupsPanel — pitch visualisation + starting XI, substitutes,
+ * formation and coach per team.
  */
 
 import type { Locale } from "@/lib/i18n";
 import type { CoreLineup, CoreLineupPlayer } from "@/lib/football/match-core";
 import MatchDataNotice, { type MatchPhase } from "@/components/match/MatchDataNotice";
+import PitchLineup from "@/components/match/PitchLineup";
 
 const POS: Record<string, [string, string]> = { G: ["GK", "GK"], D: ["DF", "DF"], M: ["MF", "MF"], F: ["FW", "FW"] };
 
@@ -62,10 +62,25 @@ export default function MatchLineupsPanel({
 }) {
   if (!lineups) return <MatchDataNotice locale={locale} section="lineups" phase={phase} />;
   const isKo = locale === "ko";
+  const bothAvailable = lineups.home && lineups.away;
+
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2" data-match-lineups="">
-      <TeamCard name={homeName} lineup={lineups.home} isKo={isKo} side="home" />
-      <TeamCard name={awayName} lineup={lineups.away} isKo={isKo} side="away" />
+    <div className="flex flex-col gap-6" data-match-lineups="">
+      {/* Pitch visualisation — only when both teams have lineups */}
+      {bothAvailable && (
+        <PitchLineup
+          home={lineups.home!}
+          away={lineups.away!}
+          homeName={homeName}
+          awayName={awayName}
+        />
+      )}
+
+      {/* Player lists */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <TeamCard name={homeName} lineup={lineups.home} isKo={isKo} side="home" />
+        <TeamCard name={awayName} lineup={lineups.away} isKo={isKo} side="away" />
+      </div>
     </div>
   );
 }

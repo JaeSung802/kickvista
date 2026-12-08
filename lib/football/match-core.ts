@@ -33,6 +33,7 @@ export interface CoreLineupPlayer {
   name: string;
   number: number | null;
   pos: string | null;
+  grid: string | null; // e.g. "1:1" (row:col) from API-Football
 }
 
 export interface CoreLineup {
@@ -83,7 +84,7 @@ function parsePlayer(v: unknown): CoreLineupPlayer | null {
   const p = obj(obj(v)?.player);
   const name = str(p?.name);
   if (!p || !name) return null;
-  return { id: num(p.id), name, number: num(p.number), pos: str(p.pos) };
+  return { id: num(p.id), name, number: num(p.number), pos: str(p.pos), grid: str(p.grid) };
 }
 
 function parseLineup(v: unknown): CoreLineup | null {
