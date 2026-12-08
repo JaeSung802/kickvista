@@ -12,7 +12,7 @@ import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
 export const SEARCH_MAX_QUERY = 40;
 
 export interface LeagueHit { kind: "league"; slug: string; name: string; country: string; flag: string; logo: string }
-export interface TeamHit { kind: "team"; slug: string; name: string; leagueSlug: string; leagueName: string }
+export interface TeamHit { kind: "team"; slug: string; name: string; leagueSlug: string; leagueName: string; teamId: number; flag: string }
 export interface SearchResult { query: string; leagues: LeagueHit[]; teams: TeamHit[] }
 
 /** Common short names people type for leagues (matched like names). */
@@ -62,7 +62,7 @@ export function searchLocal(rawQuery: string, locale: "ko" | "en", limits = { le
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s || a.i - b.i)
     .slice(0, limits.teams)
-    .map(({ t }): TeamHit => ({ kind: "team", slug: t.slug, name: isKo ? t.nameKo : t.nameEn, leagueSlug: t.leagueSlug, leagueName: leagueName.get(t.leagueSlug) ?? t.leagueSlug }));
+    .map(({ t }): TeamHit => ({ kind: "team", slug: t.slug, name: isKo ? t.nameKo : t.nameEn, leagueSlug: t.leagueSlug, leagueName: leagueName.get(t.leagueSlug) ?? t.leagueSlug, teamId: t.id, flag: t.flag }));
 
   return { query, leagues, teams };
 }

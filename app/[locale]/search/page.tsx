@@ -6,6 +6,8 @@ import { searchLocal, SEARCH_MAX_QUERY } from "@/lib/search/local";
 import { canonicalLeagueUrl } from "@/lib/football/slugs";
 import type { LeagueSlug } from "@/lib/football/types";
 import { PageHeader, StateBox, cardCls } from "@/components/ui/kv";
+import { TeamLogo } from "@/components/ui/TeamLogo";
+import { LeagueLogo } from "@/components/ui/LeagueLogo";
 
 // ─── Metadata ─────────────────────────────────────────────────────────────────
 
@@ -150,9 +152,12 @@ export default async function SearchPage({
                   {result.leagues.map((l) => (
                     <li key={l.slug}>
                       <a href={`/${loc}/league/${canonicalLeagueUrl(l.slug as LeagueSlug)}`} data-search-hit="league" className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
-                        <span aria-hidden="true" className="w-6 text-center">{l.flag}</span>
-                        <span className="font-semibold text-gray-900 truncate">{l.name}</span>
-                        <span className="ml-auto text-xs text-gray-400 shrink-0">{l.country}</span>
+                        <LeagueLogo logo={l.logo} name={l.name} flag={l.flag} size={28} />
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-gray-900 truncate block">{l.name}</span>
+                          <span className="text-xs text-gray-400">{l.flag} {l.country}</span>
+                        </div>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d="M9 18l6-6-6-6" /></svg>
                       </a>
                     </li>
                   ))}
@@ -166,8 +171,12 @@ export default async function SearchPage({
                   {result.teams.map((t) => (
                     <li key={t.slug}>
                       <a href={`/${loc}/team/${t.slug}`} data-search-hit="team" className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
-                        <span className="font-semibold text-gray-900 truncate min-w-0">{t.name}</span>
-                        <span className="ml-auto text-xs text-gray-400 shrink-0">{t.leagueName}</span>
+                        <TeamLogo logo={`https://media.api-sports.io/football/teams/${t.teamId}.png`} name={t.name} size={28} />
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-gray-900 truncate block">{t.name}</span>
+                          <span className="text-xs text-gray-400">{t.flag} {t.leagueName}</span>
+                        </div>
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d="M9 18l6-6-6-6" /></svg>
                       </a>
                     </li>
                   ))}
