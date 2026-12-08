@@ -191,6 +191,53 @@ export default async function TeamPage({
           {/* ── Main ── */}
           <div className="lg:col-span-2 flex flex-col gap-8">
 
+            {/* Next Match Highlight */}
+            {liveMatches.length === 0 && upcomingMatches.length > 0 && (() => {
+              const next = upcomingMatches[0];
+              return (
+                <section>
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
+                    <h2 className="text-base font-bold text-gray-900">{isKo ? "다음 경기" : "Next Match"}</h2>
+                  </div>
+                  <div className="bg-gradient-to-br from-emerald-50 to-white rounded-xl border border-emerald-200 shadow-sm p-5 sm:p-6">
+                    {next.round && (
+                      <div className="text-center mb-3">
+                        <span className="text-[11px] font-bold text-emerald-700 bg-emerald-100 rounded-full px-2.5 py-0.5">
+                          {(() => { const m = next.round.match(/(\d+)\s*$/); return m ? (isKo ? `${m[1]}라운드` : `Matchday ${m[1]}`) : next.round; })()}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex flex-col items-center gap-2 flex-1">
+                        <TeamLogo logo={next.homeLogo} name={next.homeTeam} size={48} />
+                        <span className={`text-sm text-center font-semibold ${next.homeTeam === teamName ? "text-gray-900 font-bold" : "text-gray-600"}`}>
+                          {next.homeTeam}
+                        </span>
+                      </div>
+                      <div className="flex flex-col items-center gap-1 shrink-0">
+                        {next.time && (
+                          <span className="text-lg font-black text-emerald-700">{next.time}</span>
+                        )}
+                        {next.date && (
+                          <span className="text-xs text-gray-500">
+                            {new Date(next.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "short", day: "numeric", weekday: "short" })}
+                          </span>
+                        )}
+                        {next.venue && <span className="text-[11px] text-gray-400 truncate max-w-32 text-center">{next.venue}</span>}
+                      </div>
+                      <div className="flex flex-col items-center gap-2 flex-1">
+                        <TeamLogo logo={next.awayLogo} name={next.awayTeam} size={48} />
+                        <span className={`text-sm text-center font-semibold ${next.awayTeam === teamName ? "text-gray-900 font-bold" : "text-gray-600"}`}>
+                          {next.awayTeam}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* LIVE */}
             {liveMatches.length > 0 && (
               <section>

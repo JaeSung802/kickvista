@@ -118,9 +118,12 @@ function PlayerTable({
                 />
               )}
               <div className="min-w-0">
-                <div className="text-[13px] font-semibold text-gray-900 truncate">
+                <a
+                  href={`/${locale}/player/${entry.playerId}`}
+                  className="text-[13px] font-semibold text-gray-900 truncate block hover:text-emerald-700 no-underline transition-colors"
+                >
                   {entry.playerName}
-                </div>
+                </a>
                 <div className="text-[10px] text-gray-400 truncate">
                   {entry.nationality} · {entry.position}
                 </div>

@@ -43,6 +43,7 @@ export interface MatchViewModel {
   leagueFlag: string;  // flag emoji
   venue?: string;
   date?: string;       // ISO date string (YYYY-MM-DD) for grouping by date
+  round?: string;      // e.g. "Regular Season - 15", "Matchday 28"
 }
 
 /**
@@ -89,6 +90,7 @@ export function fixtureToMatch(
     leagueFlag: league.flag,
     venue: fixture.venue,
     date: fixture.date ? fixtureDateKey(fixture.date) : undefined,
+    round: fixture.round || undefined,
   };
 }
 

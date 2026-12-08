@@ -20,6 +20,7 @@ export interface Match {
   leagueFlag: string;
   venue?: string;
   date?: string; // YYYY-MM-DD
+  round?: string; // e.g. "Regular Season - 15"
   locale?: "ko" | "en";
 }
 
