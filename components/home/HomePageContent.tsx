@@ -20,6 +20,8 @@ import AdSidebar from "@/components/ads/AdSidebar";
 import { isAdConfigured } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
+import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
+import { canonicalTeamUrl } from "@/lib/football/slugs";
 import StandingsMiniClient from "./StandingsMiniClient";
 import HomeRetryButton from "./HomeRetryButton";
 
@@ -389,14 +391,26 @@ function StandingsMini({
         <p className="text-xs text-gray-400 text-center py-6">{isKo ? "데이터 없음" : "No data"}</p>
       ) : (
         <div className="divide-y divide-gray-50">
-          {rows.map((row) => (
-            <div key={row.pos} className="flex items-center gap-2 px-4 py-2">
-              <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
-              <TeamLogo logo={row.logo} name={row.team} size={16} />
-              <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">{row.displayName}</span>
-              <span className="text-xs font-black text-gray-900 tabular-nums">{row.pts}</span>
-            </div>
-          ))}
+          {rows.map((row) => {
+            const teamSlug = Object.entries(TEAM_REGISTRY).find(([, t]) => t.id === row.teamId)?.[0];
+            const inner = (
+              <>
+                <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
+                <TeamLogo logo={row.logo} name={row.team} size={16} />
+                <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">{row.displayName}</span>
+                <span className="text-xs font-black text-gray-900 tabular-nums">{row.pts}</span>
+              </>
+            );
+            return teamSlug ? (
+              <a key={row.pos} href={`/${locale}/team/${canonicalTeamUrl(teamSlug)}`} className="flex items-center gap-2 px-4 py-2 no-underline hover:bg-gray-50 transition-colors">
+                {inner}
+              </a>
+            ) : (
+              <div key={row.pos} className="flex items-center gap-2 px-4 py-2">
+                {inner}
+              </div>
+            );
+          })}
         </div>
       )}
 

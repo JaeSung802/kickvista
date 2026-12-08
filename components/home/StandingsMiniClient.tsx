@@ -5,6 +5,10 @@ import type { Locale } from "@/lib/i18n";
 import type { StandingsMap } from "./HomePageContent";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
 import { TeamLogo } from "@/components/ui/TeamLogo";
+import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
+import { canonicalTeamUrl } from "@/lib/football/slugs";
+
+const TEAM_BY_ID = new Map(Object.entries(TEAM_REGISTRY).map(([slug, t]) => [t.id, slug]));
 
 const CDN = "https://media.api-sports.io/football/leagues";
 
@@ -100,22 +104,34 @@ export default function StandingsMiniClient({ standingsData, locale, unavailable
             </div>
 
             <div className="divide-y divide-gray-50">
-              {rows.map((row) => (
-                <div key={row.pos} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors">
-                  <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
-                  <TeamLogo logo={row.logo} name={row.team} size={16} />
-                  <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">
-                    {row.displayName}
-                  </span>
-                  <span className="text-[11px] text-gray-400 tabular-nums w-6 text-center">{row.played}</span>
-                  <span className={`text-[11px] tabular-nums w-6 text-center ${
-                    row.gd?.startsWith("+") ? "text-emerald-600" : row.gd?.startsWith("-") ? "text-red-500" : "text-gray-400"
-                  }`}>
-                    {row.gd ?? "0"}
-                  </span>
-                  <span className="text-xs font-black text-gray-900 tabular-nums w-6 text-center">{row.pts}</span>
-                </div>
-              ))}
+              {rows.map((row) => {
+                const teamSlug = TEAM_BY_ID.get(row.teamId);
+                const inner = (
+                  <>
+                    <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
+                    <TeamLogo logo={row.logo} name={row.team} size={16} />
+                    <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">
+                      {row.displayName}
+                    </span>
+                    <span className="text-[11px] text-gray-400 tabular-nums w-6 text-center">{row.played}</span>
+                    <span className={`text-[11px] tabular-nums w-6 text-center ${
+                      row.gd?.startsWith("+") ? "text-emerald-600" : row.gd?.startsWith("-") ? "text-red-500" : "text-gray-400"
+                    }`}>
+                      {row.gd ?? "0"}
+                    </span>
+                    <span className="text-xs font-black text-gray-900 tabular-nums w-6 text-center">{row.pts}</span>
+                  </>
+                );
+                return teamSlug ? (
+                  <a key={row.pos} href={`/${locale}/team/${canonicalTeamUrl(teamSlug)}`} className="flex items-center gap-2 px-4 py-2 no-underline hover:bg-gray-50 transition-colors">
+                    {inner}
+                  </a>
+                ) : (
+                  <div key={row.pos} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors">
+                    {inner}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}

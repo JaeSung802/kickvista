@@ -93,8 +93,15 @@ export default async function TeamMatchesPage({
                 const lost = (scored ?? 0) < (conceded ?? 0);
                 const result = won ? "W" : lost ? "L" : "D";
                 return (
-                  <a key={m.id} href={`/${loc}/match/${m.id}`} className="flex items-center justify-between px-5 py-3 no-underline hover:bg-gray-50 transition-colors">
-                    <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black shrink-0 mr-3 ${FORM_BG[result] ?? "bg-gray-100 text-gray-500"}`}>{result}</span>
+                  <a key={m.id} href={`/${loc}/match/${m.id}`} className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 no-underline hover:bg-gray-50 transition-colors">
+                    <div className="flex flex-col items-center gap-1 shrink-0 mr-3">
+                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black ${FORM_BG[result] ?? "bg-gray-100 text-gray-500"}`}>{result}</span>
+                      {m.date && (
+                        <span className="text-[10px] text-gray-400 tabular-nums">
+                          {new Date(m.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "numeric", day: "numeric" })}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2 flex-1 min-w-0">
                       <TeamLogo logo={m.homeLogo} name={m.homeTeam} size={20} />
                       <span className={`truncate text-sm ${m.homeTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.homeTeam}</span>
@@ -125,14 +132,18 @@ export default async function TeamMatchesPage({
           ) : (
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden divide-y divide-gray-100">
               {upcomingMatches.map((m) => (
-                <div key={m.id} className="flex items-center justify-between px-5 py-3">
+                <div key={m.id} className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3">
                   <div className="flex items-center gap-2 flex-1 min-w-0">
                     <TeamLogo logo={m.homeLogo} name={m.homeTeam} size={20} />
                     <span className={`truncate text-sm ${m.homeTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.homeTeam}</span>
                   </div>
                   <div className="flex flex-col items-center gap-0.5 shrink-0 mx-3">
                     {m.time && <span className="text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">{m.time}</span>}
-                    {m.venue && <span className="text-gray-400 text-xs truncate max-w-28">{m.venue}</span>}
+                    {m.date && (
+                      <span className="text-[10px] text-gray-400 tabular-nums">
+                        {new Date(m.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "short", day: "numeric" })}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
                     <span className={`truncate text-right text-sm ${m.awayTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.awayTeam}</span>
