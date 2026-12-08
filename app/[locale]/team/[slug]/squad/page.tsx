@@ -64,8 +64,6 @@ export default async function TeamSquadPage({
 
         <SquadSection
           squad={squad}
-          teamName={teamName}
-          teamFlag={entry.flag}
           locale={loc}
         />
       </div>

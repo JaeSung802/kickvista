@@ -281,7 +281,8 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
 
             {/* Hamburger — xl:hidden */}
             <button
-              className="xl:hidden p-2 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+              type="button"
+              className="xl:hidden p-2.5 -mr-1 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-100 active:bg-gray-200 transition-colors cursor-pointer"
               aria-label={
                 mobileOpen
                   ? (locale === "ko" ? "메뉴 닫기" : "Close menu")

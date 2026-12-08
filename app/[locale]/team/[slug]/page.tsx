@@ -208,27 +208,27 @@ export default async function TeamPage({
                         </span>
                       </div>
                     )}
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex flex-col items-center gap-2 flex-1">
-                        <TeamLogo logo={next.homeLogo} name={next.homeTeam} size={48} />
-                        <span className={`text-sm text-center font-semibold ${next.homeTeam === teamName ? "text-gray-900 font-bold" : "text-gray-600"}`}>
+                    <div className="flex items-center justify-between gap-3 sm:gap-4">
+                      <div className="flex flex-col items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
+                        <TeamLogo logo={next.homeLogo} name={next.homeTeam} size={40} />
+                        <span className={`text-xs sm:text-sm text-center font-semibold truncate w-full ${next.homeTeam === teamName ? "text-gray-900 font-bold" : "text-gray-600"}`}>
                           {next.homeTeam}
                         </span>
                       </div>
                       <div className="flex flex-col items-center gap-1 shrink-0">
                         {next.time && (
-                          <span className="text-lg font-black text-emerald-700">{next.time}</span>
+                          <span className="text-base sm:text-lg font-black text-emerald-700">{next.time}</span>
                         )}
                         {next.date && (
-                          <span className="text-xs text-gray-500">
+                          <span className="text-[11px] sm:text-xs text-gray-500">
                             {new Date(next.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "short", day: "numeric", weekday: "short" })}
                           </span>
                         )}
-                        {next.venue && <span className="text-[11px] text-gray-400 truncate max-w-32 text-center">{next.venue}</span>}
+                        {next.venue && <span className="text-[10px] sm:text-[11px] text-gray-400 truncate max-w-24 sm:max-w-32 text-center">{next.venue}</span>}
                       </div>
-                      <div className="flex flex-col items-center gap-2 flex-1">
-                        <TeamLogo logo={next.awayLogo} name={next.awayTeam} size={48} />
-                        <span className={`text-sm text-center font-semibold ${next.awayTeam === teamName ? "text-gray-900 font-bold" : "text-gray-600"}`}>
+                      <div className="flex flex-col items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
+                        <TeamLogo logo={next.awayLogo} name={next.awayTeam} size={40} />
+                        <span className={`text-xs sm:text-sm text-center font-semibold truncate w-full ${next.awayTeam === teamName ? "text-gray-900 font-bold" : "text-gray-600"}`}>
                           {next.awayTeam}
                         </span>
                       </div>
@@ -305,7 +305,7 @@ export default async function TeamPage({
                       <a
                         key={m.id}
                         href={`/${loc}/match/${m.id}`}
-                        className={`flex items-center justify-between px-5 py-3 no-underline hover:bg-gray-50 transition-colors ${idx < recentMatches.length - 1 ? "border-b border-gray-100" : ""}`}
+                        className={`flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 no-underline hover:bg-gray-50 transition-colors ${idx < recentMatches.length - 1 ? "border-b border-gray-100" : ""}`}
                       >
                         <div className="flex flex-col items-center gap-1 shrink-0 mr-3">
                           <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black ${FORM_BG[result] ?? "bg-gray-100 text-gray-500"}`}>
@@ -363,7 +363,7 @@ export default async function TeamPage({
                   {upcomingMatches.map((m, idx) => (
                     <div
                       key={m.id}
-                      className={`flex items-center justify-between px-5 py-3 ${idx < upcomingMatches.length - 1 ? "border-b border-gray-100" : ""}`}
+                      className={`flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 ${idx < upcomingMatches.length - 1 ? "border-b border-gray-100" : ""}`}
                     >
                       <div className="flex items-center gap-2 flex-1 min-w-0">
                         <TeamLogo logo={m.homeLogo} name={m.homeTeam} size={20} />

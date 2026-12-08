@@ -130,7 +130,7 @@ export default async function SearchPage({
               />
               <button
                 type="submit"
-                className="h-11 px-5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors shrink-0"
+                className="h-11 px-4 sm:px-5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors shrink-0"
               >
                 {tx.searchBtn}
               </button>

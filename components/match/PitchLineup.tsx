@@ -82,13 +82,13 @@ function PlayerDot({ player, inverted }: { player: CoreLineupPlayer; inverted?: 
   const nameBg = inverted ? "text-white" : "text-white";
 
   return (
-    <div className="flex flex-col items-center gap-0.5" style={{ width: 48 }}>
-      <div className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full ${bg} border ${border} flex items-center justify-center shadow-sm`}>
-        <span className={`text-[10px] sm:text-xs font-black ${text} tabular-nums`}>
+    <div className="flex flex-col items-center gap-0.5 w-10 sm:w-12">
+      <div className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full ${bg} border ${border} flex items-center justify-center shadow-sm`}>
+        <span className={`text-[9px] sm:text-xs font-black ${text} tabular-nums`}>
           {player.number ?? "–"}
         </span>
       </div>
-      <span className={`text-[9px] sm:text-[10px] font-semibold ${nameBg} leading-tight text-center truncate w-full drop-shadow-sm`}>
+      <span className={`text-[8px] sm:text-[10px] font-semibold ${nameBg} leading-tight text-center truncate w-full drop-shadow-sm`}>
         {player.name.split(" ").pop()}
       </span>
     </div>
@@ -102,14 +102,14 @@ export default function PitchLineup({ home, away, homeName, awayName }: PitchLin
   return (
     <div className="rounded-xl overflow-hidden border border-gray-200 shadow-sm">
       {/* Formation labels */}
-      <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 border-b border-gray-200">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-bold text-gray-900">{homeName}</span>
-          {home.formation && <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 rounded px-1.5 py-0.5">{home.formation}</span>}
+      <div className="flex items-center justify-between px-3 sm:px-4 py-2 sm:py-2.5 bg-gray-50 border-b border-gray-200">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <span className="text-xs sm:text-sm font-bold text-gray-900 truncate">{homeName}</span>
+          {home.formation && <span className="text-[10px] sm:text-xs font-semibold text-emerald-600 bg-emerald-50 rounded px-1 sm:px-1.5 py-0.5 shrink-0">{home.formation}</span>}
         </div>
-        <div className="flex items-center gap-2">
-          {away.formation && <span className="text-xs font-semibold text-blue-600 bg-blue-50 rounded px-1.5 py-0.5">{away.formation}</span>}
-          <span className="text-sm font-bold text-gray-900">{awayName}</span>
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          {away.formation && <span className="text-[10px] sm:text-xs font-semibold text-blue-600 bg-blue-50 rounded px-1 sm:px-1.5 py-0.5 shrink-0">{away.formation}</span>}
+          <span className="text-xs sm:text-sm font-bold text-gray-900 truncate">{awayName}</span>
         </div>
       </div>
 

@@ -141,13 +141,18 @@ export default async function PlayerDetailPage({
   if (!raw?.player) notFound();
 
   const player = raw.player;
-  const stats = raw.statistics ?? [];
-  // Find the primary club entry (not national team) — club teams have IDs in our registry,
-  // or fall back to the first entry with a domestic league (non-"Friendlies" / non-qualifier)
-  const primary =
-    stats.find((s) => s.team?.id && REGISTRY_BY_ID.has(s.team.id)) ??
-    stats.find((s) => s.league?.country && s.league.country !== "World") ??
-    stats[0];
+  const statsRaw = raw.statistics ?? [];
+  // Sort: registered club first, then domestic leagues, then international ("World")
+  const stats = [...statsRaw].sort((a, b) => {
+    const aClub = a.team?.id && REGISTRY_BY_ID.has(a.team.id) ? 0 : 1;
+    const bClub = b.team?.id && REGISTRY_BY_ID.has(b.team.id) ? 0 : 1;
+    if (aClub !== bClub) return aClub - bClub;
+    const aWorld = a.league?.country === "World" ? 1 : 0;
+    const bWorld = b.league?.country === "World" ? 1 : 0;
+    return aWorld - bWorld;
+  });
+  // Primary = first after sorting (club stats)
+  const primary = stats[0];
   const position = primary?.games?.position;
   const teamId = primary?.team?.id;
   const teamEntry = teamId ? REGISTRY_BY_ID.get(teamId) : undefined;
@@ -180,13 +185,13 @@ export default async function PlayerDetailPage({
     accent?: boolean;
   }) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 text-center">
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-3 sm:p-4 text-center">
         <div
-          className={`text-2xl font-black tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}
+          className={`text-xl sm:text-2xl font-black tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}
         >
           {value}
         </div>
-        <div className="text-xs text-gray-500 mt-1 font-medium">{label}</div>
+        <div className="text-[11px] sm:text-xs text-gray-500 mt-1 font-medium">{label}</div>
       </div>
     );
   }
@@ -300,7 +305,7 @@ export default async function PlayerDetailPage({
         </div>
 
         {/* Key stats */}
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <StatCard
             label={isKo ? "출전" : "Apps"}
             value={totalApps}
