@@ -11,6 +11,7 @@ import { CACHE_TTL, cacheTags } from "../cache";
 import { parseMatchCore } from "../match-core";
 import { unstable_cache } from "next/cache";
 import { FootballApiError, type FootballApiErrorKind, type FootballFetchOptions } from "./errors";
+import { fetchEnd, fetchHeaders, fetchMemoHit, fetchStart, errorClassesOf, netCodeOf } from "../transfer-log";
 
 // ---------------------------------------------------------------------------
 // KST date helper (UTC+9)
@@ -153,6 +154,7 @@ export class RealFootballProvider implements IFootballProvider {
     const dedupTtl = noStore ? DEDUP_TTL_SECONDS : revalidate;
     const cached = cacheGet<T>(url);
     if (cached !== undefined) {
+      fetchMemoHit(path); // log only, /transfers?team= and /teams?league= paths: no request sent
       return cached;
     }
 
@@ -173,6 +175,9 @@ export class RealFootballProvider implements IFootballProvider {
     };
 
     // ── 5-second hard timeout ─────────────────────────────────────────────────
+    // Log-only trace of this attempt (null for every path but /transfers?team= and /teams?league=).
+    // Every value a log line needs is computed in the callback given to fetchEnd, which runs guarded (transfer-log.ts).
+    const trace = fetchStart(path);
     const fetchPromise   = fetch(url, fetchOptions);
     const timeoutPromise = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error("TIMEOUT")), 5_000)
@@ -184,17 +189,27 @@ export class RealFootballProvider implements IFootballProvider {
     } catch (fetchErr) {
       if ((fetchErr as Error).message === "TIMEOUT") {
         console.warn("[real-provider] TIMEOUT (5s) for", path, "— returning empty shape");
+        fetchEnd(trace, () => ({ outcome: "timeout", requestNotAborted: true })); // log only
       } else {
         console.error("[real-provider] Network error for", path, fetchErr);
+        fetchEnd(trace, () => ({ outcome: "network", netCode: netCodeOf(fetchErr) })); // log only
       }
       return fail((fetchErr as Error).message === "TIMEOUT" ? "timeout" : "network");
     }
 
-    const text = await res.text();
+    fetchHeaders(trace, res);
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (bodyErr) {
+      fetchEnd(trace, () => ({ outcome: "body_error", netCode: netCodeOf(bodyErr) }));
+      throw bodyErr; // the same error object as before (log added only)
+    }
 
     // ── Rate limit handling ───────────────────────────────────────────────────
     if (!res.ok || res.status === 429) {
       const rateLimited = text.includes("rateLimit") || text.includes("Too many requests");
+      fetchEnd(trace, () => ({ outcome: rateLimited ? "rate_limit" : "http", bytes: Buffer.byteLength(text, "utf8") }));
       if (rateLimited) {
         console.warn("[real-provider] RATE LIMIT hit for", path, "— returning empty shape");
       } else {
@@ -207,6 +222,7 @@ export class RealFootballProvider implements IFootballProvider {
     try {
       json = JSON.parse(text) as T;
     } catch (parseErr) {
+      fetchEnd(trace, () => ({ outcome: "parse_json", bytes: Buffer.byteLength(text, "utf8") }));
       console.error("[real-provider] JSON parse failed for", path, parseErr);
       return fail("parse");
     }
@@ -222,6 +238,8 @@ export class RealFootballProvider implements IFootballProvider {
     if (hasErrors) {
       const errStr = JSON.stringify(errors);
       const rateLimited = errStr.includes("rateLimit") || errStr.includes("Too many");
+      // classes from the `errors` keys only (own allow-list keys); the message values are never read
+      fetchEnd(trace, () => ({ outcome: rateLimited ? "rate_limit" : "api_error", bytes: Buffer.byteLength(text, "utf8"), errorClass: errorClassesOf(errors) }));
       if (rateLimited) {
         console.warn("[real-provider] API rate-limit in body for", path, "— returning empty shape");
       } else {
@@ -236,6 +254,11 @@ export class RealFootballProvider implements IFootballProvider {
     // - params:  API가 수신한 쿼리 파라미터 (date/from/to 날짜가 KST인지 검증)
     // - first:   첫 번째 경기의 킥오프 datetime (어느 날 데이터인지 직접 확인)
     const j = json as Record<string, unknown>;
+    fetchEnd(trace, () => {
+      // both traced paths need an array `response` (fetchTeamTransfers / fetchLeagueTeams throw parse/"shape" otherwise)
+      const resp = j?.response;
+      return { outcome: Array.isArray(resp) ? "ok" : "shape", bytes: Buffer.byteLength(text, "utf8"), results: Array.isArray(resp) ? resp.length : null };
+    });
     const resultCount  = j?.results as number | undefined;
     const apiParams    = j?.parameters;
     const firstItem    = (j?.response as Record<string, unknown>[] | undefined)?.[0];
@@ -541,6 +564,48 @@ export class RealFootballProvider implements IFootballProvider {
     return normalizeFixtures(data?.response ?? [], season);
   }
 
+  async fetchTeamTransfers(teamId: number): Promise<unknown[]> {
+    const path = `/transfers?team=${teamId}`;
+    // noStore + throwOnError: no Data Cache entry for the raw body; failures throw.
+    const data = await this.apiFetch<{ response?: unknown }>(path, 0, undefined, true, true);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
+
+  async fetchLeagueTeams(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/teams?league=${leagueId}&season=${season}`;
+    // noStore + throwOnError, like fetchTeamTransfers: the caller caches the checked list.
+    const data = await this.apiFetch<{ response?: unknown }>(path, 0, undefined, true, true);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
+
+  // Squad (team page) — through the configured host and strictFetch: a failure throws and is not cached
+  // (this instance waits 30 s → 5 min before asking for that URL again), concurrent views share one request,
+  // and nothing is retried automatically. Added for redesign #27; the request/log code above is unchanged.
+  async fetchTeamSquad(teamId: number): Promise<unknown[]> {
+    const path = `/players/squads?team=${teamId}`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, CACHE_TTL.SQUAD, [`squad:${teamId}`]);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
+
+  async fetchTeamPlayersPage(teamId: number, season: number, page: number): Promise<{ response: unknown[]; paging: { current: number; total: number } }> {
+    const path = `/players?team=${teamId}&season=${season}&page=${page}`;
+    const data = await this.strictFetch<{ response?: unknown; paging?: { current?: unknown; total?: unknown } }>(path, CACHE_TTL.SQUAD, [`squad:${teamId}`]);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    const current = Number(data.paging?.current), total = Number(data.paging?.total);
+    // A missing / odd paging block ends the walk (no extra request is made on a guess).
+    return { response: data.response, paging: Number.isFinite(current) && Number.isFinite(total) ? { current, total } : { current: page, total: page } };
+  }
+
+  async fetchPlayerSeason(playerId: number, season: number): Promise<unknown | null> {
+    const path = `/players?id=${playerId}&season=${season}`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, 3600);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response[0] ?? null;
+  }
+
   async fetchHeadToHead(team1Id: number, team2Id: number): Promise<H2HData> {
     const data = await this.apiFetch<{ response: unknown[] }>(
       `/fixtures/headtohead?h2h=${team1Id}-${team2Id}&last=10`,
@@ -665,5 +730,19 @@ export class RealFootballProvider implements IFootballProvider {
     }
 
     return players;
+  }
+
+  async fetchTopScorers(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/players/topscorers?league=${leagueId}&season=${season}`;
+    const data = await this.apiFetch<{ response?: unknown }>(path, CACHE_TTL.STANDINGS);
+    if (!Array.isArray(data?.response)) return [];
+    return data.response;
+  }
+
+  async fetchTopAssists(leagueId: number, season: number): Promise<unknown[]> {
+    const path = `/players/topassists?league=${leagueId}&season=${season}`;
+    const data = await this.apiFetch<{ response?: unknown }>(path, CACHE_TTL.STANDINGS);
+    if (!Array.isArray(data?.response)) return [];
+    return data.response;
   }
 }

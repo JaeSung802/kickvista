@@ -16,7 +16,7 @@ export default function EmptyState({
   actionHref,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center text-center px-6 py-12 bg-white border border-gray-200 rounded-xl">
+    <div className="card flex flex-col items-center justify-center text-center px-6 py-12">
       <span className="text-5xl leading-none mb-4">{icon}</span>
       <h3 className="text-lg font-semibold text-gray-900 mb-2">{title}</h3>
       <p className="text-sm text-gray-500 max-w-xs leading-relaxed mb-6">{description}</p>

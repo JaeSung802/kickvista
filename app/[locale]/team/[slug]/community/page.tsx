@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
-import { buildMetadata } from "@/lib/seo/metadata";
+import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import { getServerUser } from "@/lib/auth";
 import { TEAM_REGISTRY, VALID_TEAM_SLUGS } from "@/lib/football/teamRegistry";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
@@ -12,7 +12,10 @@ import {
   canonicalLeagueUrl,
 } from "@/lib/football/slugs";
 import PostCard from "@/components/community/PostCard";
+import { isNewsBotPost } from "@/lib/community/newsbot";
 import AdSlot from "@/components/ads/AdSlot";
+import { PageHeader, btnPrimary, btnSecondary } from "@/components/ui/kv";
+import PostsLoadError from "@/components/community/PostsLoadError";
 import type { Metadata } from "next";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -24,8 +27,7 @@ type PostCategory =
   | "highlights"
   | "predictions"
   | "general"
-  | "notice"
-  | "worldcup-2026";
+  | "notice";
 
 type SortKey = "hot" | "latest" | "trending";
 
@@ -40,7 +42,6 @@ const CATEGORY_META: Record<
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",        color: "#06b6d4", bg: "rgba(6,182,212,0.1)",   border: "rgba(6,182,212,0.25)"   },
   "general":          { labelEn: "General",          labelKo: "일반",        color: "#8b949e", bg: "rgba(139,148,158,0.1)", border: "rgba(139,148,158,0.25)" },
   "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "#059669", bg: "rgba(22,163,74,0.08)",  border: "rgba(22,163,74,0.2)"    },
-  "worldcup-2026":    { labelEn: "2026 World Cup",   labelKo: "2026 월드컵", color: "#dc2626", bg: "#fef2f2",               border: "#fca5a5"                },
 };
 
 const ALL_CATEGORIES: PostCategory[] = [
@@ -61,7 +62,7 @@ export async function generateMetadata({
   if (!isValidLocale(locale)) return {};
   const internalSlug  = resolveTeamUrlSlug(slug);
   const entry         = TEAM_REGISTRY[internalSlug];
-  if (!entry) return {};
+  if (!entry) return notFoundMetadata(locale as Locale, "team");
   const loc           = locale as Locale;
   const name          = loc === "ko" ? entry.nameKo : entry.nameEn;
   const canonicalSlug = canonicalTeamUrl(internalSlug);
@@ -69,8 +70,8 @@ export async function generateMetadata({
     locale: loc,
     title:
       loc === "ko"
-        ? `${name} 팬 커뮤니티 — 토론 & 소식`
-        : `${name} Fan Community — Discussion & News`,
+        ? `${name} 팬 게시판`
+        : `${name} Fan Board`,
     description:
       loc === "ko"
         ? `${name} 팬들과 함께 경기 토론, 이적 뉴스, 전술 분석을 나눠보세요.`
@@ -114,12 +115,15 @@ export default async function TeamCommunityPage({
   const activeSort     = (sp.sort as SortKey | undefined) ?? "latest";
   const activePage     = Math.max(1, parseInt(sp.page ?? "1", 10));
 
-  const { posts, total, hasMore } = await getPostsByTeam(internalSlug, {
+  const postsResult = await getPostsByTeam(internalSlug, {
     category: activeCategory,
     sort: activeSort,
     page: activePage,
     limit: 20,
-  });
+  }).catch(() => ({ posts: [], total: 0, hasMore: false, failed: true as const }));
+  const { posts, total, hasMore } = postsResult;
+  // A failed read shows an error state in the list area — never "(0)" or "no posts yet".
+  const postsFailed = "failed" in postsResult && postsResult.failed === true;
 
   const pinnedPosts  = posts.filter((p) => p.isPinned);
   const regularPosts = posts.filter((p) => !p.isPinned);
@@ -139,154 +143,52 @@ export default async function TeamCommunityPage({
       <style>{`
         .kv-team-comm-hover:hover { background: #ecfdf5; }
       `}</style>
-      <main className="min-h-screen">
+      <main className="min-h-screen bg-gray-50">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pb-16 sm:px-6 lg:px-8">
+          <PageHeader
+            back={{ href: `/${loc}/team/${slug}`, label: isKo ? `${teamName} 팀 정보` : `${teamName} club page` }}
+            eyebrow={<a href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}`} className="hover:underline">{league.flag} {leagueName}</a>}
+            title={isKo ? `${teamName} 팬 게시판` : `${teamName} fan board`}
+            // Team filtering is not active (getPostsByTeam: the production table's team column is unconfirmed — WORKLOG #35),
+            // so say what the list really is instead of presenting every post as this club's.
+            description={isKo ? "팀별 분류는 아직 적용되지 않아, 지금은 커뮤니티 전체 글이 표시됩니다." : "Club filtering is not active yet — all community posts are shown."}
+            actions={<a href={writeHref} className={isLoggedIn ? btnPrimary : btnSecondary}>✏️ {isLoggedIn ? (isKo ? "글쓰기" : "Write") : (isKo ? "로그인하고 글쓰기" : "Sign in to write")}</a>}
+          />
 
-        {/* ── Team community hero ── */}
-        <div
-          style={{
-            backgroundColor: "#ffffff",
-            borderBottom: "1px solid #f3f4f6",
-          }}
-          className="py-10"
-        >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            {/* Breadcrumb */}
-            <nav style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, marginBottom: 14 }}>
-              <a href={`/${loc}/community`} style={{ color: "#6b7280", textDecoration: "none" }}>
-                {isKo ? "커뮤니티" : "Community"}
-              </a>
-              <span style={{ color: "#d1d5db" }}>›</span>
-              <a href={`/${loc}/team/${slug}`} style={{ color: "#6b7280", textDecoration: "none" }}>
-                {entry.flag} {teamName}
-              </a>
-              <span style={{ color: "#d1d5db" }}>›</span>
-              <span style={{ color: "#111827" }}>{isKo ? "팬 커뮤니티" : "Fan Community"}</span>
-            </nav>
-
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                {/* Team badge */}
-                <div
-                  style={{
-                    width: 64, height: 64, borderRadius: 16,
-                    background: "#ffffff", border: "1px solid #e5e7eb",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontSize: 36, flexShrink: 0,
-                  }}
-                >
-                  {entry.flag}
-                </div>
-                <div>
-                  <h1 style={{ color: "#111827", fontSize: 24, fontWeight: 900, margin: "0 0 4px" }}>
-                    {teamName}
-                  </h1>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <a
-                      href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}`}
-                      style={{ color: "#6b7280", fontSize: 13, textDecoration: "none" }}
-                    >
-                      {league.flag} {leagueName}
+          {/* Filters: category chips + sort (URL based) */}
+          <div className="flex flex-col gap-3">
+            <nav aria-label={isKo ? "카테고리" : "Categories"} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" style={{ scrollbarWidth: "none" }}>
+              <div className="flex min-w-max gap-2">
+                <a href={`/${loc}/team/${slug}/community${activeSort !== "latest" ? `?sort=${activeSort}` : ""}`} aria-current={!activeCategory ? "page" : undefined}
+                  className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1.5 text-xs font-semibold no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${!activeCategory ? "border-emerald-600 bg-emerald-600 text-white" : "border-gray-200 bg-white text-gray-600 hover:border-emerald-300"}`}>
+                  {isKo ? "전체" : "All"}
+                </a>
+                {ALL_CATEGORIES.map((cat) => {
+                  const meta = CATEGORY_META[cat] ?? CATEGORY_META["general"];
+                  const isActive = activeCategory === cat;
+                  return (
+                    <a key={cat} href={`/${loc}/team/${slug}/community?category=${cat}${activeSort !== "latest" ? `&sort=${activeSort}` : ""}`} aria-current={isActive ? "page" : undefined}
+                      className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1.5 text-xs font-semibold no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${isActive ? "" : "border-gray-200 bg-white text-gray-600 hover:border-emerald-300"}`}
+                      style={isActive ? { backgroundColor: meta.bg, color: meta.color, borderColor: meta.border } : undefined}>
+                      {isKo ? meta.labelKo : meta.labelEn}
                     </a>
-                    <span style={{ color: "#d1d5db" }}>·</span>
-                    <a
-                      href={`/${loc}/team/${slug}`}
-                      style={{ color: "#059669", fontSize: 13, textDecoration: "none" }}
-                    >
-                      {isKo ? "클럽 정보 →" : "Club page →"}
-                    </a>
-                  </div>
-                </div>
+                  );
+                })}
               </div>
-
-              <a
-                href={writeHref}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 8,
-                  padding: "10px 22px",
-                  backgroundColor: isLoggedIn ? "#059669" : "rgba(34,197,94,0.1)",
-                  color: isLoggedIn ? "#ffffff" : "#059669",
-                  fontSize: 14, fontWeight: 700, borderRadius: 10, textDecoration: "none",
-                  border: isLoggedIn ? "none" : "1px solid rgba(34,197,94,0.25)",
-                  boxShadow: isLoggedIn ? "0 0 16px rgba(34,197,94,0.2)" : "none",
-                }}
-              >
-                ✏️ {isKo ? "글쓰기" : "Write Post"}
-              </a>
-            </div>
-          </div>
-        </div>
-
-        {/* Top ad */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-          <AdSlot slotId={`team-${slug}-comm-top`} size="leaderboard" />
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 flex flex-col gap-6">
-
-          {/* Filter row */}
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {/* Category filter */}
-            <div style={{ display: "flex", gap: 6, overflowX: "auto", scrollbarWidth: "none", paddingBottom: 2 }}>
-              <a
-                href={`/${loc}/team/${slug}/community`}
-                style={{
-                  padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700,
-                  textDecoration: "none", flexShrink: 0,
-                  backgroundColor: !activeCategory ? "#059669" : "transparent",
-                  color: !activeCategory ? "#ffffff" : "#6b7280",
-                  border: !activeCategory ? "none" : "1px solid #e5e7eb",
-                }}
-              >
-                {isKo ? "전체" : "All"}
-              </a>
-              {ALL_CATEGORIES.map((cat) => {
-                const meta = CATEGORY_META[cat] ?? CATEGORY_META["general"];
-                const isActive = activeCategory === cat;
-                return (
-                  <a
-                    key={cat}
-                    href={`/${loc}/team/${slug}/community?category=${cat}${activeSort !== "latest" ? `&sort=${activeSort}` : ""}`}
-                    style={{
-                      padding: "6px 14px", borderRadius: 8, fontSize: 13, fontWeight: 600,
-                      textDecoration: "none", flexShrink: 0,
-                      backgroundColor: isActive ? meta.bg : "transparent",
-                      color: isActive ? meta.color : "#6b7280",
-                      border: isActive ? `1px solid ${meta.border}` : "1px solid #e5e7eb",
-                    }}
-                  >
-                    {isKo ? meta.labelKo : meta.labelEn}
-                  </a>
-                );
-              })}
-            </div>
-
-            {/* Sort tabs */}
-            <div style={{ display: "flex", gap: 4 }}>
+            </nav>
+            <nav aria-label={isKo ? "정렬" : "Sort"} className="flex gap-1">
               {sortOptions.map((opt) => {
                 const isActive = activeSort === opt.key;
-                const base = activeCategory
-                  ? `?category=${activeCategory}&sort=${opt.key}`
-                  : `?sort=${opt.key}`;
-                const href = opt.key === "latest" && !activeCategory
-                  ? `/${loc}/team/${slug}/community`
-                  : `/${loc}/team/${slug}/community${base}`;
+                const base = activeCategory ? `?category=${activeCategory}&sort=${opt.key}` : `?sort=${opt.key}`;
+                const href = opt.key === "latest" ? `/${loc}/team/${slug}/community${activeCategory ? `?category=${activeCategory}` : ""}` : `/${loc}/team/${slug}/community${base}`;
                 return (
-                  <a
-                    key={opt.key}
-                    href={href}
-                    style={{
-                      padding: "5px 14px", borderRadius: 7, fontSize: 12, fontWeight: 700,
-                      textDecoration: "none",
-                      backgroundColor: isActive ? "rgba(34,197,94,0.1)" : "transparent",
-                      color: isActive ? "#059669" : "#6b7280",
-                      border: isActive ? "1px solid rgba(34,197,94,0.25)" : "1px solid #f3f4f6",
-                    }}
-                  >
+                  <a key={opt.key} href={href} aria-current={isActive ? "page" : undefined}
+                    className={`rounded-md px-3 py-1 text-xs font-bold no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${isActive ? "bg-emerald-50 text-emerald-700" : "text-gray-500 hover:text-gray-800"}`}>
                     {opt.label}
                   </a>
                 );
               })}
-            </div>
+            </nav>
           </div>
 
           {/* Pinned posts */}
@@ -298,13 +200,14 @@ export default async function TeamCommunityPage({
                   {isKo ? "📌 고정 게시글" : "📌 Pinned"}
                 </h2>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div className="card overflow-hidden divide-y divide-gray-100">
                 {pinnedPosts.map((post) => {
                   const meta = CATEGORY_META[post.category] ?? CATEGORY_META["general"];
                   return (
                     <PostCard
                       key={post.id}
                       href={`/${loc}/community/post/${post.id}`}
+                      aiSummary={isNewsBotPost(post)}
                       title={post.title}
                       preview={post.preview}
                       timeAgo={post.timeAgo}
@@ -332,12 +235,14 @@ export default async function TeamCommunityPage({
               <h2 style={{ color: "#111827", fontSize: 16, fontWeight: 800, margin: 0 }}>
                 {activeCategory
                   ? (isKo ? (CATEGORY_META[activeCategory] ?? CATEGORY_META["general"]).labelKo : (CATEGORY_META[activeCategory] ?? CATEGORY_META["general"]).labelEn)
-                  : (isKo ? `${teamName} 게시글` : `${teamName} Posts`)}
-                <span style={{ color: "#6b7280", fontSize: 13, fontWeight: 400, marginLeft: 8 }}>({total})</span>
+                  : (isKo ? "커뮤니티 전체 글" : "All community posts")}
+                {!postsFailed && <span style={{ color: "#6b7280", fontSize: 13, fontWeight: 400, marginLeft: 8 }}>({total})</span>}
               </h2>
             </div>
 
-            {regularPosts.length === 0 ? (
+            {postsFailed ? (
+              <PostsLoadError isKo={isKo} retryHref={`/${loc}/team/${slug}/community${activeCategory || activeSort !== "latest" ? `?${new URLSearchParams({ ...(activeCategory ? { category: activeCategory } : {}), ...(activeSort !== "latest" ? { sort: activeSort } : {}) })}` : ""}`} compact={false} />
+            ) : regularPosts.length === 0 ? (
               <div
                 style={{
                   backgroundColor: "#ffffff", border: "1px solid #e5e7eb",
@@ -365,13 +270,14 @@ export default async function TeamCommunityPage({
                 )}
               </div>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div className="card overflow-hidden divide-y divide-gray-100">
                 {regularPosts.map((post) => {
                   const meta = CATEGORY_META[post.category] ?? CATEGORY_META["general"];
                   return (
                     <PostCard
                       key={post.id}
                       href={`/${loc}/community/post/${post.id}`}
+                      aiSummary={isNewsBotPost(post)}
                       title={post.title}
                       preview={post.preview}
                       timeAgo={post.timeAgo}
@@ -429,6 +335,8 @@ export default async function TeamCommunityPage({
               )}
             </div>
           )}
+          {/* Ad: below the list (never between the header/filters and the posts) */}
+          <AdSlot slotId={`team-${slug}-comm-bottom`} size="leaderboard" />
         </div>
       </main>
     </>

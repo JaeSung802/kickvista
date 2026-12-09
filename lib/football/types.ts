@@ -205,6 +205,22 @@ export interface FixturePlayerStats {
   redCard: boolean;
 }
 
+/** Normalised top scorer / assist entry for league stats pages */
+export interface TopPlayerEntry {
+  playerId: number;
+  playerName: string;
+  playerPhoto: string;
+  teamId: number;
+  teamName: string;
+  teamLogo: string;
+  nationality: string;
+  position: string;
+  goals: number;
+  assists: number;
+  appearances: number;
+  rating: number | null;
+}
+
 export interface Player {
   id: number;
   name: string;

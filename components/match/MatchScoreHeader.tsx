@@ -8,6 +8,7 @@
 import type { Locale } from "@/lib/i18n";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import type { MatchStatusInfo } from "@/lib/match/status";
+import type { ScorerLine } from "@/lib/match/scorers";
 
 interface MatchScoreHeaderProps {
   locale: Locale;
@@ -23,14 +24,17 @@ interface MatchScoreHeaderProps {
   round?: string;
   venue?: string;
   status: MatchStatusInfo;
+  /** Goal scorers from the already-loaded match events; omitted when there are none. */
+  scorers?: { home: ScorerLine[]; away: ScorerLine[] };
 }
 
 export default function MatchScoreHeader({
   locale, homeTeamName, awayTeamName, homeLogo, awayLogo, homeScore, awayScore,
-  homeScoreHT, awayScoreHT, leagueName, round, venue, status,
+  homeScoreHT, awayScoreHT, leagueName, round, venue, status, scorers,
 }: MatchScoreHeaderProps) {
   const isKo = locale === "ko";
   const hasScore = status.showScore && homeScore !== undefined && awayScore !== undefined;
+  const showScorers = hasScore && !!scorers && scorers.home.length + scorers.away.length > 0;
 
   return (
     <div className="bg-white border-b border-gray-200" data-match-header="">
@@ -44,7 +48,8 @@ export default function MatchScoreHeader({
           {round && <><span className="text-gray-300">·</span><span>{round}</span></>}
         </div>
 
-        <div className="flex items-start justify-between gap-2">
+        {/* Kept to max-w-lg so on wide screens the team names stay next to the score (as on phones). */}
+        <div className="mx-auto flex w-full max-w-lg items-start justify-between gap-2" data-match-teams="">
           <TeamSide name={homeTeamName} logo={homeLogo} />
 
           <div className="flex flex-col items-center gap-2 shrink-0 pt-2" data-match-status={status.kind}>
@@ -54,7 +59,7 @@ export default function MatchScoreHeader({
                 {status.label}
               </span>
             )}
-            <div className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-5 py-3" data-match-score={hasScore ? "" : undefined}>
+            <div className="card flex items-center gap-1.5 px-5 py-3" data-match-score={hasScore ? "" : undefined}>
               {hasScore ? (
                 <>
                   <span className="text-4xl font-black leading-none text-gray-900 tabular-nums">{homeScore}</span>
@@ -78,9 +83,32 @@ export default function MatchScoreHeader({
           <TeamSide name={awayTeamName} logo={awayLogo} />
         </div>
 
+        {showScorers && (
+          <section aria-label={isKo ? "득점" : "Goals"} data-match-scorers="" className="mx-auto mt-4 grid w-full max-w-lg grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 text-xs text-gray-600">
+            <ScorerList lines={scorers!.home} align="right" isKo={isKo} team={homeTeamName} />
+            <span aria-hidden="true" className="pt-0.5 text-gray-300">⚽</span>
+            <ScorerList lines={scorers!.away} align="left" isKo={isKo} team={awayTeamName} />
+          </section>
+        )}
+
         {venue && <p className="mt-4 text-center text-xs text-gray-400">📍 {venue}</p>}
       </div>
     </div>
+  );
+}
+
+function ScorerList({ lines, align, isKo, team }: { lines: ScorerLine[]; align: "left" | "right"; isKo: boolean; team: string }) {
+  const tag = (k: ScorerLine["kind"]) => (k === "penalty" ? (isKo ? " (PK)" : " (pen)") : k === "own-goal" ? (isKo ? " (자책골)" : " (OG)") : "");
+  return (
+    <ul aria-label={team} className={`min-w-0 space-y-1 ${align === "right" ? "text-right" : "text-left"}`}>
+      {lines.map((l) => (
+        <li key={`${l.player}|${l.kind}`} className="break-words leading-snug">
+          <span className="font-medium text-gray-700">{l.player}</span>
+          <span className="text-gray-500">{tag(l.kind)}</span>{" "}
+          <span className="whitespace-nowrap tabular-nums text-gray-500">{l.minutes.join(", ")}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

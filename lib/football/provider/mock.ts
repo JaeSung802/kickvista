@@ -1,6 +1,8 @@
 import type { Fixture, Standings, MatchDetail, Team, H2HData, TeamStatistics, FixturePlayerStats } from "../types";
 import type { IFootballProvider } from "./types";
 import { MOCK_FIXTURES, MOCK_STANDINGS } from "../mock-data";
+import { mockTeamTransfers } from "../mock-transfers";
+import { TEAMS_BY_LEAGUE } from "../teamRegistry";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, FINISHED_STATUSES } from "../constants";
 
 const FINISHED_SET = new Set(FINISHED_STATUSES);
@@ -107,6 +109,39 @@ export class MockFootballProvider implements IFootballProvider {
   async fetchFixturePlayers(_fixtureId: number): Promise<FixturePlayerStats[]> {
     return [];
   }
+
+  // Local test data only (shown solely when FOOTBALL_MOCK_MODE=true outside Vercel — see transfers-query.ts).
+  async fetchTeamTransfers(teamId: number): Promise<unknown[]> {
+    return mockTeamTransfers(teamId);
+  }
+
+  // Local test data only: the registry's teams for the league, whatever the season (not a real season's team list).
+  async fetchLeagueTeams(leagueId: number): Promise<unknown[]> {
+    const league = SUPPORTED_LEAGUES.find((l) => l.id === leagueId);
+    return (league ? TEAMS_BY_LEAGUE[league.slug] ?? [] : []).map((t) => ({ team: { id: t.id, name: t.nameEn, logo: `https://media.api-sports.io/football/teams/${t.id}.png` } }));
+  }
+
+  // No squad data in mock mode: the fixed MOCK_SQUADS lists are not presented as a current squad (redesign #27).
+  async fetchTeamSquad(): Promise<unknown[]> {
+    return [];
+  }
+
+  async fetchTeamPlayersPage(): Promise<{ response: unknown[]; paging: { current: number; total: number } }> {
+    return { response: [], paging: { current: 1, total: 1 } };
+  }
+
+  async fetchPlayerSeason(): Promise<unknown | null> {
+    return null;
+  }
+
+  async fetchTopScorers(): Promise<unknown[]> {
+    return [];
+  }
+
+  async fetchTopAssists(): Promise<unknown[]> {
+    return [];
+  }
+
 }
 
 // Re-export LEAGUE_BY_SLUG so consumers can resolve slugs without importing constants directly

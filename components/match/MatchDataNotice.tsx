@@ -35,9 +35,8 @@ export default function MatchDataNotice({ locale, section, phase }: { locale: Lo
   return (
     <section
       data-match-nodata={section}
-      className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-6 py-10 text-center"
+      className="card flex flex-col items-center gap-2 px-6 py-10 text-center"
     >
-      <span className="text-2xl" aria-hidden="true">📋</span>
       <p className="text-[13px] text-gray-500">{TEXT[section][phase][locale === "ko" ? 0 : 1]}</p>
     </section>
   );

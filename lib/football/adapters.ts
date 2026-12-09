@@ -36,11 +36,14 @@ export interface MatchViewModel {
   status: "live" | "upcoming" | "finished" | "postponed" | "cancelled";
   time?: string;       // "HH:MM" local kick-off time for upcoming matches
   minute?: number;     // elapsed minute for live matches
+  /** How a finished match ended (provider status FT / AET / PEN); unset unless status is "finished". */
+  finishKind?: "FT" | "AET" | "PEN";
   league: string;      // display name
   leagueSlug: string;  // e.g. "premier-league" — for routing and grouping
   leagueFlag: string;  // flag emoji
   venue?: string;
   date?: string;       // ISO date string (YYYY-MM-DD) for grouping by date
+  round?: string;      // e.g. "Regular Season - 15", "Matchday 28"
 }
 
 /**
@@ -79,11 +82,15 @@ export function fixtureToMatch(
     status,
     time: status === "upcoming" ? kickOffTime : undefined,
     minute: fixture.minute,
+    ...(status === "finished" && (fixture.status === "FT" || fixture.status === "AET" || fixture.status === "PEN")
+      ? { finishKind: fixture.status }
+      : {}),
     league: locale === "ko" ? league.nameKo : league.name,
     leagueSlug: fixture.leagueSlug,
     leagueFlag: league.flag,
     venue: fixture.venue,
     date: fixture.date ? fixtureDateKey(fixture.date) : undefined,
+    round: fixture.round || undefined,
   };
 }
 

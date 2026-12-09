@@ -45,14 +45,15 @@
   --color-brand-navy:    var(--brand-navy);
   --color-brand-emerald: var(--brand-emerald);
   --color-brand-gold:    var(--brand-gold);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   --font-mono: var(--font-geist-mono);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -67,10 +68,14 @@ body {
 .section-sep-card { border-bottom: 1px solid var(--card-border-subtle); }
 
 /* ── Card utilities ─────────────────────────────────────────────── */
-.card {
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 12px;
+/* Flat app-style surface: hairline edge instead of border + shadow.
+   In the components layer so utilities (hover:bg-*, rounded-*, p-*) on the same element still win. */
+@layer components {
+  .card {
+    background: var(--card-bg);
+    border-radius: 16px;
+    box-shadow: 0 0 0 1px rgb(17 24 39 / 0.06);
+  }
 }
 .card-header {
   background: #f9fafb;

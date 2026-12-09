@@ -29,7 +29,7 @@ export default function MatchFactsPanel({ locale, leagueName, round, kickoffKST,
 
   return (
     <div className="flex flex-col gap-4" data-match-facts="">
-      <section className="rounded-xl border border-gray-200 bg-white p-4">
+      <section className="card p-4">
         <h3 className="mb-3 text-sm font-bold text-gray-900">{isKo ? "경기 정보" : "Match info"}</h3>
         <dl className="flex flex-col gap-2.5">
           {rows.map(([label, value]) => (

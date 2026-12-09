@@ -41,7 +41,6 @@ export default function WritePostButton({ locale }: WritePostButtonProps) {
         (e.currentTarget as HTMLAnchorElement).style.transform = "translateY(0)";
       }}
     >
-      <span style={{ fontSize: "15px", lineHeight: 1 }}>✏️</span>
       {locale === "ko" ? "글쓰기" : "Write Post"}
     </Link>
   );

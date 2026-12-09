@@ -3,12 +3,10 @@ import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import AnalysisCard from "@/components/analysis/AnalysisCard";
 import AdBanner from "@/components/ads/AdBanner";
-import { listAnalyses } from "@/lib/analysis/db";
-import { getFootballProvider } from "@/lib/football/provider";
-import { SUPPORTED_LEAGUES, currentFootballSeason } from "@/lib/football/constants";
-import { buildSlug } from "@/lib/ai-analysis";
+import { listAnalyses, AnalysesReadError } from "@/lib/analysis/db";
 import type { MatchAnalysis } from "@/lib/ai-analysis";
-import type { League } from "@/lib/football/types";
+import { PageHeader, StateBox, btnSecondary } from "@/components/ui/kv";
+import { SparkleIcon } from "@/components/ui/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -22,117 +20,13 @@ export async function generateMetadata({
   const loc = locale as Locale;
   return buildMetadata({
     locale: loc,
-    title: loc === "ko" ? "AI 경기 분석 & 인사이트" : "AI Match Analysis & Insights",
+    title: loc === "ko" ? "AI 경기 분석" : "AI Match Analysis",
     description:
       loc === "ko"
         ? "AI가 분석한 프리미어리그, 라리가, 분데스리가, 세리에 A 경기 인사이트 및 전술 분석."
         : "AI-powered match previews, tactical breakdowns and data insights for Premier League, La Liga, Bundesliga, Serie A and more.",
     path: "/analysis",
   });
-}
-
-// ─── Real fixture fallback (when DB has no analyses yet) ──────────────────────
-
-function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-async function getRealFixtureCards(locale: Locale): Promise<MatchAnalysis[]> {
-  const provider = getFootballProvider();
-  const season = currentFootballSeason();
-  const isKo = locale === "ko";
-  const results: MatchAnalysis[] = [];
-
-  await Promise.all(
-    SUPPORTED_LEAGUES.slice(0, 5).map(async (league: League) => {
-      try {
-        const [upcomingR, recentR] = await Promise.allSettled([
-          provider.fetchFixturesNext(league.id, season, 2),
-          provider.fetchFixturesLast(league.id, season, 2),
-        ]);
-        const upcoming = upcomingR.status === "fulfilled" ? upcomingR.value : [];
-        const recent   = recentR.status   === "fulfilled" ? recentR.value   : [];
-
-        const leagueName = isKo ? league.nameKo : league.name;
-
-        for (const f of upcoming) {
-          const home = f.homeTeam.name;
-          const away = f.awayTeam.name;
-          const matchDate = new Date(f.date).toLocaleDateString(
-            isKo ? "ko-KR" : "en-GB",
-            { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }
-          );
-          results.push({
-            id: `fixture-preview-${f.id}`,
-            fixtureId: f.id,
-            type: "preview",
-            locale,
-            title: isKo ? `${home} vs ${away} 프리뷰` : `${home} vs ${away} Match Preview`,
-            slug: buildSlug(home, away, f.date, "preview"),
-            summary: isKo
-              ? `${leagueName} 경기 — ${matchDate}. AI 분석은 킥오프 24시간 전 자동으로 생성됩니다.`
-              : `${leagueName} fixture on ${matchDate}. AI analysis is generated automatically 24 hours before kick-off.`,
-            insight: "",
-            prediction: undefined,
-            keyFactors: [
-              { icon: "🏟️", label: "League", labelKo: "리그", value: league.name, valueKo: league.nameKo },
-              { icon: "📅", label: "Kick-off", labelKo: "킥오프", value: matchDate, valueKo: matchDate },
-            ],
-            tips: [],
-            aiModel: "KickVista AI",
-            generatedAt: f.date,
-            disclaimer: isKo
-              ? "AI 분석은 오락 목적으로만 제공됩니다. 과거 성과는 미래 결과를 보장하지 않습니다."
-              : "AI predictions are for entertainment purposes only. Past performance does not guarantee future results.",
-            isAiGenerated: false,
-          });
-        }
-
-        for (const f of recent) {
-          const home = f.homeTeam.name;
-          const away = f.awayTeam.name;
-          const score = `${f.homeScore ?? 0}–${f.awayScore ?? 0}`;
-          const matchDate = new Date(f.date).toLocaleDateString(
-            isKo ? "ko-KR" : "en-GB",
-            { month: "long", day: "numeric" }
-          );
-          results.push({
-            id: `fixture-recap-${f.id}`,
-            fixtureId: f.id,
-            type: "recap",
-            locale,
-            title: isKo
-              ? `${home} ${score} ${away} — 경기 리캡`
-              : `${home} ${score} ${away} — Match Recap`,
-            slug: buildSlug(home, away, f.date, "recap"),
-            summary: isKo
-              ? `${leagueName} — ${matchDate}. AI 리캡이 생성되는 중입니다. 잠시 후 다시 확인하세요.`
-              : `${leagueName} — ${matchDate}. AI recap is being generated. Check back shortly.`,
-            insight: "",
-            prediction: undefined,
-            keyFactors: [
-              { icon: "📊", label: "Final Score", labelKo: "최종 스코어", value: score, valueKo: score },
-              { icon: "🏟️", label: "League", labelKo: "리그", value: league.name, valueKo: league.nameKo },
-            ],
-            tips: [],
-            aiModel: "KickVista AI",
-            generatedAt: f.date,
-            disclaimer: isKo
-              ? "AI 분석은 오락 목적으로만 제공됩니다. 과거 성과는 미래 결과를 보장하지 않습니다."
-              : "AI predictions are for entertainment purposes only. Past performance does not guarantee future results.",
-            isAiGenerated: false,
-          });
-        }
-      } catch {
-        // Skip leagues that fail silently
-      }
-    })
-  );
-
-  return results.slice(0, 12);
 }
 
 // ─── Supported leagues info ───────────────────────────────────────────────────
@@ -162,13 +56,15 @@ export default async function AnalysisListPage({
   const isKo = loc === "ko";
   const activeType = typeParam === "preview" || typeParam === "recap" ? typeParam : undefined;
 
-  // Load from DB; fall back to real fixture cards if empty
-  let analyses: MatchAnalysis[] = await listAnalyses(loc, activeType, 12);
-  const fromDb = analyses.length > 0;
-
-  if (!fromDb) {
-    const real = await getRealFixtureCards(loc);
-    analyses = activeType ? real.filter((a) => a.type === activeType) : real;
+  // Published analyses only. (The old fallback built "analysis" cards from fixtures — "preview", "recap being
+  // generated" — that were not analyses, cost 10 API requests per view, and used mock fixtures without a key.)
+  let analyses: MatchAnalysis[] = [];
+  let readState: "ok" | "unavailable" | "failed" = "ok";
+  try {
+    analyses = await listAnalyses(loc, activeType, 12);
+  } catch (err) {
+    if (!(err instanceof AnalysesReadError)) throw err; // a code error → error boundary
+    readState = err.reason === "analyses_unavailable" ? "unavailable" : "failed";
   }
 
   const labels = {
@@ -176,7 +72,7 @@ export default async function AnalysisListPage({
       pageTitle:    "AI Match Analysis",
       pageSubtitle: "Data-driven insights for every major league fixture",
       poweredBy:    "KickVista AI",
-      countBadge:   (n: number) => `${n} analyses`,
+      countBadge:   (n: number) => `${n} published`,
       filterAll:     "All",
       filterPreview: "Previews",
       filterRecap:   "Recaps",
@@ -194,7 +90,7 @@ export default async function AnalysisListPage({
       pageTitle:    "AI 경기 분석",
       pageSubtitle: "주요 리그 모든 경기를 위한 데이터 기반 인사이트",
       poweredBy:    "KickVista AI",
-      countBadge:   (n: number) => `${n}개 분석`,
+      countBadge:   (n: number) => `${n}개 공개`,
       filterAll:     "전체",
       filterPreview: "프리뷰",
       filterRecap:   "리캡",
@@ -219,39 +115,23 @@ export default async function AnalysisListPage({
   ];
 
   return (
-    <main className="bg-gray-50 min-h-screen">
-      {/* ── Page hero ── */}
-      <div className="bg-white border-b border-gray-200 py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col items-center text-center gap-3">
-            <span className="inline-flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1 text-xs font-bold text-emerald-700">
-              ✨ {t.poweredBy}
-            </span>
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-black text-gray-900 leading-tight">{t.pageTitle}</h1>
-              <span className="shrink-0 mt-1.5 px-2.5 py-0.5 bg-emerald-600 text-white text-xs font-bold rounded-full">
-                {t.countBadge(analyses.length)}
-              </span>
-            </div>
-            <p className="text-gray-500 text-sm max-w-md">{t.pageSubtitle}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <AdBanner slot="analysis" />
-      </div>
-
+    <main className="bg-gray-100 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
+        <PageHeader
+          eyebrow={<span className="inline-flex items-center gap-1"><SparkleIcon className="h-3.5 w-3.5" />{t.poweredBy}</span>}
+          title={<span className="inline-flex flex-wrap items-center gap-2">{t.pageTitle}{analyses.length > 0 && <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">{t.countBadge(analyses.length)}</span>}</span>}
+          description={t.pageSubtitle}
+        />
         {/* Filter tabs + section title */}
-        <div className="flex items-center justify-between flex-wrap gap-4 mb-8">
-          <h2 className="text-xl font-extrabold text-gray-900">{t.latestAnalyses}</h2>
+        <div className="flex items-center justify-between flex-wrap gap-4 mb-6">
+          <h2 className="text-lg font-bold text-gray-900">{t.latestAnalyses}</h2>
           <div className="flex items-center gap-1 flex-wrap bg-white border border-gray-200 rounded-lg p-1">
             {filterTabs.map((tab) => (
               <a
                 key={tab.href}
                 href={tab.href}
-                className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors ${
+                aria-current={tab.active ? "page" : undefined}
+                className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                   tab.active
                     ? "bg-emerald-600 text-white"
                     : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
@@ -264,12 +144,17 @@ export default async function AnalysisListPage({
         </div>
 
         {/* Analysis grid */}
-        {analyses.length === 0 ? (
-          <div className="py-20 text-center">
-            <p className="text-gray-400 text-sm">
-              {isKo ? "아직 분석이 없습니다." : "No analyses yet."}
-            </p>
-          </div>
+        {readState !== "ok" ? (
+          <StateBox kind={readState === "unavailable" ? "unavailable" : "error"}
+            title={readState === "unavailable" ? (isKo ? "지금은 AI 분석을 제공할 수 없습니다" : "AI analyses are not available right now") : (isKo ? "AI 분석을 불러오지 못했습니다" : "Could not load AI analyses")}
+            action={readState === "failed" ? <a href={`/${loc}/analysis${activeType ? `?type=${activeType}` : ""}`} className={btnSecondary}>{isKo ? "다시 시도" : "Try again"}</a> : undefined}>
+            {isKo ? "경기 일정과 결과는 리그 화면에서 계속 볼 수 있습니다." : "Fixtures and results are still on the league pages."}
+          </StateBox>
+        ) : analyses.length === 0 ? (
+          <StateBox kind="empty" title={isKo ? "아직 공개된 AI 분석이 없습니다" : "No AI analyses published yet"}
+            action={<a href={`/${loc}/leagues`} className={btnSecondary}>{isKo ? "리그별 경기 보기" : "Browse matches by league"}</a>}>
+            {isKo ? "분석이 공개되면 이곳에 표시됩니다. 경기 일정과 결과는 리그 화면에서 볼 수 있습니다." : "Analyses appear here once published. Fixtures and results are on the league pages."}
+          </StateBox>
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
@@ -324,47 +209,27 @@ export default async function AnalysisListPage({
         )}
 
         {/* About KickVista AI */}
-        <section className="mt-16 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-          <div className="flex items-center gap-2.5 px-7 py-5 border-b border-gray-100 bg-gray-50">
-            <span className="text-xl">✨</span>
-            <h2 className="text-lg font-extrabold text-gray-900">{t.aboutTitle}</h2>
+        <section className="card mt-16 overflow-hidden">
+          <div className="flex items-center gap-2.5 px-7 py-5 border-b border-gray-100">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><SparkleIcon /></span>
+            <h2 className="text-[17px] font-bold tracking-tight text-gray-900">{t.aboutTitle}</h2>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-gray-100">
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100">
             <div className="p-7">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🧠</span>
-                <h3 className="text-sm font-bold text-gray-800">{t.howItWorksTitle}</h3>
+              <div className="mb-3">
+                <h3 className="text-sm font-bold text-gray-900">{t.howItWorksTitle}</h3>
               </div>
               <p className="text-xs text-gray-500 leading-relaxed">{t.howItWorksDesc}</p>
             </div>
             <div className="p-7">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🏆</span>
-                <h3 className="text-sm font-bold text-gray-800">{t.supportedLeagues}</h3>
+              <div className="mb-3">
+                <h3 className="text-sm font-bold text-gray-900">{t.supportedLeagues}</h3>
               </div>
               <div className="flex flex-col gap-1.5">
                 {ABOUT_LEAGUES.map((league) => (
                   <div key={league.en} className="flex items-center gap-2">
                     <span className="text-sm">{league.flag}</span>
                     <span className="text-xs text-gray-500">{isKo ? league.ko : league.en}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="p-7">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🕐</span>
-                <h3 className="text-sm font-bold text-gray-800">{t.updateSchedule}</h3>
-              </div>
-              <div className="flex flex-col gap-2.5">
-                {[
-                  { icon: "🔮", text: t.updatePreview },
-                  { icon: "📊", text: t.updateRecap },
-                  { icon: "⚡", text: t.updateLive },
-                ].map((item) => (
-                  <div key={item.text} className="flex items-start gap-2">
-                    <span className="text-sm shrink-0">{item.icon}</span>
-                    <span className="text-xs text-gray-500 leading-relaxed">{item.text}</span>
                   </div>
                 ))}
               </div>

@@ -235,7 +235,7 @@ export default function StandingsTabs({ standingsData, locale }: StandingsTabsPr
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="card overflow-hidden">
         {activeRows.length > 0 ? (
           <StandingsTable key={activeKey} rows={activeRows} locale={locale} />
         ) : (

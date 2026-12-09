@@ -1,6 +1,7 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { logSupabaseFailure, readFailure } from "@/lib/supabase/errors";
+import { createClient, createPublicClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { getServerRole, isAdmin, canModerate } from "@/lib/admin/roles";
@@ -59,6 +60,10 @@ export interface ListPostsParams {
   limit?: number;
   excludeId?: string;
   excludeNotice?: boolean;
+  /** "only" = pinned posts only; omitted = pinned and regular posts (unchanged behaviour). */
+  pinned?: "only";
+  /** Post ids to leave out (e.g. the pinned posts already shown above the list). */
+  excludeIds?: string[];
 }
 
 export interface PostListItem {
@@ -101,8 +106,11 @@ export async function listPosts({
   limit = 20,
   excludeId,
   excludeNotice = false,
+  pinned,
+  excludeIds,
 }: ListPostsParams = {}): Promise<ListPostsResult> {
-  const supabase = await createClient();
+  // Public read (visibility filtered below), cookie-free so team/league pages can be cached.
+  const supabase = createPublicClient();
   const offset = (page - 1) * limit;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -121,6 +129,8 @@ export async function listPosts({
   if (category)                  query = query.eq("category", category);
   else if (excludeNotice)        query = query.neq("category", "notice");
   if (excludeId)                 query = query.neq("id", excludeId);
+  if (pinned === "only")         query = query.eq("is_pinned", true);
+  if (excludeIds?.length)        query = query.not("id", "in", `(${excludeIds.join(",")})`);
   // team_slug / league_slug 컬럼 없음 — 필터 제거
 
   switch (sort) {
@@ -136,12 +146,17 @@ export async function listPosts({
                    .order("created_at", { ascending: false });
   }
 
+  // Pinned posts: id as a tie-breaker so posts with the same created_at are always
+  // picked and ordered the same way (the list leaves out exactly the ones shown).
+  if (pinned === "only") query = query.order("id", { ascending: false });
+
   query = query.range(offset, offset + limit - 1);
 
   const { data, count, error } = await query;
 
   if (error || !data) {
-    console.error("[listPosts] query error:", error?.message, error?.details, error?.hint);
+    // Bounded log (kind + short code, no host / raw message); the page shows its own "could not load" state.
+    logSupabaseFailure("listPosts", error ?? { message: "no data" });
     return { posts: [], total: 0, page, pageSize: limit, hasMore: false, failed: true };
   }
 
@@ -195,8 +210,13 @@ export interface NoticeItem {
   likeCount: number;
 }
 
+/**
+ * Notices, pinned first. A failed read THROWS (bounded log, no raw text) — callers show "could not load" for their
+ * area; it is never returned as [] (= "no notices"). An empty board returns [].
+ */
 export async function listNotices(limit = 50): Promise<NoticeItem[]> {
-  const supabase = await createClient();
+  // Public read, cookie-free so the home page (notice widget) can be cached.
+  const supabase = createPublicClient();
 
   // Use ilike for case-insensitive match in case of capitalisation drift
   const { data, error } = await supabase
@@ -207,11 +227,9 @@ export async function listNotices(limit = 50): Promise<NoticeItem[]> {
     .order("created_at", { ascending: false })
     .limit(limit);
 
-  if (error) {
-    console.error("[listNotices] Supabase error:", error.message, error.code);
-    return [];
+  if (error || !Array.isArray(data)) {
+    throw readFailure("listNotices", error ?? { message: "no data" });
   }
-  if (!data) return [];
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (data as any[]).map((row) => ({
@@ -264,6 +282,11 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     .eq("id", id)
     .single();
 
+  // "No such post" (PGRST116 from .single()) → null → 404. Any other failure (network, timeout, database) must not
+  // look like a missing post: log a bounded line and throw, so the community error boundary says "temporarily unavailable".
+  if (error && error.code !== "PGRST116") {
+    throw readFailure("getPost", error);
+  }
   if (error || !data) return null;
 
   let isLikedByUser = false;
@@ -599,12 +622,17 @@ function threadToComments(rows: ThreadRow[]): CommentData[] {
  * replies keep their parent and the list matches comment_count. Falls back
  * to the old direct read while that function is not installed.
  */
-export async function listComments(postId: string): Promise<CommentData[]> {
+/** `strict`: throw on a read failure so the page can say "comments could not be loaded" instead of showing none. */
+export async function listComments(postId: string, opts?: { strict?: boolean }): Promise<CommentData[]> {
   const supabase = await createClient();
 
   const { data: thread, error: threadError } = await supabase.rpc("kv_list_post_comments", { p_post_id: postId });
   if (!threadError) return threadToComments((thread ?? []) as ThreadRow[]);
-  if (threadError.code !== "PGRST202" && threadError.code !== "42883") return [];
+  if (threadError.code !== "PGRST202" && threadError.code !== "42883") {
+    if (opts?.strict) throw readFailure("listComments", threadError);
+    logSupabaseFailure("listComments", threadError);
+    return [];
+  }
 
   const { data, error } = await supabase
     .from("community_comments")
@@ -616,7 +644,11 @@ export async function listComments(postId: string): Promise<CommentData[]> {
     .eq("is_deleted", false)
     .order("created_at", { ascending: true });
 
-  if (error || !data) return [];
+  if (error || !data) {
+    if (opts?.strict) throw readFailure("listComments", error ?? { message: "no data" });
+    logSupabaseFailure("listComments", error ?? { message: "no data" });
+    return [];
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows = data as any[];
@@ -770,7 +802,8 @@ export async function createReply(
 // ─── togglePostLike ───────────────────────────────────────────────
 
 export type ToggleLikeResult =
-  | { liked: boolean; count: number; error?: never }
+  /** count null = the like was saved but the new total could not be read (the button keeps its own count) */
+  | { liked: boolean; count: number | null; error?: never }
   | { error: string; liked?: never; count?: never };
 
 export async function togglePostLike(postId: string): Promise<ToggleLikeResult> {
@@ -779,12 +812,14 @@ export async function togglePostLike(postId: string): Promise<ToggleLikeResult> 
 
   const supabase = await createClient();
 
-  const { data: existing } = await supabase
+  // p7: a failed read used to count as "not liked yet" (→ insert → an un-like became a like); now it is a failure.
+  const { data: existing, error: readError } = await supabase
     .from("community_post_likes")
     .select("post_id")
     .eq("post_id", postId)
     .eq("user_id", user.id)
     .maybeSingle();
+  if (readError) { logSupabaseFailure("community:togglePostLike:read", readError); return { error: "failed" }; }
 
   let liked: boolean;
   if (existing) {
@@ -804,15 +839,15 @@ export async function togglePostLike(postId: string): Promise<ToggleLikeResult> 
     liked = true;
   }
 
-  const { data: updated } = await supabase
+  const { data: updated, error: countError } = await supabase
     .from("community_posts")
     .select("like_count")
     .eq("id", postId)
     .single();
+  // p7: a failed count read used to show 0 likes; now the button keeps its own (optimistic) count.
+  if (countError) logSupabaseFailure("community:togglePostLike:count", countError);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const n = (updated as any)?.like_count;
 
-  return {
-    liked,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    count: (updated as any)?.like_count ?? 0,
-  };
+  return { liked, count: typeof n === "number" ? n : null };
 }

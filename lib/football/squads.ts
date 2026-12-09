@@ -1,54 +1,40 @@
 import { MOCK_SQUADS, type MockPlayer } from "./mock-data";
 import { TEAM_REGISTRY } from "./teamRegistry";
-import { CACHE_TTL } from "./cache";
 import { currentFootballSeason } from "./constants";
+import { getFootballProvider } from "./provider";
+import { isHomeFootballDataAvailable } from "./query";
 
+/** A squad row. Same shape the squad UI already uses; every value comes from the API except the Korean name label. */
+export type SquadPlayer = MockPlayer;
 export type { MockPlayer };
 
-// ─── API response shapes ───────────────────────────────────────────────────────
+/**
+ * Team page squad (redesign #27):
+ *  - ok          — the current squad from the API (/players/squads), with season stats when they could be read
+ *  - empty       — the API answered with no squad
+ *  - unavailable — no real football data source (API key missing, mock not allowed)
+ *  - error       — the squad request failed (network, timeout, HTTP, API error, unexpected shape)
+ * The fixed MOCK_SQUADS lists are never shown as the squad. They are only used to label a player who IS in the
+ * API squad with a Korean name (a translation, not data). Requests go through the configured provider
+ * (FOOTBALL_API_HOST) and its strict path: no automatic retry, failures are not cached, concurrent views share one request.
+ */
+export type SquadResult =
+  | { status: "ok"; players: SquadPlayer[]; statsComplete: boolean }
+  | { status: "empty" }
+  | { status: "unavailable" }
+  | { status: "error" };
 
-interface ApfSquadsResponse {
-  response: Array<{
-    team: { id: number; name: string; logo: string };
-    players: Array<{
-      id: number;
-      name: string;
-      age: number;
-      number: number;
-      position: string; // "Goalkeeper" | "Defender" | "Midfielder" | "Attacker"
-      photo: string;
-    }>;
-  }>;
+/** Season stats pages read at most (a 25–35 player squad is 2 pages of 20; same limit as before). */
+export const SQUAD_STATS_MAX_PAGES = 3;
+
+interface ApfSquadPlayer { id: number; name: string; age?: number; number?: number | null; position?: string }
+interface ApfPlayerStats {
+  player: { id: number; nationality?: string | null; height?: string | null; weight?: string | null; age?: number | null };
+  statistics?: Array<{ games?: { appearences?: number | null }; goals?: { total?: number | null; assists?: number | null } }>;
 }
 
-interface ApfPlayersStatsResponse {
-  response: Array<{
-    player: {
-      id: number;
-      name: string;
-      age: number;
-      nationality: string;
-      height: string | null;
-      weight: string | null;
-    };
-    statistics: Array<{
-      games: {
-        appearences: number | null; // note: API typo
-        minutes: number | null;
-      };
-      goals: {
-        total: number | null;
-        assists: number | null;
-      };
-    }>;
-  }>;
-  paging: { current: number; total: number };
-}
-
-// ─── Helpers ───────────────────────────────────────────────────────────────────
-
-function mapPosition(apiPos: string): "GK" | "DEF" | "MID" | "FWD" {
-  const p = apiPos.toLowerCase();
+function mapPosition(apiPos: string | undefined): "GK" | "DEF" | "MID" | "FWD" {
+  const p = (apiPos ?? "").toLowerCase();
   if (p === "goalkeeper") return "GK";
   if (p === "defender")   return "DEF";
   if (p === "midfielder") return "MID";
@@ -56,133 +42,93 @@ function mapPosition(apiPos: string): "GK" | "DEF" | "MID" | "FWD" {
 }
 
 /**
- * Fetch all pages of /players?team=&season= and return a Map keyed by player ID.
- * Accumulates stats across pages (typically 2 pages for a 25-player squad).
+ * Raw /players/squads response → its player list, or null when the shape is not the documented one.
+ *  - []                                  → [] (the API has no squad for this team: a normal empty answer)
+ *  - [{ team, players: [] }]             → [] (normal: no players listed)
+ *  - [{ team, players: [ … ] }]          → the entries with a numeric id and a name
+ *  - anything else (no players array, players not objects, every entry malformed) → null = unexpected shape → error state
  */
-async function fetchSeasonStats(
-  teamId: number,
-  apiKey: string,
-): Promise<Map<number, ApfPlayersStatsResponse["response"][0]>> {
-  const statsMap = new Map<number, ApfPlayersStatsResponse["response"][0]>();
-  const season = currentFootballSeason();
+export function squadPlayersOf(raw: unknown[]): ApfSquadPlayer[] | null {
+  if (!Array.isArray(raw)) return null;
+  if (raw.length === 0) return [];
+  const first = raw[0];
+  if (!first || typeof first !== "object") return null;
+  const players = (first as { players?: unknown }).players;
+  if (!Array.isArray(players)) return null;
+  if (players.length === 0) return [];
+  const valid = players.filter((p): p is ApfSquadPlayer =>
+    !!p && typeof p === "object" && typeof (p as ApfSquadPlayer).id === "number" && typeof (p as ApfSquadPlayer).name === "string");
+  return valid.length > 0 ? valid : null;
+}
 
-  for (let page = 1; page <= 3; page++) {
-    const url = `https://v3.football.api-sports.io/players?team=${teamId}&season=${season}&page=${page}`;
-    const res = await fetch(url, {
-      headers: { "x-apisports-key": apiKey },
-      next: { revalidate: CACHE_TTL.SQUAD, tags: [`squad:${teamId}`] },
+/** Merge the API squad with API season stats. Only the Korean name label may come from the fixed lists. */
+export function mergeSquad(teamSlug: string, squad: ApfSquadPlayer[], stats: Map<number, ApfPlayerStats>): SquadPlayer[] {
+  const fixed = MOCK_SQUADS[teamSlug] ?? [];
+  const koById = new Map(fixed.map((p) => [p.id, p.nameKo]));
+  const koByName = new Map(fixed.map((p) => [p.name.toLowerCase(), p.nameKo]));
+  return squad
+    .filter((p) => typeof p.number === "number" && p.number > 0)
+    .map((p): SquadPlayer => {
+      const s = stats.get(p.id);
+      // the competition with the most appearances (not a cup) when there are several
+      const st = s?.statistics?.reduce((best, cur) => ((cur.games?.appearences ?? 0) > (best.games?.appearences ?? 0) ? cur : best), s.statistics[0]);
+      return {
+        id: p.id,
+        name: p.name,
+        nameKo: koById.get(p.id) ?? koByName.get(p.name.toLowerCase()),
+        position: mapPosition(p.position),
+        number: p.number as number,
+        nationality: s?.player.nationality ?? "",
+        height: s?.player.height ?? undefined,
+        weight: s?.player.weight ?? undefined,
+        age: s?.player.age ?? p.age ?? undefined,
+        goals: st?.goals?.total ?? undefined,
+        assists: st?.goals?.assists ?? undefined,
+        appearances: st?.games?.appearences ?? undefined,
+        marketValue: undefined, // not in the API; the fixed lists' values are not current
+      };
+    })
+    .sort((a, b) => {
+      const order = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
+      return order[a.position] - order[b.position] || a.number - b.number;
     });
-
-    if (!res.ok) break;
-
-    const json: ApfPlayersStatsResponse = await res.json();
-    for (const item of json.response ?? []) {
-      statsMap.set(item.player.id, item);
-    }
-
-    // Stop when we've fetched all pages
-    if (json.paging.current >= json.paging.total) break;
-  }
-
-  return statsMap;
 }
 
-// ─── Main export ───────────────────────────────────────────────────────────────
-
-/**
- * Returns the squad for a team with real season statistics.
- *
- * Strategy:
- *  1. No API key → return MOCK_SQUADS immediately (full stats available).
- *  2. With API key:
- *     a. Fetch /players/squads  → current squad membership + jersey numbers
- *     b. Fetch /players?team=&season= (all pages) → goals, assists, appearances,
- *        nationality, height, weight
- *     c. Merge: squad list × season stats × mock data (for nameKo, marketValue)
- *  3. Any fetch failure → fall back to MOCK_SQUADS.
- */
-export async function getLiveSquad(teamSlug: string): Promise<MockPlayer[]> {
+export async function getLiveSquad(teamSlug: string): Promise<SquadResult> {
   const entry = TEAM_REGISTRY[teamSlug];
-  if (!entry) return [];
+  if (!entry) return { status: "empty" };
+  if (!isHomeFootballDataAvailable()) return { status: "unavailable" };
 
-  const mockFallback = MOCK_SQUADS[teamSlug] ?? [];
-  const apiKey = process.env.API_FOOTBALL_KEY;
-
-  // Skip real API in mock mode or when no key is configured
-  if (!apiKey || process.env.FOOTBALL_MOCK_MODE === "true") return mockFallback;
-
+  const provider = getFootballProvider();
+  let squad: ApfSquadPlayer[] | null;
   try {
-    // ── 1. Squad list (membership + jersey numbers) ──────────────────────────
-    const squadRes = await fetch(
-      `https://v3.football.api-sports.io/players/squads?team=${entry.id}`,
-      {
-        headers: { "x-apisports-key": apiKey },
-        next: { revalidate: CACHE_TTL.SQUAD, tags: [`squad:${entry.id}`] },
-      },
-    );
-
-    if (!squadRes.ok) {
-      console.warn(`[squads] HTTP ${squadRes.status} for team ${entry.id} — using mock`);
-      return mockFallback;
-    }
-
-    const squadJson: ApfSquadsResponse = await squadRes.json();
-    const apiPlayers = squadJson.response?.[0]?.players ?? [];
-
-    if (apiPlayers.length === 0) return mockFallback;
-
-    // ── 2. Season statistics (goals, assists, appearances) ───────────────────
-    const statsMap = await fetchSeasonStats(entry.id, apiKey);
-
-    // ── 3. Mock lookup (Korean name, market value — not in API) ─────────────
-    const mockById   = new Map(mockFallback.map((p) => [p.id, p]));
-    // Name-based fallback: normalise to lowercase for fuzzy match
-    const mockByName = new Map(mockFallback.map((p) => [p.name.toLowerCase(), p]));
-
-    // ── 4. Merge ─────────────────────────────────────────────────────────────
-    return apiPlayers
-      .filter((p) => p.number > 0)
-      .map((p): MockPlayer => {
-        // Try ID first, then name (API sometimes uses different numeric IDs)
-        const mock  = mockById.get(p.id) ?? mockByName.get(p.name.toLowerCase());
-        const stats = statsMap.get(p.id);
-        // Pick the statistics entry with the most appearances (avoids picking a
-        // cup competition instead of the primary league)
-        const st = stats?.statistics?.reduce(
-          (best, cur) =>
-            (cur.games.appearences ?? 0) > (best.games.appearences ?? 0) ? cur : best,
-          stats.statistics[0],
-        );
-
-        return {
-          id:          p.id,
-          name:        p.name,
-          nameKo:      mock?.nameKo,
-          position:    mapPosition(p.position),
-          number:      p.number,
-          // Prefer live API data; fall back to mock
-          nationality: stats?.player.nationality ?? mock?.nationality ?? "",
-          height:      stats?.player.height     ?? mock?.height,
-          weight:      stats?.player.weight     ?? mock?.weight,
-          age:         stats?.player.age        ?? p.age ?? mock?.age,
-          goals:       st?.goals.total          ?? mock?.goals,
-          assists:     st?.goals.assists        ?? mock?.assists,
-          appearances: st?.games.appearences   ?? mock?.appearances,
-          // Not available from API — use mock value
-          marketValue: mock?.marketValue,
-        };
-      })
-      .sort((a, b) => {
-        const order = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
-        return order[a.position] - order[b.position] || a.number - b.number;
-      });
+    squad = squadPlayersOf(await provider.fetchTeamSquad(entry.id));
   } catch (err) {
-    console.error(`[squads] Fetch failed for ${teamSlug}:`, err);
-    return mockFallback;
+    console.error(`[squads] squad request failed for ${teamSlug}:`, err instanceof Error ? err.message : "error");
+    return { status: "error" };
   }
-}
+  // An answer we cannot read is a failure (error state), not "no squad" — and never a fixed list. No extra request.
+  if (squad === null) {
+    console.error(`[squads] unexpected squad response shape for ${teamSlug}`);
+    return { status: "error" };
+  }
+  if (squad.length === 0) return { status: "empty" };
 
-/** Synchronous fallback — used where async is not possible */
-export function getSquad(teamSlug: string): MockPlayer[] {
-  return MOCK_SQUADS[teamSlug] ?? [];
+  // Season stats: optional. A failed page stops the walk (no retry); the squad is shown without the missing stats.
+  const stats = new Map<number, ApfPlayerStats>();
+  let statsComplete = true;
+  const season = currentFootballSeason();
+  for (let page = 1; page <= SQUAD_STATS_MAX_PAGES; page++) {
+    try {
+      const r = await provider.fetchTeamPlayersPage(entry.id, season, page);
+      for (const item of r.response as ApfPlayerStats[]) if (item?.player && typeof item.player.id === "number") stats.set(item.player.id, item);
+      if (r.paging.current >= r.paging.total) break;
+    } catch (err) {
+      console.warn(`[squads] stats page ${page} failed for ${teamSlug}:`, err instanceof Error ? err.message : "error");
+      statsComplete = false;
+      break;
+    }
+  }
+  const players = mergeSquad(teamSlug, squad, stats);
+  return players.length > 0 ? { status: "ok", players, statsComplete } : { status: "empty" };
 }

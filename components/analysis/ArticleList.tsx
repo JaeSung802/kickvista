@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SparkleIcon } from "@/components/ui/icons";
 
 interface AnalysisList {
   id: string;
@@ -212,7 +213,7 @@ export default function ArticleList({
 
                   {/* AI badge */}
                   {analysis.isAiGenerated && (
-                    <span style={{ color: "#8b949e", fontSize: "10px" }}>🤖 AI</span>
+                    <span className="inline-flex items-center gap-0.5 text-[10px] text-gray-400"><SparkleIcon className="h-2.5 w-2.5" />AI</span>
                   )}
                 </div>
               </div>

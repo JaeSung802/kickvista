@@ -20,6 +20,7 @@ export interface Match {
   leagueFlag: string;
   venue?: string;
   date?: string; // YYYY-MM-DD
+  round?: string; // e.g. "Regular Season - 15"
   locale?: "ko" | "en";
 }
 
@@ -192,7 +193,7 @@ export default function MatchCard({ match, locale }: MatchCardProps) {
     </>
   );
 
-  const sharedClass = `relative flex flex-col gap-3 p-4 rounded-xl transition-all duration-150 bg-white border shadow-sm ${
+  const sharedClass = `relative flex flex-col gap-2.5 sm:gap-3 p-3 sm:p-4 rounded-xl transition-all duration-150 bg-white border shadow-sm ${
     isInactive
       ? "border-amber-100"
       : isLive

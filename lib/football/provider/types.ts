@@ -93,4 +93,47 @@ export interface IFootballProvider {
    * Fetch the next N scheduled fixtures for a specific team in a league season.
    */
   fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]>;
+
+  /**
+   * Raw `response` array of GET /transfers?team=<id> (every recorded transfer of players linked
+   * to the team; no date filter in the API). Always strict: a failed request throws
+   * FootballApiError. Not cached here — the caller caches the trimmed, normalised result
+   * (the raw response can be large).
+   */
+  fetchTeamTransfers(teamId: number): Promise<unknown[]>;
+
+  /**
+   * Raw `response` array of GET /teams?league=<id>&season=<year>: the teams taking part in that league
+   * season ([{ team: { id, name, logo, ... }, venue }]). Always strict: a failed request throws
+   * FootballApiError. Not cached here — the caller caches the normalised list per league and season.
+   */
+  fetchLeagueTeams(leagueId: number, season: number): Promise<unknown[]>;
+
+  /**
+   * Raw `response` array of GET /players/squads?team=<id> ([{ team, players: [...] }]): the current
+   * squad list. Always strict (a failed request throws FootballApiError, no automatic retry);
+   * a valid answer is cached for CACHE_TTL.SQUAD.
+   */
+  fetchTeamSquad(teamId: number): Promise<unknown[]>;
+
+  /**
+   * One page of GET /players?team=<id>&season=<y>&page=<n> (season statistics of a team's players).
+   * Always strict, cached like fetchTeamSquad.
+   */
+  fetchTeamPlayersPage(teamId: number, season: number, page: number): Promise<{ response: unknown[]; paging: { current: number; total: number } }>;
+
+  /** First entry of GET /players?id=<id>&season=<y> (player + statistics), or null. Always strict. */
+  fetchPlayerSeason(playerId: number, season: number): Promise<unknown | null>;
+
+  /**
+   * Top scorers for a league season (GET /players/topscorers?league=<id>&season=<y>).
+   * Returns raw response array — the caller normalises it.
+   */
+  fetchTopScorers(leagueId: number, season: number): Promise<unknown[]>;
+
+  /**
+   * Top assist providers for a league season (GET /players/topassists?league=<id>&season=<y>).
+   * Returns raw response array — the caller normalises it.
+   */
+  fetchTopAssists(leagueId: number, season: number): Promise<unknown[]>;
 }

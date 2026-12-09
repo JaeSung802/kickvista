@@ -15,12 +15,12 @@
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
-import { buildMetadata } from "@/lib/seo/metadata";
+import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import { sportsEventJsonLd } from "@/lib/seo/jsonld";
-import { queryMatchDetailResult, homeFootballSource } from "@/lib/football/query";
+import { queryMatchDetailResult, queryStandings, homeFootballSource } from "@/lib/football/query";
 import { LEAGUE_BY_SLUG } from "@/lib/football/constants";
 import { matchStatusInfo, formatKickoffKST } from "@/lib/match/status";
-import { resolveMatchTab, enabledMatchTabs } from "@/lib/match/tabs";
+import { DEFAULT_MATCH_TAB, enabledMatchTabs } from "@/lib/match/tabs";
 import AdSlot from "@/components/ads/AdSlot";
 import PredictionCard from "@/components/match/PredictionCard";
 import MatchScoreHeader from "@/components/match/MatchScoreHeader";
@@ -29,13 +29,23 @@ import MatchDetailTabs from "@/components/match/MatchDetailTabs";
 import MatchEventsPanel from "@/components/match/MatchEventsPanel";
 import MatchLineupsPanel from "@/components/match/MatchLineupsPanel";
 import MatchStatsPanel from "@/components/match/MatchStatsPanel";
+import MatchStandingsPanel from "@/components/match/MatchStandingsPanel";
+import MatchH2HPanel from "@/components/match/MatchH2HPanel";
+import { getFootballProvider } from "@/lib/football/provider";
+import { canonicalLeagueUrl } from "@/lib/football/slugs";
 import type { MatchPhase } from "@/components/match/MatchDataNotice";
-import HomeRetryButton from "@/components/home/HomeRetryButton";
+import { localizeRound } from "@/lib/match/round";
+import { scorersBySide } from "@/lib/match/scorers";
 import { PREDICTION_PLACEMENT_PAUSED, PREDICTION_SETTLEMENT_PAUSED } from "@/lib/predictions-pause";
-import { getServerUser, getServerProfile } from "@/lib/auth";
-import { getUserPrediction, getPredictionStats } from "@/lib/predictions";
+import { getPredictionStats } from "@/lib/predictions";
 
-export const revalidate = 300;
+// Cached per match (on-demand ISR, nothing built ahead). 60s keeps live scores close to the 30s data cache.
+// Nothing per-user or per-URL is read here: ?tab= is applied by MatchDetailTabs, the user's prediction and
+// points are loaded by PredictionCard.
+export const revalidate = 60;
+export async function generateStaticParams() {
+  return [];
+}
 
 /** Positive integer ids only; anything else is a 404 without an API request. */
 function parseFixtureId(id: string): number | null {
@@ -51,8 +61,10 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const loc = locale as Locale;
   const fixtureId = parseFixtureId(id);
   const result = fixtureId ? await loadMatch(fixtureId) : null;
-  if (!result || result.status !== "ok") {
-    return buildMetadata({ locale: loc, path: `/match/${id}`, noIndex: true });
+  if (!result || result.status === "not_found") return notFoundMetadata(loc, "match");
+  if (result.status !== "ok") {
+    // error / unavailable: the page explains that match data cannot be shown right now
+    return buildMetadata({ locale: loc, title: loc === "ko" ? "경기 상세" : "Match Details", path: `/match/${id}`, noIndex: true });
   }
   const m = result.match;
   const isKo = loc === "ko";
@@ -70,10 +82,8 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 
 export default async function MatchDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string; id: string }>;
-  searchParams: Promise<{ tab?: string | string[] }>;
 }) {
   const { locale, id } = await params;
   if (!isValidLocale(locale)) notFound();
@@ -82,13 +92,15 @@ export default async function MatchDetailPage({
 
   const fixtureId = parseFixtureId(id);
   if (!fixtureId) notFound();
-  const activeTab = resolveMatchTab((await searchParams).tab);
 
   const result = await loadMatch(fixtureId);
   if (result.status === "not_found") notFound();
 
+  // A load failure throws instead of rendering an error state, so it is never cached: on revalidation the last
+  // good page stays, on a first visit the error boundary offers a retry.
+  if (result.status === "error") throw new Error(`match ${fixtureId}: load failed`);
+
   if (result.status !== "ok") {
-    const isError = result.status === "error";
     return (
       <main className="min-h-screen bg-gray-50" data-football-source={homeFootballSource()}>
         <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
@@ -97,21 +109,12 @@ export default async function MatchDetailPage({
           </a>
           <div
             role="alert"
-            data-match-state={isError ? "error" : "unavailable"}
+            data-match-state="unavailable"
             className="flex flex-col items-center gap-3 rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center shadow-sm"
           >
-            <span className="text-4xl" aria-hidden="true">⚠️</span>
             <h1 className="text-base font-bold text-gray-900">
-              {isError
-                ? (isKo ? "경기 정보를 불러오지 못했습니다" : "Couldn't load this match")
-                : (isKo ? "지금은 경기 정보를 제공할 수 없습니다" : "Match data is not available right now")}
+              {isKo ? "지금은 경기 정보를 제공할 수 없습니다" : "Match data is not available right now"}
             </h1>
-            {isError && (
-              <>
-                <p className="text-sm text-gray-500">{isKo ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment."}</p>
-                <HomeRetryButton locale={loc} retryAfterSec={result.retryAfterSec} />
-              </>
-            )}
           </div>
         </div>
       </main>
@@ -129,16 +132,15 @@ export default async function MatchDetailPage({
   // non-finished status (TBD, suspended, unknown …) is treated as closed.
   const predictionClosed = status.isInactive || (!status.isLive && !status.isFinished && status.kind !== "scheduled");
 
-  // Prediction card data (pause flags are enforced on the server as before)
-  const supabaseUser = await getServerUser();
-  const [userProfileR, predictionStatsR, userPredictionR] = await Promise.allSettled([
-    supabaseUser ? getServerProfile(supabaseUser.id) : Promise.resolve(null),
+  // Public prediction stats only; PredictionCard loads the signed-in user's pick and points itself.
+  const [predictionStatsR, standingsR, h2hR] = await Promise.allSettled([
     getPredictionStats(fixtureId),
-    supabaseUser ? getUserPrediction(supabaseUser.id, fixtureId) : Promise.resolve(null),
+    league ? queryStandings(match.leagueSlug) : Promise.resolve(null),
+    getFootballProvider().fetchHeadToHead(match.homeTeam.id, match.awayTeam.id).catch(() => null),
   ]);
-  const userProfile     = userProfileR.status     === "fulfilled" ? userProfileR.value     : null;
   const predictionStats = predictionStatsR.status === "fulfilled" ? predictionStatsR.value : { HOME_WIN: 0, DRAW: 0, AWAY_WIN: 0, total: 0 };
-  const userPrediction  = userPredictionR.status  === "fulfilled" ? userPredictionR.value  : null;
+  const standings       = standingsR.status       === "fulfilled" ? standingsR.value       : null;
+  const h2hData         = h2hR.status             === "fulfilled" ? h2hR.value             : null;
 
   // Tab panels, all from the same fixture response (match.core) — switching tabs makes no request.
   const core = match.core ?? { events: null, lineups: null, statistics: null };
@@ -153,8 +155,12 @@ export default async function MatchDetailPage({
         return <MatchLineupsPanel locale={loc} lineups={core.lineups} phase={phase} homeName={homeName} awayName={awayName} />;
       case "statistics":
         return <MatchStatsPanel locale={loc} statistics={core.statistics} phase={phase} homeName={homeName} awayName={awayName} />;
+      case "standings":
+        return <MatchStandingsPanel locale={loc} standings={standings?.table ?? null} homeTeamId={match.homeTeam.id} awayTeamId={match.awayTeam.id} leagueName={leagueName} leagueSlug={canonicalLeagueUrl(match.leagueSlug)} />;
+      case "h2h":
+        return <MatchH2HPanel locale={loc} h2h={h2hData} homeTeamName={homeName} awayTeamName={awayName} homeLogo={match.homeTeam.logo} awayLogo={match.awayTeam.logo} />;
       default:
-        return <MatchFactsPanel locale={loc} leagueName={leagueName} round={match.round} kickoffKST={kickoffKST} venue={match.venue} status={status} />;
+        return <MatchFactsPanel locale={loc} leagueName={leagueName} round={localizeRound(match.round, loc) ?? undefined} kickoffKST={kickoffKST} venue={match.venue} status={status} />;
     }
   };
 
@@ -165,6 +171,8 @@ export default async function MatchDetailPage({
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <main className="min-h-screen bg-gray-50" data-match-id={fixtureId} data-football-source={homeFootballSource()}>
+        {/* Page title for assistive tech; the score header shows the same match visually */}
+        <h1 className="sr-only">{`${homeName} vs ${awayName}`}</h1>
         <MatchScoreHeader
           locale={loc}
           homeTeamName={homeName}
@@ -176,19 +184,19 @@ export default async function MatchDetailPage({
           homeScoreHT={match.homeScoreHT}
           awayScoreHT={match.awayScoreHT}
           leagueName={leagueName}
-          round={match.round}
+          round={localizeRound(match.round, loc) ?? undefined}
           venue={match.venue}
           status={status}
+          scorers={scorersBySide(core.events)}
         />
 
-        <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
-          <AdSlot slotId={`match-${id}-top`} size="leaderboard" />
-        </div>
-
+        {/* No ad between the score header and the tabs: the tabs stay right under the match info.
+            The page's ad is the existing sidebar rectangle (right column on desktop, below the tab
+            content on mobile — see MatchDetailTabs). */}
         <MatchDetailTabs
           locale={loc}
           matchId={String(fixtureId)}
-          initialTab={activeTab}
+          initialTab={DEFAULT_MATCH_TAB}
           panels={enabledMatchTabs().map((tab) => ({ id: tab.id, label: isKo ? tab.ko : tab.en, content: panelFor(tab.id) }))}
           sidebar={
             <>
@@ -199,8 +207,6 @@ export default async function MatchDetailPage({
                 isLive={status.isLive}
                 isFinished={status.isFinished}
                 isInactive={predictionClosed}
-                userPoints={userProfile ? userProfile.total_points : null}
-                initialPrediction={userPrediction}
                 initialStats={predictionStats}
                 locale={loc}
                 loginUrl={`/${loc}/auth/login`}

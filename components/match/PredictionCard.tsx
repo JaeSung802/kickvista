@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { hasAuthCookie } from "@/lib/auth-cookie";
 import type { Prediction, PredictionResult, PredictionStatus, PredictionStats } from "@/lib/predictions";
+import { CoinIcon } from "@/components/ui/icons";
 
 // Re-export types so the server component can import them from here
 export type { Prediction, PredictionResult, PredictionStatus, PredictionStats };
@@ -19,8 +21,6 @@ interface PredictionCardProps {
   /** true if postponed or cancelled */
   isInactive: boolean;
   /** null = not logged in */
-  userPoints: number | null;
-  initialPrediction: Prediction | null;
   initialStats: PredictionStats;
   locale: "ko" | "en";
   loginUrl: string;
@@ -147,8 +147,6 @@ export default function PredictionCard({
   isLive,
   isFinished,
   isInactive,
-  userPoints,
-  initialPrediction,
   initialStats,
   locale,
   loginUrl,
@@ -161,8 +159,29 @@ export default function PredictionCard({
   const [betAmount, setBetAmount] = useState(50);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [prediction, setPrediction] = useState<Prediction | null>(initialPrediction);
+  const [prediction, setPrediction] = useState<Prediction | null>(null);
   const [stats, setStats] = useState<PredictionStats>(initialStats);
+  // undefined = still checking, null = signed out. The page is cached for everyone, so the signed-in user's
+  // points and pick are loaded here.
+  const [userPoints, setUserPoints] = useState<number | null | undefined>(undefined);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (!hasAuthCookie()) { setUserPoints(null); return; }
+      fetch(`/api/predictions?matchId=${matchId}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (!alive) return;
+          if (d?.stats) setStats(d.stats);
+          setPrediction(d?.userPrediction ?? null);
+          setUserPoints(typeof d?.userPoints === "number" ? d.userPoints : null);
+        })
+        .catch(() => { if (alive) setUserPoints(null); });
+    };
+    load();
+    return () => { alive = false; };
+  }, [matchId]);
 
   const isPredictionOpen = !isLive && !isFinished && !isInactive;
   // The API rejects placement while paused; the form is hidden to match.
@@ -174,7 +193,7 @@ export default function PredictionCard({
       : settlementPaused
         ? t.pausedSettlement
         : null;
-  const isLoggedIn = userPoints !== null;
+  const isLoggedIn = typeof userPoints === "number";
 
   const resultLabels: Record<PredictionResult, string> = {
     HOME_WIN: homeTeamName,
@@ -190,7 +209,7 @@ export default function PredictionCard({
   };
 
   async function handlePlaceBet() {
-    if (!selected || !isLoggedIn || userPoints === null) return;
+    if (!selected || typeof userPoints !== "number") return;
 
     if (betAmount < MIN_BET_AMOUNT) {
       setError(t.minBetError.replace("{min}", String(MIN_BET_AMOUNT)));
@@ -237,13 +256,13 @@ export default function PredictionCard({
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+    <div className="card overflow-hidden">
       {/* Header */}
       <div
         className="flex items-center gap-2 px-4 py-3 border-b"
         style={{ backgroundColor: "#fffbeb", borderColor: "#fde68a" }}
       >
-        <span style={{ fontSize: 16 }}>🪙</span>
+        <CoinIcon />
         <h4 className="text-sm font-bold" style={{ color: "#78350f" }}>
           {t.title}
         </h4>
@@ -312,7 +331,7 @@ export default function PredictionCard({
                 {resultLabels[prediction.predicted_result]}
               </div>
               <div className="text-xs text-emerald-600 mt-1">
-                🪙 {prediction.bet_amount.toLocaleString()} {t.pts}
+                <CoinIcon className="inline h-3.5 w-3.5 align-[-2px]" /> {prediction.bet_amount.toLocaleString()} {t.pts}
                 {prediction.status === "WON" && (
                   <span className="ml-2 font-bold text-emerald-700">
                     → +{(prediction.bet_amount * 2).toLocaleString()} {t.pts}
@@ -326,7 +345,7 @@ export default function PredictionCard({
         {/* ── Prediction form ──────────────────────────────────────────── */}
         {!prediction && canPlace && (
           <>
-            {!isLoggedIn ? (
+            {userPoints === undefined ? null : !isLoggedIn ? (
               <div className="text-center py-2 flex flex-col gap-3">
                 <p className="text-xs text-gray-500">{t.loginToPredict}</p>
                 <a
@@ -377,7 +396,7 @@ export default function PredictionCard({
                   </div>
                   {selected && (
                     <p className="text-xs text-amber-700 font-semibold mt-1">
-                      {t.potentialReward}: 🪙 {(betAmount * 2).toLocaleString()} {t.pts}
+                      {t.potentialReward}: <CoinIcon className="inline h-3.5 w-3.5 align-[-2px]" /> {(betAmount * 2).toLocaleString()} {t.pts}
                     </p>
                   )}
                 </div>

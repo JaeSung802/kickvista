@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { EyeIcon, FlameIcon, UserIcon } from "@/components/ui/icons";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import AdSidebar from "@/components/ads/AdSidebar";
@@ -9,6 +10,7 @@ import { getServerUser, getServerProfile } from "@/lib/auth";
 import { getMyCheckInStatus } from "@/lib/attendance";
 import { getRank, getProgressToNextRank } from "@/lib/ranks";
 import { createClient } from "@/lib/supabase/server";
+import { SUPPORTED_LEAGUES } from "@/lib/football/constants";
 
 export const dynamic = "force-dynamic";
 
@@ -33,25 +35,6 @@ export async function generateMetadata({
     path: "/mypage",
     noIndex: true,
   });
-}
-
-// ─── Server Actions ───────────────────────────────────────────────────────────
-
-async function updateNickname(formData: FormData) {
-  "use server";
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
-
-  const nickname = (formData.get("nickname") as string ?? "").trim();
-  if (!nickname) return;
-
-  await supabase
-    .from("profiles")
-    .update({ nickname })
-    .eq("id", user.id);
-
-  redirect("?tab=settings&saved=1");
 }
 
 // ─── Real data helpers ────────────────────────────────────────────────────────
@@ -140,11 +123,11 @@ function StatCard({
   accent = false,
 }: {
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   accent?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1 flex-1 min-w-24 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+    <div className="flex flex-col gap-1 flex-1 min-w-24 bg-gray-50 rounded-xl px-4 py-3">
       <span className={`text-xl font-extrabold leading-none tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}>
         {typeof value === "number" ? value.toLocaleString() : value}
       </span>
@@ -163,21 +146,23 @@ export default async function MyPage({
   searchParams: Promise<{ tab?: string; saved?: string }>;
 }) {
   const { locale } = await params;
-  const { tab: tabParam, saved } = await searchParams;
+  const { tab: tabParam } = await searchParams;
   if (!isValidLocale(locale)) notFound();
   const loc = locale as Locale;
   const isKo = loc === "ko";
-  const activeTab = tabParam ?? "overview";
+  // The old "settings" tab duplicated /settings (nickname); its links now go there.
+  if (tabParam === "settings") redirect(`/${loc}/settings`);
+  const activeTab = tabParam === "activity" || tabParam === "stats" ? tabParam : "overview";
 
   // Auth gate — must be authenticated to view MyPage
   const supabaseUser = await getServerUser();
 
   if (!supabaseUser) {
     return (
-      <main className="bg-gray-50 min-h-screen flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-3xl shadow-xl p-10 flex flex-col items-center gap-6 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center text-3xl shadow-sm">
-            👤
+      <main className="bg-gray-100 min-h-screen flex items-center justify-center px-4">
+        <div className="card w-full max-w-md p-10 flex flex-col items-center gap-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <UserIcon className="h-8 w-8" />
           </div>
           <div className="flex flex-col gap-2">
             <h1 className="text-xl font-extrabold text-gray-900">
@@ -191,21 +176,21 @@ export default async function MyPage({
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             {[
-              { icon: "🏆", label: isKo ? "포인트 & 랭킹" : "Points & Rank" },
-              { icon: "📅", label: isKo ? "출석 기록" : "Attendance Log" },
-              { icon: "✍️", label: isKo ? "내 게시글" : "My Posts" },
+              { label: isKo ? "포인트 & 랭킹" : "Points & Rank" },
+              { label: isKo ? "출석 기록" : "Attendance Log" },
+              { label: isKo ? "내 게시글" : "My Posts" },
             ].map((f) => (
               <span
                 key={f.label}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1"
+                className="inline-flex items-center text-xs font-semibold text-gray-600 bg-gray-100 rounded-full px-3 py-1"
               >
-                {f.icon} {f.label}
+                {f.label}
               </span>
             ))}
           </div>
           <a
             href={`/${loc}/auth/login`}
-            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-6 py-3 rounded-xl transition-colors shadow-sm"
+            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-6 py-3 rounded-xl transition-colors"
           >
             {isKo ? "로그인하기" : "Sign In"}
           </a>
@@ -241,6 +226,7 @@ export default async function MyPage({
   const checkInStatus   = checkInStatusR.status   === "fulfilled" && checkInStatusR.value.ok ? checkInStatusR.value : null;
 
   const rank = profile ? getRank(profile.total_points) : null;
+  const favLeague = profile?.favorite_league ? SUPPORTED_LEAGUES.find((l) => l.slug === profile.favorite_league) ?? null : null;
 
   const u = {
     nickname: profile?.nickname ?? supabaseUser.email?.split("@")[0] ?? "fan",
@@ -345,75 +331,64 @@ export default async function MyPage({
     { key: "overview",  label: tx.overview },
     { key: "activity",  label: tx.activity },
     { key: "stats",     label: tx.stats },
-    { key: "settings",  label: tx.settings },
   ];
 
   return (
-    <main className="bg-gray-50 min-h-screen">
+    <main className="bg-gray-100 min-h-screen">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
 
         {/* 1. Profile header card */}
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-          {/* Rank color stripe */}
-          <div style={{ height: 4, backgroundColor: u.rankColor }} />
+        <div className="card overflow-hidden">
 
-          <div className="p-7">
-            <div className="flex flex-wrap items-start gap-6 mb-6">
+          <div className="p-5 sm:p-7">
+            <div className="flex items-start gap-4">
               {/* Avatar */}
               <div
-                className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center text-4xl shrink-0"
-                style={{ border: `3px solid ${u.rankColor}` }}
+                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gray-100 text-3xl sm:h-20 sm:w-20 sm:text-4xl"
+                aria-hidden="true"
               >
                 {u.rankBadge}
               </div>
-
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2.5 flex-wrap mb-1.5">
-                  <h1 className="text-xl font-extrabold text-gray-900">{u.nickname}</h1>
+              <div className="min-w-0 flex-1">
+                <h1 className="break-words text-xl font-bold tracking-tight text-gray-900">{u.nickname}</h1>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <span
-                    className="text-xs font-bold rounded-full px-2.5 py-0.5 border"
-                    style={{ color: u.rankColor, backgroundColor: `${u.rankColor}18`, borderColor: `${u.rankColor}40` }}
+                    className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-bold text-gray-700"
                   >
                     {u.rankBadge} {u.rankLabel}
                   </span>
-                  <span className="text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 rounded px-2 py-0.5">
-                    {u.totalPoints.toLocaleString()} pt
-                  </span>
-                </div>
-                <div className="text-sm text-gray-400 mb-4">{u.rankLabel}</div>
-                <div className="flex gap-5 flex-wrap">
-                  {[
-                    { value: u.totalPoints.toLocaleString(), label: tx.totalPoints, accent: true },
-                    { value: u.postCount, label: tx.posts, accent: false },
-                    { value: u.commentCount, label: tx.comments, accent: false },
-                    { value: `🔥 ${u.streak ?? "—"}`, label: tx.streak, accent: false },
-                  ].map((s) => (
-                    <div key={s.label} className="flex flex-col gap-0.5">
-                      <span className={`text-lg font-extrabold ${s.accent ? "text-emerald-600" : "text-gray-900"}`}>{s.value}</span>
-                      <span className="text-xs text-gray-400">{s.label}</span>
-                    </div>
-                  ))}
                 </div>
               </div>
-
-              {/* Edit button → goes to settings tab */}
               <a
-                href={`/${loc}/mypage?tab=settings`}
-                className="self-start px-4 py-2 text-sm font-semibold text-gray-600 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors whitespace-nowrap no-underline"
+                href={`/${loc}/settings`}
+                className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 no-underline transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
-                ✏️ {tx.editProfile}
+                {tx.editProfile}
               </a>
             </div>
+            <dl className="mt-5 grid grid-cols-4 gap-2 border-t border-gray-100 pt-4 text-center">
+              {[
+                { value: u.totalPoints.toLocaleString(), label: tx.totalPoints, accent: true },
+                { value: u.postCount, label: tx.posts, accent: false },
+                { value: u.commentCount, label: tx.comments, accent: false },
+                { value: u.streak ?? "—", label: tx.streak, accent: false },
+              ].map((st) => (
+                <div key={st.label} className="flex min-w-0 flex-col-reverse gap-0.5">
+                  <dt className="truncate text-[11px] text-gray-400">{st.label}</dt>
+                  <dd className={`text-lg font-extrabold tabular-nums ${st.accent ? "text-emerald-600" : "text-gray-900"}`}>{st.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
           {/* 2. Tabs row */}
-          <nav className="flex border-t border-gray-100 pl-4 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+          <nav aria-label={isKo ? "마이페이지 메뉴" : "My page sections"} className="flex border-t border-gray-100 pl-2 sm:pl-4 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
             {tabs.map((tab) => (
               <a
                 key={tab.key}
-                href={`/${loc}/mypage?tab=${tab.key}`}
-                className={`px-5 py-2.5 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
+                href={tab.key === "overview" ? `/${loc}/mypage` : `/${loc}/mypage?tab=${tab.key}`}
+                aria-current={activeTab === tab.key ? "page" : undefined}
+                className={`px-4 sm:px-5 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
                   activeTab === tab.key
                     ? "text-gray-900 border-emerald-600"
                     : "text-gray-500 border-transparent hover:text-gray-800"
@@ -444,8 +419,8 @@ export default async function MyPage({
                 </section>
 
                 {/* 4. Points summary */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.pointsSummary}</h2>
                   </div>
                   <div className="p-5">
@@ -487,8 +462,8 @@ export default async function MyPage({
                 </section>
 
                 {/* 5. Recent activity preview */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-900">{tx.recentActivity}</h2>
                     <a href={`/${loc}/mypage?tab=activity`} className="text-xs text-emerald-600 font-semibold hover:underline no-underline">
                       {isKo ? "전체 보기" : "View all"}
@@ -506,11 +481,11 @@ export default async function MyPage({
                           <a
                             key={p.id}
                             href={`/${loc}/community/post/${p.id}`}
-                            className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors gap-3 no-underline"
+                            className="flex items-center justify-between bg-gray-50 rounded-xl px-3.5 py-2.5 hover:bg-gray-100 transition-colors gap-3 no-underline"
                           >
                             <span className="text-sm text-gray-800 truncate flex-1">{p.title}</span>
                             <div className="flex gap-2.5 shrink-0">
-                              <span className="text-xs text-gray-400">👁 {p.views.toLocaleString()}</span>
+                              <span className="flex items-center gap-1 text-xs text-gray-400"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
                               <span className="text-xs text-gray-400">▲ {p.likes}</span>
                             </div>
                           </a>
@@ -525,8 +500,8 @@ export default async function MyPage({
             {/* ── Activity tab ── */}
             {activeTab === "activity" && (
               <>
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.myPosts}</h2>
                   </div>
                   <div className="p-5">
@@ -539,14 +514,14 @@ export default async function MyPage({
                         <a
                           key={p.id}
                           href={`/${loc}/community/post/${p.id}`}
-                          className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors gap-3 no-underline"
+                          className="flex items-center justify-between bg-gray-50 rounded-xl px-3.5 py-2.5 hover:bg-gray-100 transition-colors gap-3 no-underline"
                         >
                           <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                             <span className="text-sm text-gray-800 truncate">{p.title}</span>
                             <span className="text-xs text-gray-400">{p.date}</span>
                           </div>
                           <div className="flex gap-2.5 shrink-0">
-                            <span className="text-xs text-gray-400">👁 {p.views.toLocaleString()}</span>
+                            <span className="flex items-center gap-1 text-xs text-gray-400"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
                             <span className="text-xs text-gray-400">▲ {p.likes}</span>
                           </div>
                         </a>
@@ -555,8 +530,8 @@ export default async function MyPage({
                   </div>
                 </section>
 
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.myComments}</h2>
                   </div>
                   <div className="p-5">
@@ -572,7 +547,7 @@ export default async function MyPage({
                           className="block bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors no-underline"
                         >
                           <div className="flex items-center justify-between mb-1">
-                            <div className="text-xs text-gray-400 truncate">↩ {c.postTitle}</div>
+                            <div className="text-xs text-gray-400 truncate">{isKo ? "원글 · " : "On · "}{c.postTitle}</div>
                             <span className="text-xs text-gray-400 shrink-0 ml-2">{c.date}</span>
                           </div>
                           <div className="text-sm text-gray-800 truncate">&ldquo;{c.excerpt}&rdquo;</div>
@@ -587,8 +562,8 @@ export default async function MyPage({
             {/* ── Stats tab ── */}
             {activeTab === "stats" && (
               <>
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.pointsSummary}</h2>
                   </div>
                   <div className="p-5">
@@ -596,7 +571,7 @@ export default async function MyPage({
                       <StatCard label={tx.totalPoints} value={u.totalPoints} accent />
                       <StatCard label={tx.thisMonth} value={thisMonthPoints} />
                       <StatCard label={tx.rank} value={u.rankLabel} />
-                      <StatCard label={tx.streak} value={`🔥 ${u.streak ?? "—"}`} />
+                      <StatCard label={tx.streak} value={<span className="inline-flex items-center gap-1"><FlameIcon className="h-4 w-4 text-orange-500" />{u.streak ?? "—"}</span>} />
                       <StatCard label={tx.posts} value={u.postCount} />
                       <StatCard label={tx.comments} value={u.commentCount} />
                     </div>
@@ -633,139 +608,51 @@ export default async function MyPage({
               </>
             )}
 
-            {/* ── Settings tab ── */}
-            {activeTab === "settings" && (
-              <>
-                {/* Profile settings */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.profileSettings}</h2>
-                  </div>
-                  <div className="p-5">
-                    {saved && (
-                      <div className="mb-4 px-4 py-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-sm font-semibold text-emerald-700">
-                        ✓ {tx.saved}
-                      </div>
-                    )}
-                    <form action={updateNickname} className="flex flex-col gap-4">
-                      <div className="flex flex-col gap-1.5">
-                        <label className="text-xs font-semibold text-gray-500" htmlFor="nickname">
-                          {tx.nickname}
-                        </label>
-                        <input
-                          id="nickname"
-                          name="nickname"
-                          type="text"
-                          defaultValue={u.nickname}
-                          maxLength={20}
-                          required
-                          className="w-full px-3.5 py-2.5 text-sm border border-gray-200 rounded-lg bg-gray-50 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="self-start px-5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
-                      >
-                        {tx.save}
-                      </button>
-                    </form>
-                  </div>
-                </section>
-
-                {/* Account info */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.accountInfo}</h2>
-                  </div>
-                  <div className="px-5 py-1">
-                    {[
-                      { label: tx.email, value: u.email },
-                      {
-                        label: tx.memberSince,
-                        value: new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        }),
-                      },
-                      { label: tx.provider, value: u.provider },
-                    ].map((row, idx, arr) => (
-                      <div
-                        key={row.label}
-                        className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}
-                      >
-                        <span className="text-xs text-gray-500">{row.label}</span>
-                        <span className="text-xs font-semibold text-gray-800 truncate max-w-35">
-                          {row.value}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              </>
-            )}
           </div>
 
           {/* Right sidebar */}
           <div className="flex flex-col gap-6">
 
-            {/* Favourite league */}
-            <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                <h3 className="text-xs font-bold text-gray-900">{tx.favoriteLeague}</h3>
+            {/* Favourites: the account's own favourite league if set (profiles.favorite_league), plus the
+                browser-only favourites page. No made-up default league. */}
+            <section className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
+                <h2 className="text-xs font-bold text-gray-900">{tx.favoriteLeague}</h2>
               </div>
-              <a
-                href={`/${loc}/league/premier-league`}
-                className="block px-4 py-4 hover:bg-gray-50 transition-colors no-underline"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-13 h-13 rounded-xl bg-gray-100 border border-gray-200 flex items-center justify-center text-3xl shrink-0" style={{ width: 52, height: 52 }}>
-                    🏴󠁧󠁢󠁥󠁮󠁧󠁿
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-gray-900 mb-0.5">
-                      {isKo ? "프리미어리그" : "Premier League"}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {isKo ? "잉글랜드 · 2025/26 시즌" : "England · 2025/26 Season"}
-                    </div>
-                  </div>
-                </div>
-              </a>
+              <div className="px-4 py-3 text-sm">
+                {favLeague ? (
+                  <a href={`/${loc}/league/${favLeague.slug}`} className="font-semibold text-gray-900 hover:text-emerald-700">
+                    {favLeague.flag} {isKo ? favLeague.nameKo : favLeague.name}
+                  </a>
+                ) : (
+                  <p className="text-xs text-gray-500">{isKo ? "계정에 저장된 관심 리그가 없습니다." : "No favourite league saved on the account."}</p>
+                )}
+                <a href={`/${loc}/favorites`} className="mt-2 inline-block text-xs font-semibold text-emerald-700 hover:text-emerald-800">
+                  {isKo ? "이 브라우저의 즐겨찾기 보기 →" : "Favourites in this browser →"}
+                </a>
+              </div>
             </section>
 
-            {/* Account info in sidebar for non-settings tabs */}
-            {activeTab !== "settings" && (
-              <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                  <h3 className="text-xs font-bold text-gray-900">{tx.accountInfo}</h3>
-                </div>
-                <div className="px-4 py-1">
-                  {[
-                    { label: tx.email, value: u.email },
-                    {
-                      label: tx.memberSince,
-                      value: new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", {
-                        year: "numeric",
-                        month: "long",
-                        day: "numeric",
-                      }),
-                    },
-                    { label: tx.provider, value: u.provider },
-                  ].map((row, idx, arr) => (
-                    <div
-                      key={row.label}
-                      className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}
-                    >
-                      <span className="text-xs text-gray-500">{row.label}</span>
-                      <span className="text-xs font-semibold text-gray-800 truncate max-w-35">
-                        {row.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
+            <section className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
+                <h2 className="text-xs font-bold text-gray-900">{tx.accountInfo}</h2>
+              </div>
+              <div className="px-4 py-1">
+                {[
+                  { label: tx.email, value: u.email },
+                  {
+                    label: tx.memberSince,
+                    value: u.joinDate ? new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", { year: "numeric", month: "long", day: "numeric" }) : "—",
+                  },
+                  { label: tx.provider, value: u.provider },
+                ].map((row, idx, arr) => (
+                  <div key={row.label} className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}>
+                    <span className="text-xs text-gray-500">{row.label}</span>
+                    <span className="text-xs font-semibold text-gray-800 truncate max-w-[60%]">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
 
             {/* Ad slot */}
             <AdSidebar slot="mypage-sidebar" />

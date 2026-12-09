@@ -50,11 +50,14 @@ function resolveSlot(size: AdSize): string {
 const isProd = Boolean(process.env.NEXT_PUBLIC_ADSENSE_ID);
 
 export default function AdSlot({ slotId, size, className = "" }: AdSlotProps) {
-  const { width, height, label, format } = sizeDimensions[size];
+  const { width, height, format } = sizeDimensions[size];
   const slot = resolveSlot(size);
 
+  // Not configured → nothing at all (no label, no reserved space, no placeholder text).
+  if (!isProd) return null;
+
   return (
-    <div className={`flex flex-col items-center gap-1 ${className}`} style={{ margin: "8px 0" }}>
+    <div className={`flex flex-col items-center gap-1 ${className}`} style={{ margin: "8px 0" }} data-slot-id={slotId}>
       <AdLabel />
 
       <div
@@ -67,36 +70,11 @@ export default function AdSlot({ slotId, size, className = "" }: AdSlotProps) {
           position: "relative",
         }}
       >
-        {isProd ? (
-          <GoogleAdUnit
-            slot={slot}
-            format={format}
-            style={{ minHeight: height, width: "100%" }}
-          />
-        ) : (
-          <div
-            data-slot-id={slotId}
-            style={{
-              width: "100%",
-              height,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 6,
-              position: "relative",
-              overflow: "hidden",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 12, fontWeight: 500 }}>
-              Google AdSense
-            </span>
-            <span style={{ color: "#d1d5db", fontSize: 11 }}>{label}</span>
-          </div>
-        )}
+        <GoogleAdUnit
+          slot={slot}
+          format={format}
+          style={{ minHeight: height, width: "100%" }}
+        />
       </div>
     </div>
   );

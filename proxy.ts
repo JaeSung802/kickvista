@@ -61,6 +61,14 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
+  // No Supabase auth cookie (signed-out visitors, crawlers) → no session to refresh; skip the auth call.
+  const hasAuthCookie = request.cookies.getAll().some(({ name }) => name.startsWith("sb-") && name.includes("-auth-token"));
+  if (!hasAuthCookie) {
+    const response = NextResponse.next();
+    response.headers.set("x-locale", locale);
+    return response;
+  }
+
   let supabaseResponse = NextResponse.next({ request });
   supabaseResponse.headers.set("x-locale", locale);
 

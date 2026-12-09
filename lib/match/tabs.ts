@@ -18,9 +18,9 @@ export const MATCH_TABS: readonly MatchTabDef[] = [
   { id: "events",     ko: "경기 기록", en: "Events",     enabled: true },
   { id: "lineups",    ko: "라인업",   en: "Lineups",    enabled: true },
   { id: "statistics", ko: "통계",     en: "Statistics", enabled: true },
+  { id: "standings",  ko: "순위",     en: "Standings",    enabled: true },
+  { id: "h2h",        ko: "상대전적", en: "Head-to-head", enabled: true },
   // Next bundles (not shown yet):
-  { id: "standings",  ko: "순위",     en: "Standings",  enabled: false },
-  { id: "h2h",        ko: "상대전적", en: "Head-to-head", enabled: false },
   { id: "analysis",   ko: "AI 분석",  en: "AI Analysis", enabled: false },
 ];
 

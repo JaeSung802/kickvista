@@ -82,7 +82,7 @@ function DeleteCommentButton({ postId, commentId, locale, onDeleted }: { postId:
         data-testid="comment-delete"
         className={`text-xs font-medium transition-colors ${busy ? "text-gray-300 cursor-not-allowed" : "text-gray-400 hover:text-red-500"}`}
       >
-        🗑 {busy ? tx.deleting : tx.delete}
+        {busy ? tx.deleting : tx.delete}
       </button>
       {error && <span role="alert" className="text-xs text-red-500">{error}</span>}
     </>
@@ -308,15 +308,18 @@ function CommentItem({
                 showReplyBox ? "text-emerald-600" : "text-gray-400 hover:text-gray-600"
               }`}
             >
-              💬 {locale === "ko" ? "답글" : "Reply"}
+              {locale === "ko" ? "답글" : "Reply"}
             </button>
-            <ReportModal
-              type="comment"
-              targetId={comment.id}
-              locale={locale}
-              isLoggedIn={isLoggedIn}
-              loginHref={loginHref}
-            />
+            {/* own comment: no report button (the server refuses it as own_content anyway) */}
+            {!isMine && (
+              <ReportModal
+                type="comment"
+                targetId={comment.id}
+                locale={locale}
+                isLoggedIn={isLoggedIn}
+                loginHref={loginHref}
+              />
+            )}
             {isMine && <DeleteCommentButton postId={postId} commentId={comment.id} locale={locale} onDeleted={onDeleted} />}
             {replies.length > 0 && (
               <button
@@ -449,9 +452,9 @@ export default function CommentSection({
   }[locale];
 
   return (
-    <section className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    <section className="card overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
         <h2 className="text-base font-extrabold text-gray-900">
           {locale === "ko" ? `댓글 ${localCount}` : `Comments (${localCount})`}
         </h2>
@@ -510,9 +513,8 @@ export default function CommentSection({
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-xl px-5 py-4 gap-3 flex-wrap">
+            <div className="flex items-center justify-between bg-gray-50 rounded-2xl px-5 py-4 gap-3 flex-wrap">
               <div className="flex items-center gap-3">
-                <span className="text-2xl">💬</span>
                 <p className="text-sm text-gray-500 leading-snug">
                   {locale === "ko"
                     ? "로그인하면 댓글을 작성하고 대화에 참여할 수 있습니다"

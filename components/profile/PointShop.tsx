@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ShopItemId } from "@/app/api/profile/shop/route";
+import { CoinIcon } from "@/components/ui/icons";
 
 // Display data only; prices, availability and ownership come from GET /api/profile/shop.
 interface ShopItemDisplay {
@@ -185,7 +186,7 @@ const SHOP_ITEMS: ShopItemDisplay[] = [
           borderRadius: 999,
         }}
       >
-        👑 Champion
+        Champion
       </span>
     ),
   },
@@ -301,20 +302,16 @@ export default function PointShop({ locale, profile }: PointShopProps) {
     return (
       <div
         key={item.id}
-        className="bg-white rounded-xl border p-4 flex flex-col gap-3"
-        style={{
-          borderColor: isEquipped ? "#059669" : "#e5e7eb",
-          boxShadow: isEquipped ? "0 0 0 1px #05966920" : undefined,
-        }}
+        className={`card p-4 flex flex-col gap-3 ${isEquipped ? "ring-2 ring-emerald-500" : ""}`}
       >
         <div className="flex items-center gap-3">
           {wide ? <div style={{ minWidth: 60 }}>{item.preview}</div> : item.preview}
           <div>
             <div className="text-sm font-bold text-gray-900">{isKo ? item.nameKo : item.nameEn}</div>
             <div className="text-xs text-amber-600 font-bold flex items-center gap-1.5 flex-wrap">
-              <span>🪙 {c.price.toLocaleString()} {t.pts}</span>
+              <span className="inline-flex items-center gap-1"><CoinIcon className="h-3.5 w-3.5" />{c.price.toLocaleString()} {t.pts}</span>
               {isOwned && (
-                <span className="rounded-full px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700">
                   {t.owned}
                 </span>
               )}
@@ -327,11 +324,11 @@ export default function PointShop({ locale, profile }: PointShopProps) {
           onClick={action ? () => submit(item.id, action) : undefined}
           disabled={disabled}
           aria-busy={isBusy || undefined}
-          className={`w-full py-2 rounded-lg text-xs font-bold transition-colors ${
+          className={`w-full py-2 rounded-xl text-xs font-bold transition-colors ${
             isEquipped
-              ? "bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default"
+              ? "bg-emerald-50 text-emerald-700 cursor-default"
               : action === null
-              ? "bg-gray-50 text-gray-400 border border-gray-200 cursor-not-allowed"
+              ? "bg-gray-100 text-gray-400 cursor-not-allowed"
               : anyBusy
               ? "bg-gray-100 text-gray-400 cursor-not-allowed"
               : action === "equip"
@@ -348,14 +345,11 @@ export default function PointShop({ locale, profile }: PointShopProps) {
   return (
     <div className="flex flex-col gap-6">
       {/* Points display */}
-      <div
-        className="flex items-center gap-3 rounded-xl p-4"
-        style={{ backgroundColor: "#fffbeb", border: "1px solid #fde68a" }}
-      >
-        <span style={{ fontSize: 24 }}>🪙</span>
+      <div className="card flex items-center gap-3 p-4">
+        <CoinIcon className="h-9 w-9 shrink-0" />
         <div>
-          <div className="text-xs font-bold text-amber-600 uppercase tracking-wide">{t.yourPoints}</div>
-          <div className="text-2xl font-black text-amber-900 tabular-nums">
+          <div className="text-xs font-semibold text-gray-500">{t.yourPoints}</div>
+          <div className="text-2xl font-bold tracking-tight text-gray-900 tabular-nums">
             {points.toLocaleString()} <span className="text-sm font-semibold">{t.pts}</span>
           </div>
         </div>
@@ -363,8 +357,7 @@ export default function PointShop({ locale, profile }: PointShopProps) {
 
       {/* Sales paused notice */}
       {loadState === "ready" && catalog && !catalog.salesEnabled && (
-        <p role="status" className="rounded-lg px-4 py-3 text-xs leading-relaxed"
-           style={{ backgroundColor: "#f9fafb", color: "#4b5563", border: "1px solid #e5e7eb" }}>
+        <p role="status" className="rounded-xl bg-gray-200/60 px-4 py-3 text-xs leading-relaxed text-gray-600">
           {t.pausedMsg}
         </p>
       )}
@@ -396,7 +389,7 @@ export default function PointShop({ locale, profile }: PointShopProps) {
         <>
           {/* Border section */}
           <div>
-            <h3 className="text-sm font-extrabold text-gray-700 mb-3">{t.borderCategory}</h3>
+            <h3 className="text-sm font-bold text-gray-900 mb-3">{t.borderCategory}</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{borders.map((item) => renderItem(item, false))}</div>
             {/* Remove border: free, also while sales are paused */}
             {equipped.border && (

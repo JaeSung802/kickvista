@@ -10,6 +10,7 @@
  */
 
 import type { Locale } from "@/lib/i18n";
+import { ChevronRightIcon, CommentIcon, EyeIcon } from "@/components/ui/icons";
 import type { MatchViewModel } from "@/lib/football/adapters";
 import type { StandingRowViewModel } from "@/lib/football/adapters";
 import type { PostListItem } from "@/lib/community/actions";
@@ -17,12 +18,17 @@ import type { PostListItem } from "@/lib/community/actions";
 import NoticeWidget from "./NoticeWidget";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
+import { isAdConfigured } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
+import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
+import { canonicalTeamUrl } from "@/lib/football/slugs";
 import StandingsMiniClient from "./StandingsMiniClient";
 import HomeRetryButton from "./HomeRetryButton";
-import { WorldCupGroupsDynamic, KoreaMatchScheduleDynamic } from "@/components/worldcup/WorldCupLoaders";
-import { isWorldCupVisible } from "@/lib/worldcup/visibility";
+import { SectionHeader } from "./SectionHeader";
+import HomeMatchList, { StatusBox, type DateOption, type DayGroup, type LeagueGroup } from "./HomeMatchList";
+
+export { SectionHeader };
 
 export type StandingsMap = Partial<Record<string, StandingRowViewModel[]>>;
 
@@ -47,128 +53,20 @@ interface HomePageContentProps {
   standingsUnavailable?: boolean;
   hotPosts: PostListItem[];
   hotPostsFailed?: boolean;
-  dateFilter?: string;
-  viewFilter?: string;
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-export function SectionHeader({
-  title,
-  href,
-  linkLabel,
-}: {
-  title: string;
-  href?: string;
-  linkLabel?: string;
-}) {
-  return (
-    <div className="flex items-center justify-between mb-4">
-      <div className="flex items-center gap-2.5">
-        <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
-        <h2 className="text-base font-bold text-gray-900">{title}</h2>
-      </div>
-      {href && linkLabel && (
-        <a href={href} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
-          {linkLabel} →
-        </a>
-      )}
-    </div>
-  );
-}
-
-// ─── Empty / failure message box ──────────────────────────────────────────────
-
-function StatusBox({
-  tone,
-  message,
-  retry,
-  retryAfterSec = 0,
-  locale,
-}: {
-  tone: "empty" | "error";
-  message: string;
-  retry?: boolean;
-  retryAfterSec?: number;
-  locale: Locale;
-}) {
-  return (
-    <div
-      role={tone === "error" ? "alert" : "status"}
-      data-home-state={tone}
-      className="bg-white border border-gray-200 rounded-xl py-12 px-4 text-center shadow-sm flex flex-col items-center gap-3"
-    >
-      <span className="text-3xl" aria-hidden="true">{tone === "error" ? "⚠️" : "⚽"}</span>
-      <p className={`text-sm ${tone === "error" ? "text-gray-600" : "text-gray-400"}`}>{message}</p>
-      {retry && <HomeRetryButton locale={locale} retryAfterSec={retryAfterSec} />}
-    </div>
-  );
-}
-
-// ─── Today's Matches compact list ─────────────────────────────────────────────
-
-function MatchRow({ match, locale }: { match: MatchViewModel; locale: Locale }) {
-  const isLive     = match.status === "live";
-  const isFinished = match.status === "finished";
-  const homeWins   = (match.homeScore ?? 0) > (match.awayScore ?? 0);
-  const awayWins   = (match.awayScore ?? 0) > (match.homeScore ?? 0);
-
-  return (
-    <a href={`/${locale}/match/${match.id}`} data-match-row={match.id} data-match-status={match.status} className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 transition-colors">
-      {/* League flag */}
-      <span className="text-sm shrink-0 w-5">{match.leagueFlag}</span>
-
-      {/* Home team */}
-      <div className="flex items-center gap-1.5 flex-1 min-w-0">
-        <TeamLogo logo={match.homeLogo} name={match.homeTeam} size={18} />
-        <span className={`text-xs truncate ${homeWins ? "font-bold text-gray-900" : "text-gray-600"}`}>
-          {match.homeTeam}
-        </span>
-      </div>
-
-      {/* Score / time */}
-      <div className="shrink-0 flex items-center justify-center w-20">
-        {isLive ? (
-          <span className="flex items-center gap-1 text-xs font-bold text-red-600">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-            </span>
-            {match.homeScore}–{match.awayScore}
-          </span>
-        ) : isFinished ? (
-          <span className="text-xs font-black text-gray-800 tabular-nums">
-            {match.homeScore}–{match.awayScore}
-          </span>
-        ) : (
-          <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
-            {match.time ?? "—"}
-          </span>
-        )}
-      </div>
-
-      {/* Away team */}
-      <div className="flex items-center gap-1.5 flex-1 min-w-0 justify-end">
-        <span className={`text-xs truncate text-right ${awayWins ? "font-bold text-gray-900" : "text-gray-600"}`}>
-          {match.awayTeam}
-        </span>
-        <TeamLogo logo={match.awayLogo} name={match.awayTeam} size={18} />
-      </div>
-    </a>
-  );
-}
-
 // ─── Community post row ───────────────────────────────────────────────────────
 
-const CATEGORY_META: Record<string, { labelKo: string; labelEn: string; color: string; bg: string }> = {
-  "match-discussion": { labelKo: "경기 토론",   labelEn: "Match",         color: "#059669", bg: "#ecfdf5" },
-  "transfer-news":    { labelKo: "이적 뉴스",   labelEn: "Transfer",      color: "#d97706", bg: "#fffbeb" },
-  "tactics":          { labelKo: "전술 분석",   labelEn: "Tactics",       color: "#7c3aed", bg: "#f5f3ff" },
-  "highlights":       { labelKo: "하이라이트",  labelEn: "Clips",         color: "#dc2626", bg: "#fef2f2" },
-  "predictions":      { labelKo: "예측",        labelEn: "Predict",       color: "#0891b2", bg: "#ecfeff" },
-  "general":          { labelKo: "일반",        labelEn: "General",       color: "#6b7280", bg: "#f9fafb" },
-  "notice":           { labelKo: "공지사항",    labelEn: "Notice",        color: "#059669", bg: "#ecfdf5" },
-  "worldcup-2026":    { labelKo: "2026 월드컵", labelEn: "2026 World Cup", color: "#dc2626", bg: "#fef2f2" },
+const CATEGORY_META: Record<string, { labelKo: string; labelEn: string }> = {
+  "match-discussion": { labelKo: "경기 토론",   labelEn: "Match" },
+  "transfer-news":    { labelKo: "이적 뉴스",   labelEn: "Transfer" },
+  "tactics":          { labelKo: "전술 분석",   labelEn: "Tactics" },
+  "highlights":       { labelKo: "하이라이트",  labelEn: "Clips" },
+  "predictions":      { labelKo: "예측",        labelEn: "Predict" },
+  "general":          { labelKo: "일반",        labelEn: "General" },
+  "notice":           { labelKo: "공지사항",    labelEn: "Notice" },
 };
 
 function PostRow({ post, locale }: { post: PostListItem; locale: Locale }) {
@@ -180,21 +78,22 @@ function PostRow({ post, locale }: { post: PostListItem; locale: Locale }) {
       href={`/${locale}/community/post/${post.id}`}
       className="flex items-start gap-3 px-4 py-3 hover:bg-gray-50 transition-colors group"
     >
-      {post.isHot && <span className="shrink-0 text-xs mt-0.5">🔥</span>}
       <span
-        className="shrink-0 inline-block text-[11px] font-semibold rounded px-1.5 py-0.5 mt-0.5"
-        style={{ color: meta.color, backgroundColor: meta.bg }}
+        className={`shrink-0 inline-block text-[11px] font-semibold rounded-md px-1.5 py-0.5 mt-0.5 ${
+          post.category === "notice" ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-600"
+        }`}
       >
         {isKo ? meta.labelKo : meta.labelEn}
       </span>
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium text-gray-800 truncate group-hover:text-emerald-700 transition-colors">
-          {post.title}
+        <div className="flex items-center gap-1.5 text-sm font-medium text-gray-900 group-hover:text-emerald-700 transition-colors">
+          <span className="truncate">{post.title}</span>
+          {post.isHot && <span className="shrink-0 text-[10px] font-bold text-red-500">HOT</span>}
         </div>
         <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-400">
           <span>{post.authorBadge} {post.authorName}</span>
-          <span>💬 {post.commentCount}</span>
-          <span>👁 {post.viewCount.toLocaleString()}</span>
+          <span className="flex items-center gap-1"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{post.commentCount}</span>
+          <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{post.viewCount.toLocaleString()}</span>
           <span className="ml-auto">{post.timeAgo}</span>
         </div>
       </div>
@@ -243,22 +142,6 @@ function formatDateLabel(dateKey: string, locale: Locale, isToday: boolean): str
   return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "en-US", {
     month: "short", day: "numeric", weekday: "short",
   }).format(new Date(y, mo - 1, d));
-}
-
-interface DayGroup {
-  dateKey: string;
-  dateLabel: string;
-  isToday: boolean;
-  matches: MatchViewModel[];
-}
-
-interface LeagueGroup {
-  leagueSlug: string;
-  leagueName: string;
-  leagueFlag: string;
-  leagueLogo?: string;
-  dayGroups: DayGroup[];
-  allMatches: MatchViewModel[];
 }
 
 function groupMatchesByLeague(matches: MatchViewModel[], locale: Locale): LeagueGroup[] {
@@ -326,9 +209,9 @@ function StandingsMini({
   const activeTab = LEAGUE_TABS.find((t) => t.key === activeKey);
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+    <div className="card overflow-hidden">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
         <div className="flex items-center gap-2">
           {activeTab && (
             <LeagueLogo logo={activeTab.logo} name={activeTab.labelEn} flag={activeTab.flag} size={20} />
@@ -369,14 +252,26 @@ function StandingsMini({
         <p className="text-xs text-gray-400 text-center py-6">{isKo ? "데이터 없음" : "No data"}</p>
       ) : (
         <div className="divide-y divide-gray-50">
-          {rows.map((row) => (
-            <div key={row.pos} className="flex items-center gap-2 px-4 py-2">
-              <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
-              <TeamLogo logo={row.logo} name={row.team} size={16} />
-              <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">{row.displayName}</span>
-              <span className="text-xs font-black text-gray-900 tabular-nums">{row.pts}</span>
-            </div>
-          ))}
+          {rows.map((row) => {
+            const teamSlug = Object.entries(TEAM_REGISTRY).find(([, t]) => t.id === row.teamId)?.[0];
+            const inner = (
+              <>
+                <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
+                <TeamLogo logo={row.logo} name={row.team} size={16} />
+                <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">{row.displayName}</span>
+                <span className="text-xs font-black text-gray-900 tabular-nums">{row.pts}</span>
+              </>
+            );
+            return teamSlug ? (
+              <a key={row.pos} href={`/${locale}/team/${canonicalTeamUrl(teamSlug)}`} className="flex items-center gap-2 px-4 py-2 no-underline hover:bg-gray-50 transition-colors">
+                {inner}
+              </a>
+            ) : (
+              <div key={row.pos} className="flex items-center gap-2 px-4 py-2">
+                {inner}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -392,14 +287,21 @@ function StandingsMini({
 // ─── Quick links bar ──────────────────────────────────────────────────────────
 
 const LEAGUE_QUICK = [
-  { href: "epl",              flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", en: "PL",   ko: "PL",   logo: `${CDN}/39.png`  },
-  { href: "la-liga",          flag: "🇪🇸",          en: "Liga", ko: "라리가", logo: `${CDN}/140.png` },
-  { href: "bundesliga",       flag: "🇩🇪",          en: "BL",   ko: "분데",   logo: `${CDN}/78.png`  },
-  { href: "serie-a",          flag: "🇮🇹",          en: "SA",   ko: "세리에", logo: `${CDN}/135.png` },
-  { href: "ligue-1",          flag: "🇫🇷",          en: "L1",   ko: "리그1",  logo: `${CDN}/61.png`  },
-  { href: "champions-league", flag: "🌍",           en: "UCL",  ko: "UCL",   logo: `${CDN}/2.png`   },
-  { href: "k-league-1",       flag: "🇰🇷",          en: "K리그", ko: "K리그", logo: `${CDN}/292.png` },
+  // Same naming style for every league (no mix of abbreviations and full names).
+  { href: "epl",              flag: "🏴󠁧󠁢󠁥󠁮󠁧󠁿", en: "Premier League",   ko: "프리미어리그",   logo: `${CDN}/39.png`  },
+  { href: "la-liga",          flag: "🇪🇸",          en: "LaLiga",           ko: "라리가",         logo: `${CDN}/140.png` },
+  { href: "bundesliga",       flag: "🇩🇪",          en: "Bundesliga",       ko: "분데스리가",     logo: `${CDN}/78.png`  },
+  { href: "serie-a",          flag: "🇮🇹",          en: "Serie A",          ko: "세리에 A",       logo: `${CDN}/135.png` },
+  { href: "ligue-1",          flag: "🇫🇷",          en: "Ligue 1",          ko: "리그 1",         logo: `${CDN}/61.png`  },
+  { href: "champions-league", flag: "🌍",           en: "Champions League", ko: "챔피언스리그",   logo: `${CDN}/2.png`   },
+  { href: "k-league-1",       flag: "🇰🇷",          en: "K League 1",       ko: "K리그1",         logo: `${CDN}/292.png` },
 ];
+
+const StarIcon = () => (
+  <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+    <path strokeLinejoin="round" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5z" />
+  </svg>
+);
 
 export function QuickLinksBar({ locale }: { locale: Locale }) {
   const isKo = locale === "ko";
@@ -407,11 +309,20 @@ export function QuickLinksBar({ locale }: { locale: Locale }) {
     <div className="bg-white border-b border-gray-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-0.5 overflow-x-auto py-2" style={{ scrollbarWidth: "none" }}>
+          {/* Entry to the favourites saved in this browser (server-rendered link: no layout shift on hydration) */}
+          <a
+            href={`/${locale}/favorites`}
+            data-home-favorites-link=""
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 mr-1 rounded-full bg-gray-100 text-xs font-semibold text-gray-700 hover:bg-gray-200 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          >
+            <span className="text-amber-500"><StarIcon /></span>
+            <span>{isKo ? "즐겨찾기" : "Favourites"}</span>
+          </a>
           {LEAGUE_QUICK.map((l) => (
             <a
               key={l.href}
               href={`/${locale}/league/${l.href}`}
-              className="shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 hover:bg-emerald-50 hover:text-emerald-700 transition-colors whitespace-nowrap group"
+              className="shrink-0 flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition-colors whitespace-nowrap group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
             >
               <LeagueLogo logo={l.logo} name={isKo ? l.ko : l.en} flag={l.flag} size={22} className="group-hover:scale-110" />
               <span>{isKo ? l.ko : l.en}</span>
@@ -423,103 +334,15 @@ export function QuickLinksBar({ locale }: { locale: Locale }) {
   );
 }
 
-// ─── Date + LIVE filter bar ───────────────────────────────────────────────────
-
-function MatchFilterBar({
-  dates,
-  liveCount,
-  activeDate,
-  activeView,
-  locale,
-  basePath,
-}: {
-  dates: string[];
-  liveCount: number;
-  activeDate: string | undefined;
-  activeView: string | undefined;
-  locale: Locale;
-  basePath: string;
-}) {
-  const isKo = locale === "ko";
-  const isLiveView = activeView === "live";
-  const today = kstToday();
-
-  function buildUrl(date?: string, view?: string) {
-    const qs = new URLSearchParams();
-    if (date) qs.set("date", date);
-    if (view) qs.set("view", view);
-    const q = qs.toString();
-    return q ? `${basePath}?${q}` : basePath;
-  }
-
-  function dateLabel(dateKey: string) {
-    const diffDays = Math.round(
-      (new Date(dateKey).getTime() - new Date(today).getTime()) / 86400000
-    );
-    if (diffDays === 0) return isKo ? "오늘" : "Today";
-    if (diffDays === 1) return isKo ? "내일" : "Tomorrow";
-    if (diffDays === 2) return isKo ? "모레" : "Day after";
-    return formatDateLabel(dateKey, locale, false);
-  }
-
-  return (
-    <div data-match-filters className="flex flex-wrap items-center gap-1.5 pb-2">
-      <a
-        href={buildUrl(undefined, isLiveView ? "live" : undefined)}
-        className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
-          !activeDate
-            ? "bg-emerald-600 text-white border-emerald-600"
-            : "bg-white text-gray-500 border-gray-200 hover:border-emerald-400 hover:text-emerald-600"
-        }`}
-      >
-        {isKo ? "전체" : "All"}
-      </a>
-
-      {dates.slice(0, 3).map((d) => (
-        <a
-          key={d}
-          href={buildUrl(d, isLiveView ? "live" : undefined)}
-          className={`text-xs font-semibold px-3 py-1.5 rounded-full border transition-colors ${
-            activeDate === d
-              ? "bg-emerald-600 text-white border-emerald-600"
-              : "bg-white text-gray-500 border-gray-200 hover:border-emerald-400 hover:text-emerald-600"
-          }`}
-        >
-          {dateLabel(d)}
-        </a>
-      ))}
-
-      {(liveCount > 0 || isLiveView) && <span className="w-px h-4 bg-gray-200 mx-0.5 shrink-0" />}
-
-      {(liveCount > 0 || isLiveView) && (
-        <a
-          href={buildUrl(activeDate, isLiveView ? undefined : "live")}
-          className={`flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full border transition-colors ${
-            isLiveView
-              ? "bg-red-600 text-white border-red-600"
-              : "bg-white text-red-500 border-red-200 hover:border-red-400"
-          }`}
-        >
-          <span className="relative flex h-1.5 w-1.5 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-          </span>
-          {liveCount > 0 ? `LIVE (${liveCount})` : "LIVE"}
-        </a>
-      )}
-    </div>
-  );
-}
-
 // ─── Left league rail (xl+) ───────────────────────────────────────────────────
 
 function HomeLeagueRail({ locale }: { locale: Locale }) {
   const isKo = locale === "ko";
   return (
     <aside aria-label={isKo ? "인기 리그" : "Popular Leagues"} className="sticky top-20">
-      <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-        <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-          <h2 className="text-xs font-bold text-gray-600 uppercase tracking-wide">
+      <div className="card overflow-hidden">
+        <div className="px-5 pt-4 pb-1">
+          <h2 className="text-[13px] font-bold text-gray-900">
             {isKo ? "인기 리그" : "Popular Leagues"}
           </h2>
         </div>
@@ -528,7 +351,7 @@ function HomeLeagueRail({ locale }: { locale: Locale }) {
             <a
               key={l.href}
               href={`/${locale}/league/${l.href}`}
-              className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors group"
+              className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition-colors group"
             >
               <LeagueLogo
                 logo={l.logo}
@@ -540,6 +363,16 @@ function HomeLeagueRail({ locale }: { locale: Locale }) {
               <span className="truncate">{isKo ? l.ko : l.en}</span>
             </a>
           ))}
+        </div>
+        <div className="border-t border-gray-100 p-2">
+          <a
+            href={`/${locale}/favorites`}
+            data-home-favorites-link=""
+            className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+          >
+            <span className="text-amber-500"><StarIcon /></span>
+            <span>{isKo ? "내 즐겨찾기" : "My favourites"}</span>
+          </a>
         </div>
       </div>
     </aside>
@@ -556,48 +389,48 @@ export default function HomePageContent({
   standingsUnavailable = false,
   hotPosts,
   hotPostsFailed = false,
-  dateFilter,
-  viewFilter,
 }: HomePageContentProps) {
   const isKo = locale === "ko";
-  const showWorldCup = isWorldCupVisible();
   const matches = matchesState.status === "ok" ? matchesState.matches : [];
   const adBanner = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000";
   const adRect   = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111";
 
-  const uniqueDates = [...new Set(matches.map((m) => m.date ?? "").filter(Boolean))].sort();
-  const validDate   = dateFilter && uniqueDates.includes(dateFilter) ? dateFilter : undefined;
-  const isLiveView  = viewFilter === "live";
-  const liveCount   = matches.filter((m) => m.status === "live").length;
+  const uniqueDates  = [...new Set(matches.map((m) => m.date ?? "").filter(Boolean))].sort();
+  const liveCount    = matches.filter((m) => m.status === "live").length;
+  const leagueGroups = groupMatchesByLeague(matches, locale);
 
-  let filteredMatches = matches;
-  if (validDate)  filteredMatches = filteredMatches.filter((m) => m.date === validDate);
-  if (isLiveView) filteredMatches = filteredMatches.filter((m) => m.status === "live");
-
-  const leagueGroups = groupMatchesByLeague(filteredMatches, locale);
-
+  // ?date= / ?view= are applied in the browser (this page is cached for every URL); the labels are made
+  // here so the cached HTML and hydration show the same text.
   const today = kstToday();
-  const sectionTitle = (() => {
-    if (isLiveView) return isKo ? "⚽ LIVE 경기" : "⚽ Live Matches";
-    if (!validDate)  return isKo ? "⚽ 경기 일정" : "⚽ Match Schedule";
-    const diffDays = Math.round((new Date(validDate).getTime() - new Date(today).getTime()) / 86400000);
-    if (diffDays === 0) return isKo ? "⚽ 오늘의 경기" : "⚽ Today's Matches";
-    if (diffDays === 1) return isKo ? "⚽ 내일의 경기" : "⚽ Tomorrow's Matches";
-    const dateStr = formatDateLabel(validDate, locale, false);
-    return isKo ? `⚽ ${dateStr} 경기` : `⚽ ${dateStr} Matches`;
-  })();
+  const dates: DateOption[] = uniqueDates.map((key) => {
+    const diffDays = Math.round((new Date(key).getTime() - new Date(today).getTime()) / 86400000);
+    const dateStr = formatDateLabel(key, locale, false);
+    return {
+      key,
+      chip: diffDays === 0 ? (isKo ? "오늘" : "Today")
+        : diffDays === 1 ? (isKo ? "내일" : "Tomorrow")
+        : diffDays === 2 ? (isKo ? "모레" : "Day after")
+        : dateStr,
+      title: diffDays === 0 ? (isKo ? "오늘의 경기" : "Today's Matches")
+        : diffDays === 1 ? (isKo ? "내일의 경기" : "Tomorrow's Matches")
+        : isKo ? `${dateStr} 경기` : `${dateStr} Matches`,
+    };
+  });
 
   return (
     <>
-      {/* ── Top ad ── (data-home-top-ad: collapsed by globals.css when the unit is unfilled) */}
-      <div data-home-top-ad="" className="bg-gray-50 border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-          <AdBanner slot={adBanner} />
+      {/* ── Top ad ── (data-home-top-ad: collapsed by globals.css when the unit is unfilled; not rendered at
+          all when ads are not configured, so no empty grey band is left) */}
+      {isAdConfigured(adBanner) && (
+        <div data-home-top-ad="" className="bg-gray-100">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+            <AdBanner slot={adBanner} />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── Main 3-col portal layout ── */}
-      <div className="bg-gray-50 min-h-screen">
+      <div className="bg-gray-100 min-h-screen">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[220px_minmax(0,1fr)_320px] gap-6">
 
@@ -609,138 +442,48 @@ export default function HomePageContent({
             {/* ── CENTER — main content ── */}
             <div className="min-w-0 flex flex-col gap-6">
 
-              {/* World Cup Group Standings — 기간 한정 노출 */}
-              {showWorldCup && (
-                <section>
-                  <SectionHeader
-                    title={isKo ? "🏆 2026 월드컵 조편성" : "🏆 2026 World Cup Groups"}
-                    href={`/${locale}/community?category=worldcup-2026`}
-                    linkLabel={isKo ? "월드컵 커뮤니티" : "WC Community"}
-                  />
-                  <WorldCupGroupsDynamic isKo={isKo} />
-                </section>
-              )}
-
               {/* Today's Matches — grouped by league */}
               <section id="matches" data-football-source={footballSource}>
-                <SectionHeader
-                  title={sectionTitle}
-                  href={`/${locale}/league/premier-league`}
-                  linkLabel={isKo ? "전체 리그" : "All leagues"}
+                <HomeMatchList
+                  locale={locale}
+                  groups={leagueGroups}
+                  dates={dates}
+                  liveCount={liveCount}
+                  showFilters={matchesState.status === "ok"}
+                  notice={matchesState.status === "ok" && matchesState.partial && (
+                    <div
+                      role="status"
+                      data-home-state="partial"
+                      className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5"
+                    >
+                      <p className="text-xs text-amber-800">
+                        {isKo
+                          ? "일부 리그의 경기 정보를 불러오지 못했습니다."
+                          : "Some leagues could not be loaded."}
+                      </p>
+                      <HomeRetryButton locale={locale} retryAfterSec={matchesState.retryAfterSec} />
+                    </div>
+                  )}
+                  failure={matchesState.status === "error" ? (
+                    <StatusBox
+                      tone="error"
+                      retry
+                      retryAfterSec={matchesState.retryAfterSec}
+                      locale={locale}
+                      message={isKo
+                        ? "경기 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
+                        : "Couldn't load matches. Please try again in a moment."}
+                    />
+                  ) : matchesState.status === "unavailable" ? (
+                    <StatusBox
+                      tone="error"
+                      locale={locale}
+                      message={isKo
+                        ? "지금은 경기 정보를 제공할 수 없습니다."
+                        : "Match data is not available right now."}
+                    />
+                  ) : undefined}
                 />
-
-                {matchesState.status === "ok" && (
-                  <MatchFilterBar
-                    dates={uniqueDates}
-                    liveCount={liveCount}
-                    activeDate={validDate}
-                    activeView={isLiveView ? "live" : undefined}
-                    locale={locale}
-                    basePath={`/${locale}`}
-                  />
-                )}
-
-                {matchesState.status === "ok" && matchesState.partial && (
-                  <div
-                    role="status"
-                    data-home-state="partial"
-                    className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5"
-                  >
-                    <p className="text-xs text-amber-800">
-                      {isKo
-                        ? "일부 리그의 경기 정보를 불러오지 못했습니다."
-                        : "Some leagues could not be loaded."}
-                    </p>
-                    <HomeRetryButton locale={locale} retryAfterSec={matchesState.retryAfterSec} />
-                  </div>
-                )}
-
-                {matchesState.status === "error" ? (
-                  <StatusBox
-                    tone="error"
-                    retry
-                    retryAfterSec={matchesState.retryAfterSec}
-                    locale={locale}
-                    message={isKo
-                      ? "경기 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."
-                      : "Couldn't load matches. Please try again in a moment."}
-                  />
-                ) : matchesState.status === "unavailable" ? (
-                  <StatusBox
-                    tone="error"
-                    locale={locale}
-                    message={isKo
-                      ? "지금은 경기 정보를 제공할 수 없습니다."
-                      : "Match data is not available right now."}
-                  />
-                ) : leagueGroups.length === 0 ? (
-                  <StatusBox
-                    tone="empty"
-                    locale={locale}
-                    message={isLiveView
-                      ? (isKo ? "현재 진행 중인 경기가 없습니다" : "No live matches right now")
-                      : (isKo ? "예정된 경기가 없습니다" : "No upcoming matches")}
-                  />
-                ) : (
-                  <div className="flex flex-col gap-3">
-                    {leagueGroups.map((group) => (
-                      <div
-                        key={group.leagueSlug}
-                        className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm"
-                      >
-                        {/* League header */}
-                        <div className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 border-b border-gray-100">
-                          <LeagueLogo
-                            logo={group.leagueLogo ?? group.leagueFlag}
-                            name={group.leagueName}
-                            flag={group.leagueFlag}
-                            size={20}
-                          />
-                          <span className="text-sm font-bold text-gray-700 flex-1 min-w-0 truncate">
-                            {group.leagueName}
-                          </span>
-                          {group.allMatches.some((m) => m.status === "live") && (
-                            <span className="flex items-center gap-1 text-[11px] font-bold text-red-600">
-                              <span className="relative flex h-1.5 w-1.5">
-                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
-                                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-red-500" />
-                              </span>
-                              LIVE
-                            </span>
-                          )}
-                          <a
-                            href={`/${locale}/league/${group.leagueSlug}`}
-                            className="text-[11px] font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
-                          >
-                            {isKo ? "전체 →" : "All →"}
-                          </a>
-                        </div>
-
-                        {/* Match rows — 날짜별 서브 그룹 */}
-                        <div className="divide-y divide-gray-50">
-                          {group.dayGroups.map((dayGroup) => (
-                            <div key={dayGroup.dateKey}>
-                              {/* 날짜 구분선 */}
-                              <div className="flex items-center gap-2 px-4 py-1.5 bg-gray-50/60 border-b border-gray-100">
-                                <span className={`text-[11px] font-bold ${dayGroup.isToday ? "text-emerald-600" : "text-gray-400"}`}>
-                                  {dayGroup.dateLabel}
-                                </span>
-                                {dayGroup.isToday && (
-                                  <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5 leading-none">
-                                    TODAY
-                                  </span>
-                                )}
-                              </div>
-                              {dayGroup.matches.map((match) => (
-                                <MatchRow key={match.id} match={match} locale={locale} />
-                              ))}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </section>
 
               {/* Mid ad */}
@@ -749,11 +492,11 @@ export default function HomePageContent({
               {/* Community Hot Posts */}
               <section>
                 <SectionHeader
-                  title={isKo ? "🔥 커뮤니티 인기 글" : "🔥 Hot Community Posts"}
+                  title={isKo ? "커뮤니티 인기 글" : "Hot Community Posts"}
                   href={`/${locale}/community`}
                   linkLabel={isKo ? "커뮤니티 전체" : "View all"}
                 />
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+                <div className="card overflow-hidden">
                   {hotPostsFailed ? (
                     <div role="alert" data-home-state="posts-error" className="py-10 px-4 flex flex-col items-center gap-3 text-center">
                       <p className="text-sm text-gray-600">
@@ -762,8 +505,14 @@ export default function HomePageContent({
                       <HomeRetryButton locale={locale} />
                     </div>
                   ) : hotPosts.length === 0 ? (
-                    <div className="py-12 text-center text-gray-400 text-sm">
-                      {isKo ? "아직 게시글이 없습니다" : "No posts yet — be the first!"}
+                    // listHotPosts only ranks posts of the last 30 days: say so instead of "no posts"
+                    <div role="status" data-home-state="posts-empty" className="py-10 px-4 flex flex-col items-center gap-2 text-center">
+                      <p className="text-sm text-gray-500">
+                        {isKo ? "최근 30일 동안 올라온 인기 글이 없습니다." : "No hot posts in the last 30 days."}
+                      </p>
+                      <a href={`/${locale}/community?sort=latest`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                        {isKo ? "최신 글 보기 →" : "See latest posts →"}
+                      </a>
                     </div>
                   ) : (
                     <div className="divide-y divide-gray-100">
@@ -772,12 +521,12 @@ export default function HomePageContent({
                       ))}
                     </div>
                   )}
-                  <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 flex items-center justify-between">
-                    <a href={`/${locale}/community`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
-                      {isKo ? "전체 커뮤니티 보기 →" : "Browse all discussions →"}
+                  <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-between">
+                    <a href={`/${locale}/community`} className="text-xs font-medium text-gray-500 hover:text-gray-900">
+                      {isKo ? "전체 커뮤니티 보기" : "Browse all discussions"}
                     </a>
-                    <a href={`/${locale}/community/write`} className="text-xs text-gray-400 hover:text-gray-600">
-                      ✏️ {isKo ? "글쓰기" : "New post"}
+                    <a href={`/${locale}/community/write`} className="text-xs font-medium text-gray-500 hover:text-gray-900">
+                      {isKo ? "글쓰기" : "New post"}
                     </a>
                   </div>
                 </div>
@@ -789,19 +538,19 @@ export default function HomePageContent({
             {/* ── RIGHT — sidebar ── */}
             <div className="min-w-0 flex flex-col gap-5">
 
-              {showWorldCup && <KoreaMatchScheduleDynamic isKo={isKo} />}
-
               {/* League standings mini */}
               <StandingsMiniClient standingsData={standingsData} locale={locale} unavailable={standingsUnavailable} />
 
               {/* AI Analysis CTA */}
               <a
                 href={`/${locale}/analysis`}
-                className="block bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow"
+                className="card block overflow-hidden hover:bg-gray-50 transition-colors"
               >
                 <div className="p-5">
-                  <div className="flex items-center gap-2.5 mb-3">
-                    <span className="text-2xl">🤖</span>
+                  <div className="flex items-center gap-3 mb-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600" aria-hidden="true">
+                      <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><path strokeLinecap="round" d="M5 19V11M12 19V5M19 19v-6" /></svg>
+                    </span>
                     <div>
                       <div className="text-sm font-bold text-gray-900">
                         {isKo ? "AI 경기 분석" : "AI Match Analysis"}
@@ -816,8 +565,9 @@ export default function HomePageContent({
                       ? "팀 폼, 상대 전적, 통계 트렌드를 분석한 AI 프리뷰 및 리캡."
                       : "AI-generated previews and recaps based on team form, H2H and statistical trends."}
                   </p>
-                  <span className="inline-block text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5 hover:bg-emerald-50 transition-colors">
-                    {isKo ? "분석 보기 →" : "View analysis →"}
+                  <span className="flex items-center gap-0.5 text-[13px] font-semibold text-emerald-700">
+                    {isKo ? "분석 보기" : "View analysis"}
+                    <ChevronRightIcon />
                   </span>
                 </div>
               </a>
@@ -828,19 +578,22 @@ export default function HomePageContent({
               {/* Attendance CTA */}
               <a
                 href={`/${locale}/attendance`}
-                className="flex items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3.5 hover:bg-amber-100 transition-colors"
+                className="card flex items-center gap-3 px-5 py-4 hover:bg-gray-50 transition-colors"
               >
-                <span className="text-2xl shrink-0">🎯</span>
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-500" aria-hidden="true">
+                  <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}><rect x="4" y="5" width="16" height="15" rx="3" /><path strokeLinecap="round" strokeLinejoin="round" d="M8 3v4M16 3v4M9 13.5l2 2 4-4" /></svg>
+                </span>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-bold text-amber-800">
+                  <div className="text-sm font-bold text-gray-900">
                     {isKo ? "출석 체크" : "Daily Check-in"}
                   </div>
-                  <div className="text-xs text-amber-600 mt-0.5">
+                  <div className="text-xs text-gray-500 mt-0.5">
                     {isKo ? "포인트를 모아 랭킹에 도전하세요" : "Collect points and climb the rankings"}
                   </div>
                 </div>
-                <span className="text-xs font-semibold text-amber-700 shrink-0">
-                  {isKo ? "참여" : "Go"} →
+                <span className="flex items-center gap-0.5 text-xs font-semibold text-gray-500 shrink-0">
+                  {isKo ? "참여" : "Go"}
+                  <ChevronRightIcon />
                 </span>
               </a>
 

@@ -9,7 +9,7 @@
  * Adapted from the redesign branch's link-based MatchTabNav.
  */
 
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
 import { matchTabHref } from "@/lib/match/tabs";
 
@@ -30,6 +30,15 @@ export default function MatchDetailTabs({
   sidebar: ReactNode;
 }) {
   const [active, setActive] = useState(initialTab);
+
+  // The page is cached for every URL, so a ?tab= link is applied after hydration.
+  useEffect(() => {
+    const read = () => {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab && panels.some((p) => p.id === tab)) setActive(tab);
+    };
+    read();
+  }, [panels]);
 
   function select(e: MouseEvent<HTMLAnchorElement>, id: string) {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;

@@ -138,7 +138,7 @@ function MatchCard({ match }: { match: MatchViewModel }) {
 
 function NoMatches({ locale }: { locale: Locale }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-12 text-center">
+    <div className="card p-12 text-center">
       <div className="text-4xl mb-3">⚽</div>
       <p className="text-gray-400 text-sm">
         {locale === "ko" ? "오늘 예정된 경기가 없습니다" : "No matches scheduled today"}

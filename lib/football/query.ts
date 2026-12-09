@@ -17,7 +17,7 @@
  *   const standings = await queryStandings("premier-league");
  */
 
-import type { Fixture, Standings, MatchDetail, LeagueSlug } from "./types";
+import type { Fixture, Standings, MatchDetail, LeagueSlug, TopPlayerEntry } from "./types";
 import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, LIVE_STATUSES } from "./constants";
 import { getFootballProvider } from "./provider";
 import { FootballApiError } from "./provider/errors";
@@ -214,6 +214,8 @@ export async function queryHomeMatches(): Promise<HomeMatchesResult> {
 export async function queryTodayFixtures(
   leagueSlug?: LeagueSlug
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const today = kstDateString(0); // KST date — avoids UTC midnight off-by-one
   console.log(`[queryTodayFixtures] KST: ${today} | calYear=${new Date().getFullYear()}`);
@@ -249,6 +251,8 @@ export async function queryTodayFixtures(
 export async function queryLeagueFixtures(
   leagueSlug: LeagueSlug
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
@@ -285,22 +289,26 @@ export async function queryLeagueFixtures(
 
 /**
  * Fetch upcoming (not-started) fixtures for a league.
- * Includes postponed matches (PST).
+ *
+ * NOTE: PST(postponed) fixtures are not included — fetchFixturesNext uses
+ * status=NS only. This is an intentional behavior change from the previous
+ * implementation which filtered fetchFixtures(today) for NS|PST.
  */
 export async function queryUpcomingFixtures(
   leagueSlug: LeagueSlug,
   limit = 10
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
     console.error(`[queryUpcomingFixtures] unknown leagueSlug: ${leagueSlug}`);
     return [];
   }
-  const all = await provider.fetchFixtures(league.id, undefined, league.season);
+  const fixtures = await provider.fetchFixturesNext(league.id, league.season, limit);
 
-  return all
-    .filter((f) => f.status === "NS" || f.status === "PST")
+  return [...fixtures]
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .slice(0, limit);
 }
@@ -312,6 +320,8 @@ export async function queryRecentResults(
   leagueSlug: LeagueSlug,
   limit = 5
 ): Promise<Fixture[]> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return [] as Fixture[];
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
@@ -332,6 +342,8 @@ export async function queryStandings(
   leagueSlug: LeagueSlug,
   opts?: { strict?: boolean }
 ): Promise<Standings | null> {
+  // No real data source (API key missing, mock not allowed) → nothing, never mock fixtures/tables.
+  if (!isHomeFootballDataAvailable()) return null;
   const provider = getFootballProvider();
   const league = LEAGUE_BY_SLUG[leagueSlug];
   if (!league) {
@@ -464,4 +476,67 @@ export function countByLeague(
     counts[f.leagueSlug] = (counts[f.leagueSlug] ?? 0) + 1;
   }
   return counts;
+}
+
+// ---------------------------------------------------------------------------
+// League player stats (top scorers / assists)
+// ---------------------------------------------------------------------------
+
+/** Normalise a single raw entry from /players/topscorers or /players/topassists */
+function normaliseTopPlayer(raw: unknown): TopPlayerEntry | null {
+  const r = raw as Record<string, unknown>;
+  const player = r?.player as Record<string, unknown> | undefined;
+  const stats = (r?.statistics as Record<string, unknown>[])?.[0];
+  if (!player || !stats) return null;
+
+  const goals = stats.goals as Record<string, unknown> | undefined;
+  const games = stats.games as Record<string, unknown> | undefined;
+  const team = stats.team as Record<string, unknown> | undefined;
+
+  return {
+    playerId: (player.id as number) ?? 0,
+    playerName: (player.name as string) ?? "",
+    playerPhoto: (player.photo as string) ?? "",
+    teamId: (team?.id as number) ?? 0,
+    teamName: (team?.name as string) ?? "",
+    teamLogo: (team?.logo as string) ?? "",
+    nationality: (player.nationality as string) ?? "",
+    position: (games?.position as string) ?? "",
+    goals: (goals?.total as number) ?? 0,
+    assists: (goals?.assists as number) ?? 0,
+    appearances: (games?.appearences as number) ?? 0,
+    rating: games?.rating ? parseFloat(games.rating as string) : null,
+  };
+}
+
+/**
+ * Fetch top scorers for a league. Returns up to 20 entries.
+ */
+export async function queryTopScorers(leagueSlug: LeagueSlug): Promise<TopPlayerEntry[]> {
+  if (!isHomeFootballDataAvailable()) return [];
+  const league = LEAGUE_BY_SLUG[leagueSlug];
+  if (!league) return [];
+  try {
+    const raw = await getFootballProvider().fetchTopScorers(league.id, league.season);
+    return raw.map(normaliseTopPlayer).filter((x): x is TopPlayerEntry => x !== null);
+  } catch (err) {
+    console.error(`[queryTopScorers] ${leagueSlug} failed:`, err);
+    return [];
+  }
+}
+
+/**
+ * Fetch top assist providers for a league. Returns up to 20 entries.
+ */
+export async function queryTopAssists(leagueSlug: LeagueSlug): Promise<TopPlayerEntry[]> {
+  if (!isHomeFootballDataAvailable()) return [];
+  const league = LEAGUE_BY_SLUG[leagueSlug];
+  if (!league) return [];
+  try {
+    const raw = await getFootballProvider().fetchTopAssists(league.id, league.season);
+    return raw.map(normaliseTopPlayer).filter((x): x is TopPlayerEntry => x !== null);
+  } catch (err) {
+    console.error(`[queryTopAssists] ${leagueSlug} failed:`, err);
+    return [];
+  }
 }

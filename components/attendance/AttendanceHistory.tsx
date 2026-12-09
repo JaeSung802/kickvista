@@ -61,7 +61,7 @@ export default function AttendanceHistory({ history, locale, today }: Attendance
   const checkedDays = sorted.filter((d) => d.checkedIn).length;
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+    <div className="card p-5 flex flex-col gap-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

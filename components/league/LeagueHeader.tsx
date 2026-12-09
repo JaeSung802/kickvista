@@ -1,17 +1,20 @@
 import type { LeagueSlug } from "@/lib/football/types";
 import { LEAGUE_BY_SLUG, currentFootballSeason } from "@/lib/football/constants";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
+import FavoriteButton from "@/components/favorites/FavoriteButton";
+import { canonicalLeagueUrl } from "@/lib/football/slugs";
+import { focusRing } from "@/components/ui/kv";
 
 // Compute season labels dynamically so they update automatically each season
 // e.g. March 2026 → currentFootballSeason() = 2025 → "2025/26"
 const _sy = currentFootballSeason();
 const EURO_SEASON = `${_sy}/${(_sy + 1).toString().slice(2)}`; // "2025/26"
-const CAL_SEASON  = String(_sy + 1);                            // "2026"
+const CAL_SEASON  = "calendar";                                 // calendar-year leagues: the league's own season year (see below)
 
 interface LeagueHeaderProps {
   slug: LeagueSlug;
   locale: "ko" | "en";
-  /** Index of the active tab: 0=overview 1=fixtures 2=results 3=standings */
+  /** Index of the active tab: 0=overview 1=fixtures 2=results 3=standings 4=player-stats 5=team-stats */
   activeTab?: number;
 }
 
@@ -183,11 +186,11 @@ const leagueData: Partial<Record<
 };
 
 const tabs = {
-  en: ["Overview", "Fixtures", "Results", "Standings"],
-  ko: ["개요", "일정", "결과", "순위표"],
+  en: ["Overview", "Fixtures", "Results", "Standings", "Player Stats", "Team Stats"],
+  ko: ["개요", "일정", "결과", "순위표", "선수 통계", "팀 통계"],
 };
 
-const tabPaths = ["", "fixtures", "results", "standings"];
+const tabPaths = ["", "fixtures", "results", "standings", "player-stats", "team-stats"];
 
 const FALLBACK_LEAGUE = {
   emoji: "⚽",
@@ -210,16 +213,20 @@ export default function LeagueHeader({ slug, locale, activeTab = 0 }: LeagueHead
   const isKo = locale === "ko";
   const name = isKo ? staticData.nameKo : staticData.nameEn;
   const country = isKo ? staticData.countryKo : staticData.countryEn;
-  const seasonLabel = isKo ? `${staticData.season} 시즌` : `${staticData.season} Season`;
+  // Calendar-year leagues (K League, MLS, …) show the league's season year from constants (e.g. "2026 시즌"),
+  // not "this year + 1" (which read 2027 in December 2026). Split-year leagues show e.g. "2026/27 시즌".
+  const seasonText = staticData.season === CAL_SEASON ? String(constants?.season ?? _sy) : staticData.season;
+  const seasonLabel = isKo ? `${seasonText} 시즌` : `${seasonText} season`;
+  const urlSlug = canonicalLeagueUrl(slug);
   const tabLabels = tabs[locale];
 
   return (
-    <header className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+    <header data-league-header="" className="card overflow-hidden">
       {/* Accent color stripe */}
       <div style={{ height: 4, backgroundColor: accentColor }} />
 
       {/* Main content */}
-      <div className="px-6 pt-5 pb-0">
+      <div className="px-4 sm:px-6 pt-5 pb-0">
         <div className="flex items-center gap-4 mb-5">
           {/* League logo */}
           {logoUrl ? (
@@ -256,22 +263,26 @@ export default function LeagueHeader({ slug, locale, activeTab = 0 }: LeagueHead
               </span>
             </div>
           </div>
+
+          {/* Favourite (this browser only) */}
+          <FavoriteButton kind="league" slug={slug} name={name} locale={locale} className="ml-auto shrink-0 self-start" />
         </div>
 
         {/* Navigation tabs */}
-        <nav className="flex border-t border-gray-100 -mx-6 px-6 gap-0 overflow-x-auto">
+        <nav aria-label={isKo ? `${name} 메뉴` : `${name} sections`} className="flex border-t border-gray-100 -mx-4 px-4 sm:-mx-6 sm:px-6 gap-0 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
           {tabLabels.map((label, idx) => {
             const tabSlug = tabPaths[idx];
             const href = tabSlug
-              ? `/${locale}/league/${slug}/${tabSlug}`
-              : `/${locale}/league/${slug}`;
+              ? `/${locale}/league/${urlSlug}/${tabSlug}`
+              : `/${locale}/league/${urlSlug}`;
 
             const isActive = idx === activeTab;
             return (
               <a
                 key={label}
                 href={href}
-                className={`inline-block px-4 py-3 text-sm font-semibold no-underline border-b-2 whitespace-nowrap transition-colors ${
+                aria-current={isActive ? "page" : undefined}
+                className={`inline-block px-4 py-3 text-sm font-semibold no-underline border-b-2 whitespace-nowrap transition-colors ${focusRing} ${
                   isActive
                     ? "text-emerald-700 border-emerald-600"
                     : "text-gray-500 border-transparent hover:text-emerald-700 hover:border-emerald-400"

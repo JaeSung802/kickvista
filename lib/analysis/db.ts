@@ -1,7 +1,8 @@
 /**
  * match_analyses DB operations
  */
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createPublicClient } from "@/lib/supabase/server";
+import { classifySupabaseError, logSupabaseFailure, SupabaseReadError, type SupabaseFailureKind } from "@/lib/supabase/errors";
 import type { MatchAnalysis } from "@/lib/ai-analysis";
 
 export interface DbAnalysis {
@@ -50,12 +51,30 @@ function toMatchAnalysis(row: DbAnalysis): MatchAnalysis {
 }
 
 /** List analyses for a locale, newest first. Optional type filter. */
+/**
+ * A failed read is not "no analyses". Errors are thrown with a short reason the pages can show:
+ *  "analyses_unavailable" — the match_analyses table is not there (feature not provisioned: PGRST205 / 42P01)
+ *  "analyses_failed"      — network, timeout or another database error
+ * The server log gets one bounded line (no host / raw text).
+ */
+export class AnalysesReadError extends SupabaseReadError {
+  constructor(where: string, kind: SupabaseFailureKind, code: string | null, readonly reason: "analyses_unavailable" | "analyses_failed") {
+    super(where, kind, code);
+    this.name = "AnalysesReadError";
+  }
+}
+function analysesFailure(where: string, error: unknown): never {
+  logSupabaseFailure(where, error);
+  const { kind, code } = classifySupabaseError(error);
+  throw new AnalysesReadError(where, kind, code, code === "PGRST205" || code === "42P01" ? "analyses_unavailable" : "analyses_failed");
+}
+
 export async function listAnalyses(
   locale: "en" | "ko",
   type?: "preview" | "recap",
   limit = 12
 ): Promise<MatchAnalysis[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   let query = supabase
     .from("match_analyses")
@@ -69,7 +88,7 @@ export async function listAnalyses(
   }
 
   const { data, error } = await query;
-  if (error || !data) return [];
+  if (error || !data) analysesFailure("listAnalyses", error ?? { message: "no data" });
 
   return (data as DbAnalysis[]).map(toMatchAnalysis);
 }
@@ -80,7 +99,7 @@ export async function listAnalysesByLeague(
   locale: "en" | "ko",
   limit = 3
 ): Promise<MatchAnalysis[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { data, error } = await supabase
     .from("match_analyses")
@@ -90,7 +109,7 @@ export async function listAnalysesByLeague(
     .order("generated_at", { ascending: false })
     .limit(limit);
 
-  if (error || !data) return [];
+  if (error || !data) analysesFailure("listAnalysesByLeague", error ?? { message: "no data" });
   return (data as DbAnalysis[]).map(toMatchAnalysis);
 }
 
@@ -99,7 +118,7 @@ export async function getAnalysisBySlug(
   slug: string,
   locale: "en" | "ko"
 ): Promise<MatchAnalysis | null> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { data, error } = await supabase
     .from("match_analyses")
@@ -108,7 +127,9 @@ export async function getAnalysisBySlug(
     .eq("locale", locale)
     .single();
 
-  if (error || !data) return null;
+  // "No such slug" (PGRST116 from .single()) → null → 404; anything else is a failure, not a missing analysis.
+  if (error && error.code !== "PGRST116") analysesFailure("getAnalysisBySlug", error);
+  if (!data) return null;
   return toMatchAnalysis(data as DbAnalysis);
 }
 
@@ -120,7 +141,7 @@ export async function getAnalysesByFixture(
   fixtureId: number,
   locale: "en" | "ko"
 ): Promise<{ preview: MatchAnalysis | null; recap: MatchAnalysis | null }> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { data, error } = await supabase
     .from("match_analyses")
@@ -146,7 +167,7 @@ export async function analysisExists(
   type: "preview" | "recap",
   locale: "en" | "ko"
 ): Promise<boolean> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { count } = await supabase
     .from("match_analyses")

@@ -30,14 +30,9 @@ const DEFAULT_SLOT    = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE   ?? "";
 
 export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", className = "" }: AdSidebarProps) {
   const height = variant === "tall" ? 600 : 250;
-  const label  = variant === "tall" ? "300 × 600 — Half Page" : "300 × 250 — Rectangle";
 
-  const isConfigured = Boolean(CLIENT_ID) && Boolean(slot);
-  const missingVar   = !CLIENT_ID
-    ? "NEXT_PUBLIC_ADSENSE_ID"
-    : !slot
-    ? "NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE"
-    : null;
+  // Not configured → nothing at all (no label, no reserved space, no placeholder text).
+  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
 
   return (
     <div
@@ -65,40 +60,11 @@ export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", cla
           maxWidth: "100%",
         }}
       >
-        {isConfigured ? (
-          <GoogleAdUnit
-            slot={slot}
-            format="vertical"
-            style={{ minHeight: height, width: 300 }}
-          />
-        ) : (
-          <div
-            data-ad-slot={slot || "unset"}
-            style={{
-              width: "100%",
-              height,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 6,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-              position: "relative",
-              overflow: "hidden",
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 12, fontWeight: 500 }}>
-              Google AdSense — {label}
-            </span>
-            {missingVar && (
-              <span style={{ color: "#fca5a5", fontSize: 10, fontFamily: "monospace" }}>
-                env missing: {missingVar}
-              </span>
-            )}
-          </div>
-        )}
+        <GoogleAdUnit
+          slot={slot}
+          format="vertical"
+          style={{ minHeight: height, width: 300 }}
+        />
       </div>
     </div>
   );

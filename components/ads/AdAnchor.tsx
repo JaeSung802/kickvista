@@ -57,33 +57,31 @@ export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
   }, [mounted, dismissed]);
 
   if (!mounted || dismissed) return null;
-
-  const isConfigured = Boolean(CLIENT_ID) && Boolean(slot);
-  const missingVar   = !CLIENT_ID
-    ? "NEXT_PUBLIC_ADSENSE_ID"
-    : !slot
-    ? "NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR"
-    : null;
+  // Not configured → nothing at all: no anchor, no placeholder text, and no bottom spacer.
+  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
 
   return (
     <>
     <div
       ref={anchorRef}
-      className="md:hidden"
+      // display lives in the class list: an inline `display` would override `md:hidden` and show the
+      // mobile anchor on desktop as well.
+      className="flex md:hidden"
       data-ad-anchor=""
       style={{
         position: "fixed",
-        bottom: 0,
+        // Above the mobile bottom nav (MobileBottomNav publishes its height; 0 when absent/hidden).
+        bottom: "var(--kv-bottom-nav-h, 0px)",
         left: 0,
         right: 0,
         zIndex: 40,
-        display: "flex",
         flexDirection: "column",
         alignItems: "center",
         backgroundColor: "#ffffff",
         borderTop: "1px solid #e5e7eb",
         boxShadow: "0 -2px 8px rgba(0,0,0,0.06)",
-        paddingBottom: "env(safe-area-inset-bottom, 0px)",
+        // The bottom nav pads the safe area when present (it sets --kv-anchor-safe-pad: 0px).
+        paddingBottom: "var(--kv-anchor-safe-pad, env(safe-area-inset-bottom, 0px))",
         paddingTop: 4,
       }}
     >
@@ -132,39 +130,12 @@ export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
           borderRadius: 4,
         }}
       >
-        {isConfigured ? (
-          <GoogleAdUnit
-            slot={slot}
-            format="horizontal"
-            fullWidthResponsive={false}
-            style={{ minHeight: 50, width: "100%", display: "block" }}
-          />
-        ) : (
-          <div
-            data-ad-slot={slot || "unset"}
-            style={{
-              width: "100%",
-              height: 50,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 4,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 2,
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 11, fontWeight: 500 }}>
-              Google AdSense — 320 × 50 Mobile Anchor
-            </span>
-            {missingVar && (
-              <span style={{ color: "#fca5a5", fontSize: 9, fontFamily: "monospace" }}>
-                env missing: {missingVar}
-              </span>
-            )}
-          </div>
-        )}
+        <GoogleAdUnit
+          slot={slot}
+          format="horizontal"
+          fullWidthResponsive={false}
+          style={{ minHeight: 50, width: "100%", display: "block" }}
+        />
       </div>
     </div>
     <div aria-hidden="true" data-ad-anchor-spacer="" style={{ height: space }} />

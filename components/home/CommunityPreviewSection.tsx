@@ -26,7 +26,6 @@ const CATEGORY_META: Record<PostCategory, { labelKo: string; labelEn: string; co
   "predictions":      { labelKo: "예측",        labelEn: "Predict",  color: "#0891b2", bg: "#ecfeff" },
   "general":          { labelKo: "일반",        labelEn: "General",  color: "#6b7280", bg: "#f9fafb" },
   "notice":           { labelKo: "공지사항",    labelEn: "Notice",   color: "#059669", bg: "#ecfdf5" },
-  "worldcup-2026":    { labelKo: "2026 월드컵", labelEn: "2026 World Cup", color: "#dc2626", bg: "#fef2f2" },
 };
 
 function CategoryBadge({ category, locale }: { category: PostCategory; locale: Locale }) {
@@ -88,7 +87,7 @@ export default function CommunityPreviewSection({ posts, locale }: CommunityPrev
         linkLabel={isKo ? "커뮤니티 더보기" : "View community"}
       />
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="card overflow-hidden">
         {posts.length === 0 ? (
           <div className="py-12 text-center text-gray-400 text-sm">
             {isKo ? "아직 게시글이 없습니다" : "No posts yet — be the first!"}

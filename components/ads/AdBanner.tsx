@@ -34,14 +34,8 @@ const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER   ?? "";
 
 export default function AdBanner({ slot = DEFAULT_SLOT, className = "" }: AdBannerProps) {
   // Both the publisher ID and the slot must be present to render a real ad.
-  const isConfigured = Boolean(CLIENT_ID) && Boolean(slot);
-
-  // Placeholder label helps developers diagnose which env var is missing.
-  const missingVar = !CLIENT_ID
-    ? "NEXT_PUBLIC_ADSENSE_ID"
-    : !slot
-    ? "NEXT_PUBLIC_ADSENSE_SLOT_BANNER"
-    : null;
+  // Not configured → nothing at all (no label, no reserved space, no placeholder text).
+  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
 
   return (
     <div
@@ -68,41 +62,12 @@ export default function AdBanner({ slot = DEFAULT_SLOT, className = "" }: AdBann
           position: "relative",
         }}
       >
-        {isConfigured ? (
-          <GoogleAdUnit
-            slot={slot}
-            format="horizontal"
-            fullWidthResponsive={false}
-            style={{ minHeight: 90, width: "100%" }}
-          />
-        ) : (
-          <div
-            data-ad-slot={slot || "unset"}
-            style={{
-              width: "100%",
-              height: 90,
-              backgroundColor: "#f9fafb",
-              border: "1.5px dashed #d1d5db",
-              borderRadius: 6,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 4,
-              position: "relative",
-              overflow: "hidden",
-            }}
-          >
-            <span style={{ color: "#9ca3af", fontSize: 12, fontWeight: 500 }}>
-              Google AdSense — 728 × 90 Banner
-            </span>
-            {missingVar && (
-              <span style={{ color: "#fca5a5", fontSize: 10, fontFamily: "monospace" }}>
-                env missing: {missingVar}
-              </span>
-            )}
-          </div>
-        )}
+        <GoogleAdUnit
+          slot={slot}
+          format="horizontal"
+          fullWidthResponsive={false}
+          style={{ minHeight: 90, width: "100%" }}
+        />
       </div>
     </div>
   );

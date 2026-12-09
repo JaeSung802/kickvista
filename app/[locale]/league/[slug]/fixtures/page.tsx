@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
-import { buildLeagueMetadata } from "@/lib/seo/metadata";
+import { buildLeagueMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import type { LeagueSlug } from "@/lib/football/types";
-import { queryLeagueFixtures } from "@/lib/football/query";
+import { queryLeagueFixtures, isHomeFootballDataAvailable } from "@/lib/football/query";
 import { fixturesToMatches } from "@/lib/football/adapters";
 import LeagueHeader from "@/components/league/LeagueHeader";
 import FixturesTabView from "@/components/match/FixturesTabView";
@@ -19,11 +19,10 @@ function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return locales.flatMap((locale) =>
-    ALL_VALID_LEAGUE_URL_SLUGS.map((slug) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -32,15 +31,11 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }) {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale) || !isValidLeagueUrlSlug(slug)) return {};
+  if (!isValidLocale(locale)) return {};
+  if (!isValidLeagueUrlSlug(slug)) return notFoundMetadata(locale as Locale, "league");
   const loc          = locale as Locale;
   const internalSlug = resolveLeagueUrlSlug(slug) as LeagueSlug;
-  const base         = buildLeagueMetadata(loc, internalSlug);
-  const suffix       = loc === "ko" ? " – 경기 일정" : " – Fixtures";
-  return {
-    ...base,
-    title: typeof base.title === "string" ? base.title + suffix : base.title,
-  };
+  return buildLeagueMetadata(loc, internalSlug, "fixtures");
 }
 
 const labels = {
@@ -82,25 +77,15 @@ export default async function LeagueFixturesPage({
   const liveCount = matches.filter((m) => m.status === "live").length;
 
   return (
-    <main className="min-h-screen">
-      {/* League header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-4">
+    <main className="min-h-screen bg-gray-50">
+      {/* KickVista standard: league header + tabs, then the content (no ad between the tabs and the content) */}
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-8">
         <LeagueHeader slug={internalSlug} locale={loc} activeTab={1} />
-      </div>
-
-      {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        <AdSlot slotId={`league-${slug}-fixtures-top`} size="leaderboard" />
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* Page title bar */}
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 style={{ color: "#111827", fontSize: 22, fontWeight: 800, margin: "0 0 4px" }}>
-              {t.pageTitle}
-            </h1>
-            <p style={{ color: "#6b7280", fontSize: 13, margin: 0 }}>{t.pageSubtitle}</p>
+            <h2 className="text-lg font-bold text-gray-900">{t.pageTitle}</h2>
+            <p className="mt-0.5 text-sm text-gray-500">{t.pageSubtitle}</p>
           </div>
           {liveCount > 0 && (
             <div
@@ -124,7 +109,14 @@ export default async function LeagueFixturesPage({
         </div>
 
         {/* Tab-filtered match grid — client component handles interactivity */}
-        <FixturesTabView matches={matches} locale={loc} />
+        {isHomeFootballDataAvailable() ? (
+          <FixturesTabView matches={matches} locale={loc} />
+        ) : (
+          // No real football data source: say so instead of an empty / mock schedule.
+          <div role="status" data-league-state="unavailable" className="card py-12 text-center text-sm text-gray-500">
+            {loc === "ko" ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now."}
+          </div>
+        )}
 
         {/* Bottom ad */}
         <div className="mt-10">

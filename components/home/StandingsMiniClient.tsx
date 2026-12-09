@@ -1,10 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronRightIcon } from "@/components/ui/icons";
 import type { Locale } from "@/lib/i18n";
 import type { StandingsMap } from "./HomePageContent";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
 import { TeamLogo } from "@/components/ui/TeamLogo";
+import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
+import { canonicalTeamUrl } from "@/lib/football/slugs";
+
+const TEAM_BY_ID = new Map(Object.entries(TEAM_REGISTRY).map(([slug, t]) => [t.id, slug]));
 
 const CDN = "https://media.api-sports.io/football/leagues";
 
@@ -33,12 +38,12 @@ export default function StandingsMiniClient({ standingsData, locale, unavailable
   const rows = (standingsData[activeKey] ?? []).slice(0, 6);
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+    <div className="card overflow-hidden">
       {/* Header */}
-      <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+      <div className="px-4 pt-3.5 pb-2 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <LeagueLogo logo={activeTab.logo} name={activeTab.labelEn} flag={activeTab.flag} size={20} />
-          <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wide">
+          <h3 className="text-[13px] font-bold text-gray-900">
             {isKo ? "리그 순위" : "Standings"}
           </h3>
         </div>
@@ -53,11 +58,12 @@ export default function StandingsMiniClient({ standingsData, locale, unavailable
                 key={tab.key}
                 onClick={() => setActiveKey(tab.key)}
                 title={isKo ? tab.labelKo : tab.labelEn}
+                aria-pressed={isActive}
                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}
                 className={`flex items-center justify-center w-8 h-8 rounded-lg transition-all ${
                   isActive
-                    ? "bg-emerald-50 ring-2 ring-emerald-400"
-                    : "hover:bg-gray-100 opacity-60 hover:opacity-100"
+                    ? "bg-gray-100"
+                    : "hover:bg-gray-100 opacity-50 hover:opacity-100"
                 }`}
               >
                 <LeagueLogo
@@ -100,22 +106,34 @@ export default function StandingsMiniClient({ standingsData, locale, unavailable
             </div>
 
             <div className="divide-y divide-gray-50">
-              {rows.map((row) => (
-                <div key={row.pos} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors">
-                  <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
-                  <TeamLogo logo={row.logo} name={row.team} size={16} />
-                  <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">
-                    {row.displayName}
-                  </span>
-                  <span className="text-[11px] text-gray-400 tabular-nums w-6 text-center">{row.played}</span>
-                  <span className={`text-[11px] tabular-nums w-6 text-center ${
-                    row.gd?.startsWith("+") ? "text-emerald-600" : row.gd?.startsWith("-") ? "text-red-500" : "text-gray-400"
-                  }`}>
-                    {row.gd ?? "0"}
-                  </span>
-                  <span className="text-xs font-black text-gray-900 tabular-nums w-6 text-center">{row.pts}</span>
-                </div>
-              ))}
+              {rows.map((row) => {
+                const teamSlug = TEAM_BY_ID.get(row.teamId);
+                const inner = (
+                  <>
+                    <span className="text-xs font-bold text-gray-400 w-4 shrink-0">{row.pos}</span>
+                    <TeamLogo logo={row.logo} name={row.team} size={16} />
+                    <span className="flex-1 text-xs text-gray-700 font-medium truncate min-w-0">
+                      {row.displayName}
+                    </span>
+                    <span className="text-[11px] text-gray-400 tabular-nums w-6 text-center">{row.played}</span>
+                    <span className={`text-[11px] tabular-nums w-6 text-center ${
+                      row.gd?.startsWith("+") ? "text-emerald-600" : row.gd?.startsWith("-") ? "text-red-500" : "text-gray-400"
+                    }`}>
+                      {row.gd ?? "0"}
+                    </span>
+                    <span className="text-xs font-bold text-gray-900 tabular-nums w-6 text-center">{row.pts}</span>
+                  </>
+                );
+                return teamSlug ? (
+                  <a key={row.pos} href={`/${locale}/team/${canonicalTeamUrl(teamSlug)}`} className="flex items-center gap-2 px-4 py-2 no-underline hover:bg-gray-50 transition-colors">
+                    {inner}
+                  </a>
+                ) : (
+                  <div key={row.pos} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors">
+                    {inner}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
@@ -124,9 +142,10 @@ export default function StandingsMiniClient({ standingsData, locale, unavailable
       <div className="px-4 py-2.5 border-t border-gray-100">
         <a
           href={`/${locale}/league/${activeKey}`}
-          className="text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+          className="flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900"
         >
-          {isKo ? "전체 순위 보기 →" : "Full table →"}
+          {isKo ? "전체 순위 보기" : "Full table"}
+          <ChevronRightIcon />
         </a>
       </div>
 

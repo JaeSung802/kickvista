@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import LoginButton from "./LoginButton";
 import { createClient } from "@/lib/supabase/client";
+import { CoinIcon } from "@/components/ui/icons";
 
 interface UserMenuProps {
   user: {
@@ -91,7 +92,7 @@ export default function UserMenu({ user, locale }: UserMenuProps) {
                   color: "#fff",
                 }}
               >
-                {user.titleBadge === "Champion" ? "👑 " : ""}{user.titleBadge}
+                {user.titleBadge}
               </span>
             )}
           </div>
@@ -116,7 +117,7 @@ export default function UserMenu({ user, locale }: UserMenuProps) {
 
       {/* Dropdown */}
       {open && (
-        <div className="absolute top-[calc(100%+6px)] right-0 min-w-44 bg-white border border-gray-200 rounded-xl p-1.5 z-100 shadow-lg">
+        <div className="card absolute top-[calc(100%+6px)] right-0 min-w-44 p-1.5 z-100 shadow-lg">
           {[
             { label: tx.myPage,   href: `/${locale}/mypage` },
             { label: tx.settings, href: `/${locale}/settings` },
@@ -138,7 +139,7 @@ export default function UserMenu({ user, locale }: UserMenuProps) {
             onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#fef3c7"; }}
             onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#fffbeb"; }}
           >
-            <span style={{ fontSize: 14 }}>🪙</span>
+            <CoinIcon className="h-3.5 w-3.5" />
             {tx.shop}
           </a>
 

@@ -20,6 +20,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getRank } from "@/lib/ranks";
 import type { Locale } from "@/lib/i18n";
 import type { Session } from "@supabase/supabase-js";
+import { FlameIcon, TrophyIcon } from "@/components/ui/icons";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -155,7 +156,7 @@ function RankRow({ rank, nickname, points, streak, isMe, locale }: {
   const t = labels[locale];
   const tier = getRank(points);
   return (
-    <div className={`flex items-center gap-3 px-4 sm:px-5 py-3 ${isMe ? "bg-emerald-50 ring-1 ring-inset ring-emerald-200" : ""}`}>
+    <div className={`flex items-center gap-3 px-4 sm:px-5 py-3 ${isMe ? "bg-emerald-50" : ""}`}>
       {/* Numbers, not medals: 🥇🥈🥉 are already the rank-tier icons. */}
       <span className="w-9 shrink-0 flex justify-center">
         <span
@@ -170,7 +171,7 @@ function RankRow({ rank, nickname, points, streak, isMe, locale }: {
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="text-sm font-semibold text-gray-900 truncate" title={nickname}>{nickname}</span>
           {isMe && (
-            <span className="shrink-0 text-[10px] font-black text-emerald-700 bg-white border border-emerald-200 rounded px-1.5 py-0.5 leading-none">
+            <span className="shrink-0 text-[10px] font-bold text-white bg-emerald-600 rounded-md px-1.5 py-0.5 leading-none">
               {t.you}
             </span>
           )}
@@ -178,7 +179,7 @@ function RankRow({ rank, nickname, points, streak, isMe, locale }: {
         <div className="text-xs text-gray-500 mt-0.5 truncate">
           <span aria-hidden>{tier.badge}</span> {tier.label[locale]}
           <span className="mx-1.5 text-gray-300">·</span>
-          <span className="text-amber-600">🔥 {t.days(streak)}</span>
+          <span className="inline-flex items-center gap-0.5 text-orange-600"><FlameIcon className="h-3 w-3" />{t.days(streak)}</span>
         </div>
       </div>
       <span className="shrink-0 text-sm font-extrabold text-emerald-600 tabular-nums">
@@ -233,7 +234,7 @@ export default function PointRankingWidget({ locale }: PointRankingWidgetProps) 
     return () => { cancelled = true; requests.current++; subscription.unsubscribe(); };
   }, [supabase, fetchRankings]);
 
-  const box = "bg-white border border-gray-200 rounded-xl shadow-sm min-h-75";
+  const box = "card min-h-75";
 
   if (initializing || (session && (fetchState === "loading" || fetchState === "idle"))) {
     return (
@@ -265,27 +266,27 @@ export default function PointRankingWidget({ locale }: PointRankingWidgetProps) 
 
   if (!session) {
     return (
-      <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-10 flex flex-col items-center gap-5 text-center min-h-75 justify-center">
-        <span className="text-5xl leading-none">🏆</span>
+      <div className="card p-10 flex flex-col items-center gap-5 text-center min-h-75 justify-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500"><TrophyIcon className="h-7 w-7" /></span>
         <div className="flex flex-col gap-2">
           <h3 className="text-lg font-extrabold text-gray-900">{t.loginTitle}</h3>
           <p className="text-sm text-gray-500 max-w-xs leading-relaxed">{t.loginSubtitle}</p>
         </div>
         {/* Neutral placeholder rows — no names or numbers */}
         <div className="w-full max-w-sm select-none pointer-events-none" aria-hidden>
-          <div className="bg-white rounded-xl border border-emerald-100 overflow-hidden">
+          <div className="bg-gray-50 rounded-2xl overflow-hidden">
             {[0, 1, 2].map((i) => (
               <div key={i} className="flex items-center gap-3 px-4 py-3 border-b border-gray-50 last:border-0">
                 <span className="h-3 w-5 rounded bg-gray-100" />
                 <span className="h-3 flex-1 rounded bg-gray-100" />
-                <span className="h-3 w-12 rounded bg-emerald-100" />
+                <span className="h-3 w-12 rounded bg-gray-200" />
               </div>
             ))}
           </div>
         </div>
         <a
           href={`/${locale}/auth/login`}
-          className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-7 py-3 rounded-xl transition-colors shadow-sm"
+          className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-7 py-3 rounded-xl transition-colors"
         >
           {t.loginBtn}
         </a>
@@ -301,7 +302,7 @@ export default function PointRankingWidget({ locale }: PointRankingWidgetProps) 
     <div className={`${box} overflow-hidden`}>
       {rows.length > 0 ? (
         <>
-          <div className="hidden sm:flex items-center gap-3 px-5 py-2.5 bg-gray-50 border-b border-gray-100 text-xs font-bold text-gray-400">
+          <div className="hidden sm:flex items-center gap-3 px-5 py-2.5 border-b border-gray-100 text-xs font-bold text-gray-400">
             <span className="w-9 text-center">{t.rank}</span>
             <span className="flex-1">{t.user}</span>
             <span>{t.points}</span>
@@ -319,7 +320,7 @@ export default function PointRankingWidget({ locale }: PointRankingWidgetProps) 
         </>
       ) : (
         <div className="flex flex-col items-center justify-center gap-2 p-8 text-center min-h-48">
-          <span className="text-4xl leading-none">🏆</span>
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-100 text-gray-400"><TrophyIcon className="h-6 w-6" /></span>
           <p className="text-base font-bold text-gray-900">{t.empty}</p>
           <p className="text-sm text-gray-400">{t.emptySubtitle}</p>
         </div>

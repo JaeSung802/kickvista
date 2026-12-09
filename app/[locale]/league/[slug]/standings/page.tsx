@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
-import { buildLeagueMetadata } from "@/lib/seo/metadata";
+import { buildLeagueMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import type { LeagueSlug, StandingEntry } from "@/lib/football/types";
 import { LEAGUE_BY_SLUG, currentFootballSeason } from "@/lib/football/constants";
 import { queryStandings } from "@/lib/football/query";
@@ -8,22 +8,26 @@ import LeagueHeader from "@/components/league/LeagueHeader";
 
 export const revalidate = 3600; // 1시간 ISR
 import AdSlot from "@/components/ads/AdSlot";
+import { getTeamSlugById } from "@/lib/football/teamRegistry";
+import { ADSENSE_CLIENT_ID } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
+import ZoneLegend from "@/components/standings/ZoneLegend";
+import { descriptionToZone, zonesPresent, ZONE_COLOR } from "@/lib/football/standingZones";
 import {
   ALL_VALID_LEAGUE_URL_SLUGS,
   LEAGUE_URL_REDIRECTS,
   resolveLeagueUrlSlug,
+  canonicalTeamUrl,
 } from "@/lib/football/slugs";
 
 function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return locales.flatMap((locale) =>
-    ALL_VALID_LEAGUE_URL_SLUGS.map((slug) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -32,38 +36,14 @@ export async function generateMetadata({
   params: Promise<{ locale: string; slug: string }>;
 }) {
   const { locale, slug } = await params;
-  if (!isValidLocale(locale) || !isValidLeagueUrlSlug(slug)) return {};
+  if (!isValidLocale(locale)) return {};
+  if (!isValidLeagueUrlSlug(slug)) return notFoundMetadata(locale as Locale, "league");
   const loc          = locale as Locale;
   const internalSlug = resolveLeagueUrlSlug(slug) as LeagueSlug;
-  const base         = buildLeagueMetadata(loc, internalSlug);
-  const suffix       = loc === "ko" ? " – 순위표" : " – Standings";
-  return {
-    ...base,
-    title: typeof base.title === "string" ? base.title + suffix : base.title,
-  };
+  return buildLeagueMetadata(loc, internalSlug, "standings");
 }
 
-// ─── Zone helpers ─────────────────────────────────────────────────────────────
-
-type ZoneKey = "cl" | "el" | "ecl" | "rel";
-
-function descriptionToZone(desc?: string): ZoneKey | null {
-  if (!desc) return null;
-  const d = desc.toLowerCase();
-  if (d.includes("relegation")) return "rel"; // must be first — "Relegation - Championship" contains "champion"
-  if (d.includes("champions league")) return "cl";
-  if (d.includes("champions")) return "cl";
-  if (d.includes("conference")) return "ecl";
-  if (d.includes("europa")) return "el";
-  return null;
-}
-
-const ZONE_COLORS: Record<ZoneKey, string> = {
-  cl:  "#3b82f6",
-  el:  "#f59e0b",
-  ecl: "#06b6d4",
-  rel: "#ef4444",
-};
+// ─── Zones: shared rule (lib/football/standingZones.ts, #63) ─────────────────
 
 const FORM_COLORS: Record<string, { background: string; color: string }> = {
   W: { background: "#05966922", color: "#059669" },
@@ -84,8 +64,6 @@ const labels = {
     season:    `${_seasonStr} Season`,
     updated:   "Updated",
     headers:   { pos: "#", club: "Club", mp: "MP", w: "W", d: "D", l: "L", gf: "GF", ga: "GA", gd: "GD", pts: "Pts", form: "Form" },
-    zones: { cl: "Champions League", el: "Europa League", ecl: "Conference League", rel: "Relegation" },
-    legend:    "Zone Key",
     noData:    "Standings not available.",
   },
   ko: {
@@ -94,8 +72,6 @@ const labels = {
     season:    `${_seasonStr} 시즌`,
     updated:   "업데이트",
     headers:   { pos: "#", club: "클럽", mp: "경기", w: "승", d: "무", l: "패", gf: "득", ga: "실", gd: "득실", pts: "승점", form: "최근" },
-    zones: { cl: "챔피언스리그", el: "유로파리그", ecl: "컨퍼런스리그", rel: "강등권" },
-    legend:    "구간 안내",
     noData:    "순위 데이터를 불러올 수 없습니다.",
   },
 };
@@ -104,20 +80,16 @@ const labels = {
 
 function StandingsRow({
   entry,
-  idx,
-  totalRows,
   isLast,
   isKo,
 }: {
   entry: StandingEntry;
-  idx: number;
-  totalRows: number;
   isLast: boolean;
   isKo: boolean;
 }) {
-  // Use description from API first; fall back to position-based logic for relegation
-  const zone      = descriptionToZone(entry.description) ?? (idx >= totalRows - 3 ? "rel" : null);
-  const zoneColor = zone ? ZONE_COLORS[zone] : null;
+  // Zone only from the API description (no rank fallback — #63)
+  const zone      = descriptionToZone(entry.description);
+  const zoneColor = zone ? ZONE_COLOR[zone] : null;
   const isRel     = zone === "rel";
   const formChars = entry.form ? entry.form.slice(0, 5).split("") : [];
 
@@ -126,13 +98,12 @@ function StandingsRow({
   const gdColor = gdVal > 0 ? "#059669" : gdVal < 0 ? "#ef4444" : "#6b7280";
 
   return (
+    // Phones: rank · club · played · GD · points (FotMob-like); sm+: every column. Hidden cells take no grid track.
     <div
-      className="hover-row"
+      data-standing-row=""
+      data-zone={zone ?? ""}
+      className="hover-row grid items-center grid-cols-[24px_minmax(0,1fr)_32px_40px_40px] sm:grid-cols-[32px_minmax(0,1fr)_40px_30px_30px_30px_36px_36px_40px_44px_80px] px-3 py-2.5 sm:px-4"
       style={{
-        display: "grid",
-        gridTemplateColumns: "32px 1fr 40px 30px 30px 30px 36px 36px 40px 44px 80px",
-        gap: 0,
-        padding: "10px 16px",
         borderBottom: isLast ? "none" : "1px solid #f3f4f6",
         alignItems: "center",
         borderLeft: zoneColor ? `3px solid ${zoneColor}` : "3px solid transparent",
@@ -157,18 +128,15 @@ function StandingsRow({
         ) : (
           <span style={{ fontSize: 16, flexShrink: 0 }}>{entry.team.flag}</span>
         )}
-        <span
-          style={{
-            color: "#111827",
-            fontSize: 13,
-            fontWeight: 600,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap" as const,
-          }}
-        >
-          {isKo ? (entry.team.nameKo ?? entry.team.name) : entry.team.name}
-        </span>
+        {(() => {
+          const label = isKo ? (entry.team.nameKo ?? entry.team.name) : entry.team.name;
+          const teamSlug = getTeamSlugById(entry.team.id);
+          const cls = "min-w-0 truncate text-[13px] font-semibold text-gray-900";
+          // Clubs we have a page for link to it; others stay plain text (no dead link).
+          return teamSlug
+            ? <a href={`/${isKo ? "ko" : "en"}/team/${canonicalTeamUrl(teamSlug)}`} className={`${cls} hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded`}>{label}</a>
+            : <span className={cls}>{label}</span>;
+        })()}
       </div>
 
       {/* MP W D L GF GA */}
@@ -176,6 +144,7 @@ function StandingsRow({
         (val, i) => (
           <span
             key={i}
+            className={i === 0 ? "" : "hidden sm:block"}
             style={{
               color: i === 1 ? "#111827" : "#6b7280",
               fontSize: 13,
@@ -199,7 +168,7 @@ function StandingsRow({
       </span>
 
       {/* Form */}
-      <div className="flex items-center gap-0.5 justify-center">
+      <div className="hidden items-center justify-center gap-0.5 sm:flex">
         {formChars.map((f, i) => (
           <span
             key={i}
@@ -250,7 +219,6 @@ export default async function LeagueStandingsPage({
   const standings = await queryStandings(internalSlug);
   const rows      = standings ? [...standings.table].sort((a, b) => a.rank - b.rank) : [];
 
-  const leagueName = isKo ? league.nameKo : league.name;
   const updatedAt  = standings?.updatedAt
     ? new Date(standings.updatedAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB", {
         day: "numeric",
@@ -259,39 +227,29 @@ export default async function LeagueStandingsPage({
     : "—";
 
   return (
-    <main className="min-h-screen">
-      {/* League header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-4">
+    <main className="min-h-screen bg-gray-50">
+      {/* KickVista standard: league header + tabs, then the content (no ad between the tabs and the content) */}
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-8">
         <LeagueHeader slug={internalSlug} locale={loc} activeTab={3} />
-      </div>
-
-      {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        <AdSlot slotId={`league-${slug}-standings-top`} size="leaderboard" />
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         {/* Page title */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 style={{ color: "#111827", fontSize: 22, fontWeight: 800, margin: "0 0 4px" }}>
-              {leagueName} — {t.pageTitle}
-            </h1>
-            <p style={{ color: "#6b7280", fontSize: 13, margin: 0 }}>
-              {t.season} &nbsp;·&nbsp; {t.updated}: {updatedAt}
+            <h2 className="text-lg font-bold text-gray-900">{t.pageTitle}</h2>
+            <p className="mt-0.5 text-sm text-gray-500">
+              {t.updated}: {updatedAt}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+        {/* The side column only exists for the configured ad; without ads the table uses the full width. */}
+        <div className={`grid grid-cols-1 gap-8 ${ADSENSE_CLIENT_ID ? "lg:grid-cols-4" : ""}`}>
           {/* Full standings table */}
-          <div className="lg:col-span-3">
+          <div className={ADSENSE_CLIENT_ID ? "lg:col-span-3" : ""}>
             {rows.length === 0 ? (
               <div
                 className="flex flex-col items-center justify-center py-16 rounded-xl"
                 style={{ background: "#ffffff", border: "1px solid #e5e7eb" }}
               >
-                <span style={{ fontSize: 36, marginBottom: 12 }}>📊</span>
                 <p style={{ color: "#6b7280", fontSize: 14 }}>{t.noData}</p>
               </div>
             ) : (
@@ -305,11 +263,8 @@ export default async function LeagueStandingsPage({
               >
                 {/* Table header */}
                 <div
+                  className="grid items-center grid-cols-[24px_minmax(0,1fr)_32px_40px_40px] sm:grid-cols-[32px_minmax(0,1fr)_40px_30px_30px_30px_36px_36px_40px_44px_80px] px-3 py-2.5 sm:px-4"
                   style={{
-                    display: "grid",
-                    gridTemplateColumns: "32px 1fr 40px 30px 30px 30px 36px 36px 40px 44px 80px",
-                    gap: 0,
-                    padding: "10px 16px",
                     borderBottom: "1px solid #e5e7eb",
                     background: "#f9fafb",
                   }}
@@ -317,6 +272,7 @@ export default async function LeagueStandingsPage({
                   {Object.values(t.headers).map((h, idx) => (
                     <span
                       key={idx}
+                      className={[3, 4, 5, 6, 7, 10].includes(idx) ? "hidden sm:block" : ""}
                       style={{
                         color: "#6b7280",
                         fontSize: 11,
@@ -336,8 +292,6 @@ export default async function LeagueStandingsPage({
                   <StandingsRow
                     key={entry.team.id}
                     entry={entry}
-                    idx={idx}
-                    totalRows={rows.length}
                     isLast={idx === rows.length - 1}
                     isKo={isKo}
                   />
@@ -345,33 +299,19 @@ export default async function LeagueStandingsPage({
               </div>
             )}
 
-            {/* Zone legend */}
-            <div className="flex flex-wrap items-center gap-5 mt-4 px-1">
-              <span style={{ color: "#6b7280", fontSize: 12, fontWeight: 600 }}>{t.legend}:</span>
-              {(["cl", "el", "ecl", "rel"] as ZoneKey[]).map((zone) => (
-                <div key={zone} className="flex items-center gap-2">
-                  <div
-                    style={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: 2,
-                      background: ZONE_COLORS[zone],
-                    }}
-                  />
-                  <span style={{ color: "#6b7280", fontSize: 12 }}>{t.zones[zone]}</span>
-                </div>
-              ))}
-            </div>
+            {/* Zone legend: only zones that occur in this table */}
+            <ZoneLegend zones={zonesPresent(rows)} locale={isKo ? "ko" : "en"} className="mt-4 px-1" />
           </div>
 
-          {/* Sidebar */}
-          <div className="flex flex-col gap-6">
-            <AdSlot slotId={`league-${slug}-standings-sidebar`} size="rectangle" />
-          </div>
+          {ADSENSE_CLIENT_ID && (
+            <div className="flex flex-col gap-6">
+              <AdSlot slotId={`league-${slug}-standings-sidebar`} size="rectangle" />
+            </div>
+          )}
         </div>
 
         {/* Bottom ad */}
-        <div className="mt-10">
+        <div>
           <AdSlot slotId={`league-${slug}-standings-bottom`} size="leaderboard" />
         </div>
       </div>
