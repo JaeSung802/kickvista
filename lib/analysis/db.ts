@@ -1,7 +1,7 @@
 /**
  * match_analyses DB operations
  */
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createPublicClient } from "@/lib/supabase/server";
 import { classifySupabaseError, logSupabaseFailure, SupabaseReadError, type SupabaseFailureKind } from "@/lib/supabase/errors";
 import type { MatchAnalysis } from "@/lib/ai-analysis";
 
@@ -74,7 +74,7 @@ export async function listAnalyses(
   type?: "preview" | "recap",
   limit = 12
 ): Promise<MatchAnalysis[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   let query = supabase
     .from("match_analyses")
@@ -99,7 +99,7 @@ export async function listAnalysesByLeague(
   locale: "en" | "ko",
   limit = 3
 ): Promise<MatchAnalysis[]> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { data, error } = await supabase
     .from("match_analyses")
@@ -118,7 +118,7 @@ export async function getAnalysisBySlug(
   slug: string,
   locale: "en" | "ko"
 ): Promise<MatchAnalysis | null> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { data, error } = await supabase
     .from("match_analyses")
@@ -141,7 +141,7 @@ export async function getAnalysesByFixture(
   fixtureId: number,
   locale: "en" | "ko"
 ): Promise<{ preview: MatchAnalysis | null; recap: MatchAnalysis | null }> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { data, error } = await supabase
     .from("match_analyses")
@@ -167,7 +167,7 @@ export async function analysisExists(
   type: "preview" | "recap",
   locale: "en" | "ko"
 ): Promise<boolean> {
-  const supabase = await createClient();
+  const supabase = createPublicClient(); // public read; keeps cached pages cacheable
 
   const { count } = await supabase
     .from("match_analyses")

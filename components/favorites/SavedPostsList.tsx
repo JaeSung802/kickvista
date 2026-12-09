@@ -27,7 +27,7 @@ export default function SavedPostsList({ locale }: { locale: "ko" | "en" }) {
         {isKo ? "이 브라우저에만 저장되며 계정과 동기화되지 않습니다. 제목은 저장할 때의 제목입니다." : "Stored in this browser only, not synced with your account. Titles are as they were when saved."}
       </p>
       <span role="status" aria-live="polite" className="text-xs text-red-600">{failed ? (isKo ? "이 브라우저에 저장하지 못했습니다." : "Could not save in this browser.") : ""}</span>
-      <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+      <ul className="card divide-y divide-gray-100 overflow-hidden">
         {list.map((p) => {
           const title = p.title || (isKo ? "(제목 없음)" : "(untitled)");
           return (

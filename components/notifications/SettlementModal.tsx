@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import { CoinIcon } from "@/components/ui/icons";
 
 interface UnnotifiedPrediction {
   id: string;
@@ -42,7 +43,7 @@ function FallingCoins() {
             userSelect: "none",
           }}
         >
-          🪙
+          <CoinIcon className="h-5 w-5" />
         </span>
       ))}
     </>
@@ -68,7 +69,7 @@ const labels = {
     },
   },
   ko: {
-    title: "예측 성공! 🎉",
+    title: "예측 성공!",
     subtitle: "승부 예측이 적중했습니다",
     match: "경기",
     yourPick: "내 예측",
@@ -252,7 +253,7 @@ export default function SettlementModal({ locale }: SettlementModalProps) {
             >
               <div style={{ fontSize: 11, color: "#64748b", marginBottom: 4 }}>{t.bet}</div>
               <div style={{ fontSize: 16, fontWeight: 800, color: "#e2e8f0" }}>
-                🪙 {prediction.bet_amount.toLocaleString()}
+                <CoinIcon className="inline h-4 w-4 align-[-3px]" /> {prediction.bet_amount.toLocaleString()}
               </div>
             </div>
             <div
@@ -278,7 +279,7 @@ export default function SettlementModal({ locale }: SettlementModalProps) {
             >
               <div style={{ fontSize: 11, color: "#ca8a04", marginBottom: 4 }}>{t.total}</div>
               <div style={{ fontSize: 16, fontWeight: 900, color: "#fde047" }}>
-                🪙 {reward.toLocaleString()}
+                <CoinIcon className="inline h-4 w-4 align-[-3px]" /> {reward.toLocaleString()}
               </div>
             </div>
           </div>
@@ -302,7 +303,7 @@ export default function SettlementModal({ locale }: SettlementModalProps) {
               letterSpacing: "0.02em",
             }}
           >
-            {claiming ? "…" : `🪙 ${t.confirm}`}
+            {claiming ? "…" : t.confirm}
           </button>
         </div>
       </div>

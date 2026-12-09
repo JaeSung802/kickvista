@@ -4,8 +4,8 @@
  *  Width     wide = max-w-7xl (lists/dashboards with a side column) · detail = max-w-4xl (match, post, notice, article)
  *            text = max-w-3xl (search, favourites, legal, forms) · auth = max-w-md (sign-in / sign-up / password)
  *            side gutter px-4 (phones) / sm:px-6 / lg:px-8 — same as the header.
- *  Title     h1 text-2xl font-extrabold, description text-sm text-gray-500; section titles with the green bar.
- *  Surfaces  page bg gray-50, cards white + border-gray-200 + rounded-xl + shadow-sm, rows divided by gray-100.
+ *  Title     h1 text-2xl font-extrabold, description text-sm text-gray-500; section titles plain bold text (no bar, no emoji).
+ *  Surfaces  cards = `.card` (globals.css: white, 16px radius, hairline edge, no shadow), rows divided by gray-100.
  *  Controls  primary = emerald-600, secondary = bordered white; inputs rounded-lg with an emerald focus ring;
  *            every interactive element has a visible focus ring (focus-visible:ring-2 ring-emerald-600).
  *  States    loading / empty / partial / error / unavailable / login needed / forbidden use <StateBox>, never a
@@ -19,10 +19,10 @@ const WIDTH: Record<Width, string> = { wide: "max-w-7xl", detail: "max-w-4xl", t
 
 export const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1";
 export const btnPrimary = `inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
-export const btnSecondary = `inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+export const btnSecondary = `inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 export const btnDanger = `inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 export const inputCls = "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:bg-gray-50";
-export const cardCls = "rounded-xl border border-gray-200 bg-white shadow-sm";
+export const cardCls = "card";
 
 export function PageContainer({ width = "wide", className = "", children }: { width?: Width; className?: string; children: ReactNode }) {
   return <div className={`mx-auto w-full ${WIDTH[width]} px-4 sm:px-6 lg:px-8 ${className}`}>{children}</div>;
@@ -54,8 +54,7 @@ export function PageHeader({ title, description, back, actions, eyebrow }: {
 export function SectionTitle({ children, action, id, as: Tag = "h2" }: { children: ReactNode; action?: ReactNode; id?: string; as?: "h2" | "h3" }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <Tag id={id} className="flex items-center gap-2 text-base font-bold text-gray-900">
-        <span aria-hidden="true" className="h-5 w-1 shrink-0 rounded-full bg-emerald-600" />
+      <Tag id={id} className="flex items-center gap-2 text-[17px] font-bold tracking-tight text-gray-900">
         {children}
       </Tag>
       {action}
@@ -75,8 +74,8 @@ const STATE_STYLE: Record<StateKind, { box: string; icon: string; role: "status"
   success:     { box: "border-emerald-200 bg-emerald-50 text-emerald-800", icon: "✓", role: "status" },
   unavailable: { box: "border-gray-200 bg-white text-gray-600",        icon: "⚠", role: "status" },
   partial:     { box: "border-amber-200 bg-amber-50 text-amber-800",   icon: "⚠", role: "status" },
-  login:       { box: "border-emerald-200 bg-emerald-50/60 text-gray-700", icon: "🔒", role: "status" },
-  forbidden:   { box: "border-amber-200 bg-amber-50 text-amber-900",   icon: "⛔", role: "alert" },
+  login:       { box: "border-emerald-200 bg-emerald-50/60 text-gray-700", icon: "ℹ", role: "status" },
+  forbidden:   { box: "border-amber-200 bg-amber-50 text-amber-900",   icon: "⚠", role: "alert" },
   error:       { box: "border-red-200 bg-red-50 text-red-800",         icon: "⚠", role: "alert" },
 };
 
@@ -87,7 +86,7 @@ export function StateBox({ kind, title, children, action, compact = false }: {
   const s = STATE_STYLE[kind];
   return (
     <div role={s.role} data-state={kind}
-      className={`flex flex-col items-center gap-2 rounded-xl border text-center ${s.box} ${compact ? "px-4 py-5" : "px-6 py-10"}`}>
+      className={`flex flex-col items-center gap-2 rounded-2xl border text-center ${s.box} ${compact ? "px-4 py-5" : "px-6 py-10"}`}>
       <span aria-hidden="true" className="text-xl leading-none opacity-70">{s.icon}</span>
       {title && <p className="text-sm font-semibold">{title}</p>}
       {children && <div className="max-w-md text-sm opacity-90">{children}</div>}

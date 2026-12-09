@@ -78,7 +78,7 @@ export default function PostOwnerMenu({ postId, category, locale }: PostOwnerMen
           aria-disabled={busy}
           className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-600 no-underline transition-colors hover:bg-gray-50 ${busy ? "pointer-events-none opacity-50" : ""}`}
         >
-          ✏️ {tx.edit}
+          {tx.edit}
         </a>
         <button
           type="button"
@@ -90,12 +90,12 @@ export default function PostOwnerMenu({ postId, category, locale }: PostOwnerMen
               : "border-red-200 bg-white text-red-600 hover:bg-red-50"
           }`}
         >
-          🗑 {busy ? tx.deleting : tx.delete}
+          {busy ? tx.deleting : tx.delete}
         </button>
       </div>
       {error && (
         <p role="alert" className="text-xs text-red-500 m-0 text-right">
-          ⚠ {error}
+          {error}
         </p>
       )}
     </div>

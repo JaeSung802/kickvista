@@ -51,7 +51,7 @@ export default function TeamHeader({
   const tabLabels = tabs[locale];
 
   return (
-    <header className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+    <header className="card overflow-hidden">
       <div className="px-4 sm:px-6 pt-5 pb-0">
         <div className="flex items-center gap-4 mb-4">
           <div className="bg-white rounded-full p-1.5 border border-gray-100 shadow-sm shrink-0">

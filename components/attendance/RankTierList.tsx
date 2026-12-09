@@ -52,9 +52,9 @@ export default function RankTierList({ locale, currentPoints }: RankTierListProp
   const next = current ? RANKS[RANKS.indexOf(current) + 1] ?? null : null;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+    <div className="card overflow-hidden">
       {/* Current position */}
-      <div className="px-4 sm:px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm">
+      <div className="px-4 sm:px-5 py-3 border-b border-gray-100 text-sm">
         {current && currentPoints !== null ? (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-bold text-gray-900">

@@ -30,15 +30,7 @@ export async function generateMetadata({
 
 // ─── Async data fetcher (runs inside Suspense) ────────────────────────────────
 
-async function HomeContent({
-  locale,
-  dateFilter,
-  viewFilter,
-}: {
-  locale: Locale;
-  dateFilter?: string;
-  viewFilter?: string;
-}) {
+async function HomeContent({ locale }: { locale: Locale }) {
   // allSettled: a slow or failing API (standings, hot posts) never blocks the
   // rest of the page — each result is checked individually.
   // Without a real data source the standings widget is skipped as well, so the
@@ -97,8 +89,6 @@ async function HomeContent({
       standingsUnavailable={!footballAvailable}
       hotPosts={hotPosts}
       hotPostsFailed={hotPostsFailed}
-      dateFilter={dateFilter}
-      viewFilter={viewFilter}
     />
   );
 }
@@ -107,12 +97,12 @@ async function HomeContent({
 
 function HomeContentSkeleton() {
   return (
-    <div className="bg-gray-50 min-h-screen">
+    <div className="bg-gray-100 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[220px_minmax(0,1fr)_320px] gap-6">
           {/* Left league rail skeleton — xl only */}
           <div className="hidden xl:block">
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="card overflow-hidden">
               <div className="shimmer h-10 w-full" />
               {[...Array(7)].map((_, i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-2.5 border-t border-gray-100">
@@ -125,7 +115,7 @@ function HomeContentSkeleton() {
           {/* Center column skeleton */}
           <div className="min-w-0 flex flex-col gap-4">
             {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div key={i} className="card overflow-hidden">
                 <div className="shimmer h-10 w-full" />
                 {[...Array(3)].map((_, j) => (
                   <div key={j} className="flex items-center gap-3 px-4 py-3 border-t border-gray-100">
@@ -141,7 +131,7 @@ function HomeContentSkeleton() {
           </div>
           {/* Right column skeleton */}
           <div className="min-w-0 flex flex-col gap-4">
-            <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            <div className="card overflow-hidden">
               <div className="shimmer h-10 w-full" />
               {[...Array(6)].map((_, i) => (
                 <div key={i} className="flex items-center gap-2 px-4 py-2.5 border-t border-gray-50">
@@ -161,15 +151,13 @@ function HomeContentSkeleton() {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+// No searchParams here: reading them would make the page dynamic. ?date= / ?view= are applied by HomeMatchList.
 export default async function HomePage({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ date?: string; view?: string }>;
 }) {
   const { locale } = await params;
-  const { date, view } = await searchParams;
   if (!isValidLocale(locale)) notFound();
   const loc       = locale as Locale;
   const jsonLd    = websiteJsonLd(loc);
@@ -179,7 +167,7 @@ export default async function HomePage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <main id="main-content" className="min-h-screen bg-gray-50">
+      <main id="main-content" className="min-h-screen bg-gray-100">
       {/* One page title for assistive tech and outline (the visual design has no title bar on the home page) */}
       <h1 className="sr-only">{loc === "ko" ? "KickVista — 오늘의 축구 경기·순위·커뮤니티" : "KickVista — today’s football matches, tables and community"}</h1>
       {/* QuickLinksBar — hidden at xl where the league rail takes over */}
@@ -188,7 +176,7 @@ export default async function HomePage({
       </div>
       {/* Data-dependent section streams in behind the skeleton */}
       <Suspense fallback={<HomeContentSkeleton />}>
-        <HomeContent locale={loc} dateFilter={date} viewFilter={view} />
+        <HomeContent locale={loc} />
       </Suspense>
       </main>
     </>

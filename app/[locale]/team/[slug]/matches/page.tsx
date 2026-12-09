@@ -12,7 +12,12 @@ import { TEAM_URL_REDIRECTS, resolveTeamUrlSlug, canonicalLeagueUrl, canonicalTe
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import TeamHeader from "@/components/teams/TeamHeader";
 
-export const dynamic = "force-dynamic";
+// Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 300s. The empty
+// generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
+export const revalidate = 300;
+export async function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -80,11 +85,11 @@ export default async function TeamMatchesPage({
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-4">{isKo ? "최근 결과" : "Recent Results"}</h2>
           {recentMatches.length === 0 ? (
-            <div className="bg-white rounded-xl border border-gray-200 py-10 text-center text-sm text-gray-400">
+            <div className="card py-10 text-center text-sm text-gray-400">
               {isKo ? "최근 결과가 없습니다." : "No recent results."}
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden divide-y divide-gray-100">
+            <div className="card overflow-hidden divide-y divide-gray-100">
               {recentMatches.map((m) => {
                 const isHome = m.homeTeam === teamName;
                 const scored = isHome ? m.homeScore : m.awayScore;
@@ -126,11 +131,11 @@ export default async function TeamMatchesPage({
         <section>
           <h2 className="text-lg font-bold text-gray-900 mb-4">{isKo ? "다가오는 경기" : "Upcoming Fixtures"}</h2>
           {upcomingMatches.length === 0 ? (
-            <div className="bg-white rounded-xl border border-gray-200 py-10 text-center text-sm text-gray-400">
+            <div className="card py-10 text-center text-sm text-gray-400">
               {isKo ? "예정된 경기가 없습니다." : "No upcoming fixtures."}
             </div>
           ) : (
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden divide-y divide-gray-100">
+            <div className="card overflow-hidden divide-y divide-gray-100">
               {upcomingMatches.map((m) => (
                 <div key={m.id} className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3">
                   <div className="flex items-center gap-2 flex-1 min-w-0">

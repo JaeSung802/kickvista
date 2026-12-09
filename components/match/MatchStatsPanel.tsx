@@ -45,7 +45,7 @@ export default function MatchStatsPanel({
   if (!statistics) return <MatchDataNotice locale={locale} section="statistics" phase={phase} />;
   const isKo = locale === "ko";
   return (
-    <section className="rounded-xl border border-gray-200 bg-white" data-match-stats={statistics.length}>
+    <section className="card" data-match-stats={statistics.length}>
       <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 text-xs font-semibold text-gray-500">
         <span className="truncate">{homeName}</span>
         <span className="truncate text-right">{awayName}</span>

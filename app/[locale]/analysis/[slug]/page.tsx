@@ -4,6 +4,7 @@ import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import { articleJsonLd } from "@/lib/seo/jsonld";
 import { PageContainer, StateBox, btnPrimary, btnSecondary } from "@/components/ui/kv";
 import { isSupabaseReadError } from "@/lib/supabase/errors";
+import { SparkleIcon } from "@/components/ui/icons";
 
 // Published analyses come only from the database (lib/analysis/db). The former hard-coded sample articles
 // (with made-up predictions) and the "coming soon" page for any unknown slug were removed: unknown → 404.
@@ -149,17 +150,16 @@ export default async function AnalysisDetailPage({
             </nav>
 
             {/* Article */}
-            <article className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-              <div style={{ height: 3, backgroundColor: typeMeta.color }} />
+            <article className="card overflow-hidden">
               <div className="p-7 flex flex-col gap-5">
                 {/* Badge row */}
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold rounded-full px-2.5 py-0.5 border"
-                    style={{ color: typeMeta.color, backgroundColor: typeMeta.bg, borderColor: typeMeta.border }}>
-                    {dbAnalysis.type === "preview" ? "🔮" : "📊"} {typeMeta.label}
+                  <span className="text-xs font-bold rounded-md px-2 py-0.5"
+                    style={{ color: typeMeta.color, backgroundColor: typeMeta.bg }}>
+                    {typeMeta.label}
                   </span>
-                  <span className="text-xs text-gray-400 bg-gray-50 border border-gray-100 rounded-full px-2.5 py-0.5">
-                    ✨ {dbAnalysis.aiModel}
+                  <span className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 rounded-md px-2 py-0.5">
+                    <SparkleIcon className="h-3 w-3" />{dbAnalysis.aiModel}
                   </span>
                   <span className="text-xs text-gray-400">
                     {new Date(dbAnalysis.generatedAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB", {
@@ -169,17 +169,17 @@ export default async function AnalysisDetailPage({
                 </div>
 
                 {/* Title */}
-                <h1 className="text-2xl font-extrabold text-gray-900 leading-tight">{dbAnalysis.title}</h1>
+                <h1 className="text-2xl font-bold tracking-tight text-gray-900 leading-tight">{dbAnalysis.title}</h1>
 
                 {/* Summary */}
-                <p className="text-base text-gray-600 leading-relaxed border-l-4 border-emerald-400 pl-4 bg-emerald-50 rounded-r-lg py-3">
+                <p className="text-base text-gray-700 leading-relaxed bg-gray-50 rounded-xl px-4 py-3">
                   {dbAnalysis.summary}
                 </p>
 
                 {/* AI Disclaimer */}
-                <div className="flex items-start gap-2 bg-blue-50 border border-blue-100 rounded-lg px-4 py-3">
-                  <span className="text-sm shrink-0">🤖</span>
-                  <p className="text-xs text-blue-600 leading-relaxed italic">{dbAnalysis.disclaimer}</p>
+                <div className="flex items-start gap-2 bg-gray-50 rounded-xl px-4 py-3">
+                  <span className="shrink-0 mt-0.5 text-gray-400"><SparkleIcon className="h-3.5 w-3.5" /></span>
+                  <p className="text-xs text-gray-500 leading-relaxed">{dbAnalysis.disclaimer}</p>
                 </div>
 
                 {/* Body */}
@@ -253,7 +253,7 @@ export default async function AnalysisDetailPage({
                 <div className="flex flex-col gap-3">
                   {relatedItems.map((r) => (
                     <a key={r.id} href={`/${loc}/analysis/${r.slug}`}
-                      className="bg-white border border-gray-200 rounded-xl p-4 hover:border-emerald-200 hover:bg-emerald-50 transition-colors no-underline block">
+                      className="card p-4 hover:border-emerald-200 hover:bg-emerald-50 transition-colors no-underline block">
                       <div className="text-sm font-bold text-gray-900 mb-1">{r.title}</div>
                       <div className="text-xs text-gray-500 line-clamp-2">{r.summary}</div>
                     </a>

@@ -87,7 +87,7 @@ export default function CommunityPreviewSection({ posts, locale }: CommunityPrev
         linkLabel={isKo ? "커뮤니티 더보기" : "View community"}
       />
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="card overflow-hidden">
         {posts.length === 0 ? (
           <div className="py-12 text-center text-gray-400 text-sm">
             {isKo ? "아직 게시글이 없습니다" : "No posts yet — be the first!"}

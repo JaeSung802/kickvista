@@ -137,8 +137,7 @@ export default function UpdatePasswordPage({
   if (!success && hasSession === false) {
     return (
       <main className="min-h-dvh flex items-center justify-center px-4 py-10 bg-gray-50">
-        <div role="status" data-state="no-session" className="w-full max-w-md bg-white rounded-xl border border-gray-200 shadow-sm p-8 flex flex-col items-center gap-3 text-center">
-          <span aria-hidden="true" className="text-3xl">🔑</span>
+        <div role="status" data-state="no-session" className="card w-full max-w-md p-8 flex flex-col items-center gap-3 text-center">
           <h1 className="text-lg font-extrabold text-gray-900">{t.noSessionTitle}</h1>
           <p className="text-sm text-gray-500">{t.noSessionBody}</p>
           <a href={`/${locale}/auth/forgot-password`} className="mt-2 inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">{t.requestAgain}</a>

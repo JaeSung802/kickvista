@@ -4,10 +4,7 @@ import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import AdAnchor from "@/components/ads/AdAnchor";
 import MobileBottomNav from "@/components/layout/MobileBottomNav";
-import SettlementModal from "@/components/notifications/SettlementModal";
 import { getDictionary, isValidLocale, type Locale } from "@/lib/i18n";
-import { getServerUser, loadServerProfile, ensureProfile, type ProfileLoad } from "@/lib/auth";
-import { getRank } from "@/lib/ranks";
 import { NOT_FOUND_TEXT, SITE_NAME, pageTitle } from "@/lib/seo/metadata";
 
 export async function generateStaticParams() {
@@ -58,53 +55,13 @@ export default async function LocaleLayout({
   const { locale } = await params;
   if (!isValidLocale(locale)) notFound();
 
-  // Run getDictionary and getServerUser in parallel — neither depends on the other
-  const [, supabaseUser] = await Promise.all([
-    getDictionary(locale as Locale),
-    getServerUser(),
-  ]);
-  let navUser: {
-    nickname: string;
-    points: number | null;
-    rankBadge: string;
-    avatarUrl?: string;
-    avatarBorderColor?: string;
-    titleBadge?: string;
-  } | null = null;
-
-  if (supabaseUser) {
-    // A signed-in user without a profile row (e.g. an e-mail sign-up whose
-    // confirmation link was opened in another browser) gets one here instead
-    // of being shown as signed out.
-    let load: ProfileLoad = await loadServerProfile(supabaseUser.id);
-    if (load.status === "missing" && (await ensureProfile(supabaseUser)) === "created") {
-      load = await loadServerProfile(supabaseUser.id);
-    }
-    if (load.status === "ok") {
-      const profile = load.profile;
-      const rank = getRank(profile.total_points);
-      navUser = {
-        nickname: profile.nickname,
-        points: profile.total_points,
-        rankBadge: rank.badge,
-        avatarUrl: profile.avatar_url ?? undefined,
-        avatarBorderColor: profile.avatar_border_color ?? undefined,
-        titleBadge: profile.title_badge ?? undefined,
-      };
-    } else {
-      // Still signed in: show the account menu (sign-out works) without points.
-      const meta = supabaseUser.user_metadata?.nickname;
-      navUser = {
-        nickname: typeof meta === "string" && meta.trim() ? meta.trim() : (supabaseUser.email?.split("@")[0] ?? "—"),
-        points: null,
-        rankBadge: getRank(0).badge,
-      };
-    }
-  }
+  // No cookies / session here: the shared layout must stay request-independent so public pages can be cached
+  // (Vercel Fluid Active CPU). The Navbar loads the signed-in user in the browser via /api/me.
+  await getDictionary(locale as Locale);
 
   return (
     <>
-      <Navbar locale={locale as Locale} user={navUser} />
+      <Navbar locale={locale as Locale} />
       {/*
        * No fixed bottom padding here: AdAnchor reserves its own measured height
        * after the footer, so it never covers the footer or the last content.
@@ -113,8 +70,6 @@ export default async function LocaleLayout({
         {children}
       </div>
       <Footer locale={locale as Locale} />
-      {/* Settlement notification — renders null on server, checks for wins on client */}
-      {supabaseUser && <SettlementModal locale={locale as Locale} />}
       {/* Mobile sticky anchor ad — reads NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR internally; sits above the bottom nav */}
       <AdAnchor />
       {/* Mobile bottom navigation (below md) — reserves its own measured height */}

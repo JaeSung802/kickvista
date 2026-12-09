@@ -228,7 +228,7 @@ function Row({ t, loc, today }: { t: TransferItem; loc: Locale; today: string })
 
 function Box({ state, title, body, children }: { state: string; title: string; body?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div role={state === "error" || state === "unavailable" || state === "teams-error" ? "alert" : "status"} data-transfers-state={state} className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-6 py-10 text-center shadow-sm">
+    <div role={state === "error" || state === "unavailable" || state === "teams-error" ? "alert" : "status"} data-transfers-state={state} className="card flex flex-col items-center gap-2 px-6 py-10 text-center">
       <p className="text-sm font-bold text-gray-800">{title}</p>
       {body && <p className="max-w-md text-[13px] leading-relaxed text-gray-500">{body}</p>}
       {children && <div className="mt-2 flex flex-wrap justify-center gap-3 text-sm font-semibold">{children}</div>}
@@ -238,7 +238,7 @@ function Box({ state, title, body, children }: { state: string; title: string; b
 
 export function ResultsSkeleton({ loc }: { loc: Locale }) {
   return (
-    <div aria-busy="true" data-transfers-state="loading" className="rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div aria-busy="true" data-transfers-state="loading" className="card">
       <p className="sr-only">{T[loc].loading}</p>
       <p className="px-4 pt-3 text-xs text-gray-400" aria-hidden="true">{T[loc].loading}</p>
       <ul className="animate-pulse motion-reduce:animate-none">
@@ -343,7 +343,7 @@ export default async function TransferResults({ loc, p, lists: listsPromise, ava
           {p.period !== "2y" && <a href={transfersHref(loc, { ...p, period: "2y", page: 1 })} className="text-emerald-700 hover:text-emerald-800">{tx.longerPeriod}</a>}
         </Box>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <div className="card overflow-hidden">
           <div className="hidden border-b border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-500 md:grid md:grid-cols-[7.5rem_minmax(0,1.1fr)_minmax(0,2fr)_10rem] md:gap-4" aria-hidden="true">
             <span>{tx.date}</span><span>{tx.player}</span><span>{tx.move}</span><span>{tx.type}</span>
           </div>

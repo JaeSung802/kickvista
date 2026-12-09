@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { PinIcon } from "@/components/ui/icons";
 import type { Metadata } from "next";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { listNotices } from "@/lib/community/actions";
@@ -77,7 +78,7 @@ export default async function NoticePage({
         />
 
         {/* Table */}
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+        <div className="card overflow-hidden">
           {noticesFailed ? (
             <StateBox kind="error" title={isKo ? "공지사항을 불러오지 못했습니다" : "Could not load the announcements"}>
               {isKo ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment."}
@@ -87,7 +88,7 @@ export default async function NoticePage({
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-100 bg-gray-50">
+                <tr className="border-b border-gray-100">
                   <th className="py-3 px-4 text-left font-semibold text-gray-500 w-16 hidden sm:table-cell">
                     {t.no}
                   </th>
@@ -111,7 +112,7 @@ export default async function NoticePage({
                     {/* Row number — pinned rows show pin icon */}
                     <td className="py-3 px-4 text-gray-400 text-center hidden sm:table-cell">
                       {notice.isPinned ? (
-                        <span title={t.pinned} className="text-emerald-600">📌</span>
+                        <span title={t.pinned} className="inline-flex text-emerald-600"><PinIcon /><span className="sr-only">{t.pinned}</span></span>
                       ) : (
                         <span className="tabular-nums">{notices.length - idx}</span>
                       )}
@@ -132,13 +133,13 @@ export default async function NoticePage({
                       </a>
                       {/* Date + views — shown below title on mobile */}
                       <p className="text-xs text-gray-400 mt-0.5 sm:hidden">
-                        {formatDate(notice.createdAt, loc)} · 👁 {notice.viewCount.toLocaleString()}
+                        {formatDate(notice.createdAt, loc)} · {isKo ? "조회" : "Views"} {notice.viewCount.toLocaleString()}
                       </p>
                     </td>
 
                     {/* Views */}
                     <td className="py-3 px-4 text-right text-gray-400 tabular-nums text-sm hidden sm:table-cell">
-                      👁 {notice.viewCount.toLocaleString()}
+                      {notice.viewCount.toLocaleString()}
                     </td>
 
                     {/* Date */}

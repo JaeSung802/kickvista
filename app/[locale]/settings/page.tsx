@@ -4,6 +4,7 @@ import { useState, useEffect, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import PointShop from "@/components/profile/PointShop";
+import { CoinIcon } from "@/components/ui/icons";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 
@@ -387,7 +388,7 @@ export default function SettingsPage() {
         {userData && (
           <div id="point-shop" style={{ scrollMarginTop: 80 }}>
           <SectionCard
-            icon={<span style={{ fontSize: 16 }}>🪙</span>}
+            icon={<CoinIcon />}
             title={locale === "ko" ? "포인트 상점" : "Point Shop"}
           >
             <PointShop

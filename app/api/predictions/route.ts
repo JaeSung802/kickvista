@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getServerProfile } from "@/lib/auth";
 import {
   placePrediction,
   getUserPrediction,
@@ -8,7 +9,7 @@ import {
 } from "@/lib/predictions";
 import { PREDICTION_PLACEMENT_PAUSED } from "@/lib/predictions-pause";
 
-/** GET /api/predictions?matchId=123 — returns user's prediction + community stats */
+/** GET /api/predictions?matchId=123 — community stats + the signed-in user's prediction and points (the match page is cached, so it asks here) */
 export async function GET(req: NextRequest) {
   const matchId = Number(req.nextUrl.searchParams.get("matchId"));
   if (!matchId) {
@@ -21,12 +22,16 @@ export async function GET(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    const [stats, userPrediction] = await Promise.all([
+    const [stats, userPrediction, profile] = await Promise.all([
       getPredictionStats(matchId),
       user ? getUserPrediction(user.id, matchId) : Promise.resolve(null),
+      user ? getServerProfile(user.id) : Promise.resolve(null),
     ]);
 
-    return NextResponse.json({ stats, userPrediction });
+    return NextResponse.json(
+      { stats, userPrediction, userPoints: profile ? profile.total_points : null },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error) {
     return NextResponse.json(
       { error: "Failed to load predictions", detail: String(error) },

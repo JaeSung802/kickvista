@@ -23,7 +23,7 @@ function PlayerRow({ p, isKo }: { p: CoreLineupPlayer; isKo: boolean }) {
 
 function TeamCard({ name, lineup, isKo, side }: { name: string; lineup: CoreLineup | null; isKo: boolean; side: "home" | "away" }) {
   return (
-    <section className="min-w-0 rounded-xl border border-gray-200 bg-white p-3 sm:p-4" data-lineup-side={side} data-lineup-start={lineup?.startXI.length ?? 0}>
+    <section className="card min-w-0 p-3 sm:p-4" data-lineup-side={side} data-lineup-start={lineup?.startXI.length ?? 0}>
       <div className="mb-3 flex items-baseline justify-between gap-2">
         <h3 className="truncate text-sm font-bold text-gray-900">{name}</h3>
         {lineup?.formation && <span className="shrink-0 text-xs font-semibold text-emerald-600">{lineup.formation}</span>}

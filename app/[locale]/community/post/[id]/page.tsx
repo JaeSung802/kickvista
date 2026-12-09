@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import PostsLoadError from "@/components/community/PostsLoadError";
+import { CommentIcon, EyeIcon, PinIcon } from "@/components/ui/icons";
 import { isSupabaseReadError } from "@/lib/supabase/errors";
 import { PageContainer, SectionTitle, StateBox, btnPrimary, btnSecondary, cardCls, focusRing } from "@/components/ui/kv";
 import { notFound } from "next/navigation";
@@ -22,15 +23,15 @@ import type { Metadata } from "next";
 
 const CATEGORY_META: Record<
   PostCategory,
-  { labelEn: string; labelKo: string; color: string; bg: string }
+  { labelEn: string; labelKo: string }
 > = {
-  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",  color: "#059669", bg: "rgba(34,197,94,0.1)"   },
-  "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스",  color: "#f59e0b", bg: "rgba(245,158,11,0.1)"  },
-  "tactics":          { labelEn: "Tactics",          labelKo: "전술 분석",  color: "#8b5cf6", bg: "rgba(139,92,246,0.1)"  },
-  "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트", color: "#ef4444", bg: "rgba(239,68,68,0.1)"   },
-  "predictions":      { labelEn: "Predictions",      labelKo: "예측",       color: "#06b6d4", bg: "rgba(6,182,212,0.1)"   },
-  "general":          { labelEn: "General",          labelKo: "일반",       color: "#8b949e", bg: "rgba(139,148,158,0.1)" },
-  "notice":           { labelEn: "Notice",           labelKo: "공지사항",   color: "#059669", bg: "rgba(22,163,74,0.08)"  },
+  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론" },
+  "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스" },
+  "tactics":          { labelEn: "Tactics",          labelKo: "전술 분석" },
+  "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트" },
+  "predictions":      { labelEn: "Predictions",      labelKo: "예측" },
+  "general":          { labelEn: "General",          labelKo: "일반" },
+  "notice":           { labelEn: "Notice",           labelKo: "공지사항" },
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -137,9 +138,9 @@ export default async function CommunityPostPage({
   // (the banner after the content and the site-wide ads stay).
   const showInContentAds = post.category !== "notice";
 
-  const chip = "inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold";
+  const chip = "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold";
   return (
-    <main className="min-h-screen bg-gray-50 pb-16">
+    <main className="min-h-screen bg-gray-100 pb-16">
       <PostViewTracker key={post.id} postId={post.id} />
       <PageContainer width="detail" className="flex flex-col gap-6 pt-6">
 
@@ -147,20 +148,19 @@ export default async function CommunityPostPage({
         <nav aria-label={isKo ? "위치" : "Breadcrumb"} className="flex min-w-0 flex-wrap items-center gap-1.5 text-[13px]">
           <a href={`/${loc}/community`} className={`rounded text-gray-500 hover:text-gray-800 ${focusRing}`}>{isKo ? "커뮤니티" : "Community"}</a>
           <span aria-hidden="true" className="text-gray-300">›</span>
-          <a href={`/${loc}/community?category=${post.category}`} className={`rounded font-medium hover:underline ${focusRing}`} style={{ color: catMeta.color }}>{catLabel}</a>
+          <a href={`/${loc}/community?category=${post.category}`} className={`rounded font-medium text-gray-700 hover:underline ${focusRing}`}>{catLabel}</a>
           <span aria-hidden="true" className="text-gray-300">›</span>
           <span className="min-w-0 max-w-[16rem] truncate text-gray-700" aria-current="page">{post.title}</span>
         </nav>
 
         {/* Post article */}
         <article className={`${cardCls} overflow-hidden`} data-post-state="ok">
-          <div aria-hidden="true" className="h-[3px]" style={{ backgroundColor: catMeta.color }} />
 
           <div className="px-5 pt-6 pb-5 sm:px-7">
             <div className="mb-3.5 flex flex-wrap items-center gap-2">
-              <span className={`${chip} border`} style={{ color: catMeta.color, backgroundColor: catMeta.bg, borderColor: `${catMeta.color}40` }}>{catLabel}</span>
-              {post.isPinned && <span className={`${chip} border border-amber-200 bg-amber-50 text-amber-700`}>📌 {isKo ? "고정" : "Pinned"}</span>}
-              {post.isHot && <span className={`${chip} border border-red-200 bg-red-50 text-red-600`}>🔥 {isKo ? "인기" : "Hot"}</span>}
+              <span className={`${chip} bg-gray-100 text-gray-600`}>{catLabel}</span>
+              {post.isPinned && <span className={`${chip} bg-emerald-50 text-emerald-700`}><PinIcon className="h-3 w-3" />{isKo ? "고정" : "Pinned"}</span>}
+              {post.isHot && <span className={`${chip} bg-red-50 text-red-600`}>{isKo ? "인기" : "Hot"}</span>}
               {canManage && (
                 <div className="ml-auto">
                   <PostOwnerMenu postId={post.id} category={post.category} locale={loc} />
@@ -168,7 +168,7 @@ export default async function CommunityPostPage({
               )}
             </div>
 
-            <h1 className="mb-5 break-words text-[22px] font-extrabold leading-snug text-gray-900">{post.title}</h1>
+            <h1 className="mb-5 break-words text-[22px] font-bold tracking-tight leading-snug text-gray-900">{post.title}</h1>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
               <div className="flex items-center gap-2.5">
@@ -182,8 +182,8 @@ export default async function CommunityPostPage({
               </div>
               <div className="flex flex-wrap items-center gap-3.5 text-xs text-gray-500">
                 <span>{formatDate(post.createdAt, loc)}</span>
-                <span aria-label={isKo ? `조회 ${post.viewCount}` : `${post.viewCount} views`}>👁 {post.viewCount.toLocaleString()}</span>
-                <span aria-label={isKo ? `댓글 ${post.commentCount}` : `${post.commentCount} comments`}>💬 {post.commentCount}</span>
+                <span className="flex items-center gap-1"><EyeIcon /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{post.viewCount.toLocaleString()}</span>
+                <span className="flex items-center gap-1"><CommentIcon /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{post.commentCount}</span>
               </div>
             </div>
           </div>
@@ -192,7 +192,7 @@ export default async function CommunityPostPage({
           {post.imageUrl && (
             <div className="px-5 pb-1 sm:px-7">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={post.imageUrl} alt={post.title} className="max-h-[360px] w-full rounded-lg border border-gray-100 object-cover" />
+              <img src={post.imageUrl} alt={post.title} className="max-h-[360px] w-full rounded-xl object-cover" />
             </div>
           )}
 
@@ -200,9 +200,9 @@ export default async function CommunityPostPage({
           <div className="border-t border-gray-100 px-5 pb-7 sm:px-7">
             <div className="flex flex-col gap-5 pt-6">
               {isBot && (
-                <div data-newsbot-label="" className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3">
+                <div data-newsbot-label="" className="flex flex-col gap-1.5 rounded-xl bg-gray-50 px-3.5 py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`${chip} border border-indigo-200 bg-indigo-50 font-bold text-indigo-700`}>
+                    <span className={`${chip} bg-indigo-50 font-bold text-indigo-700`}>
                       {isKo ? "자동 수집 · AI 생성 요약" : "Auto-collected · AI-generated summary"}
                     </span>
                     <span data-newsbot-registered={post.createdAt} className="text-xs text-slate-500">
@@ -252,7 +252,7 @@ export default async function CommunityPostPage({
           {post.tags.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 px-5 py-3.5 sm:px-7">
               <span className="mr-1 text-xs text-gray-500">{isKo ? "태그:" : "Tags:"}</span>
-              {post.tags.map((tag) => <span key={tag} className={`${chip} border border-gray-200 bg-gray-50 text-gray-500`}>#{tag}</span>)}
+              {post.tags.map((tag) => <span key={tag} className={`${chip} bg-gray-100 text-gray-600`}>#{tag}</span>)}
             </div>
           )}
 
@@ -275,18 +275,18 @@ export default async function CommunityPostPage({
         {!relatedFailed && relatedPosts.length > 0 && (
           <section aria-labelledby="related-posts" data-related-state="ok">
             <SectionTitle id="related-posts">{isKo ? "관련 게시글" : "Related posts"}</SectionTitle>
-            <ul className="flex flex-col gap-1.5">
+            <ul className={`${cardCls} divide-y divide-gray-100 overflow-hidden`}>
               {relatedPosts.map((rp) => {
                 const rpCat = CATEGORY_META[rp.category] ?? CATEGORY_META["general"];
                 return (
                   <li key={rp.id}>
-                    <a href={`/${loc}/community/post/${rp.id}`} className={`block rounded-lg border border-gray-200 bg-white px-4 py-3.5 transition-colors hover:border-emerald-200 hover:bg-emerald-50 ${focusRing}`}>
+                    <a href={`/${loc}/community/post/${rp.id}`} className={`block px-4 py-3.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600`}>
                       <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[11px] text-gray-500">
-                        <span className={`${chip} border text-[10px]`} style={{ color: rpCat.color, backgroundColor: rpCat.bg, borderColor: `${rpCat.color}40` }}>{isKo ? rpCat.labelKo : rpCat.labelEn}</span>
-                        <span>👁 {rp.viewCount.toLocaleString()}</span>
-                        <span>💬 {rp.commentCount}</span>
+                        <span className={`${chip} bg-gray-100 text-gray-600`}>{isKo ? rpCat.labelKo : rpCat.labelEn}</span>
+                        <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{rp.viewCount.toLocaleString()}</span>
+                        <span className="flex items-center gap-1"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{rp.commentCount}</span>
                       </div>
-                      <div className="mb-1 break-words text-sm font-bold leading-snug text-gray-900">{rp.title}</div>
+                      <div className="mb-1 break-words text-sm font-semibold leading-snug text-gray-900">{rp.title}</div>
                       <div className="line-clamp-2 text-xs leading-normal text-gray-500">{rp.preview}</div>
                     </a>
                   </li>

@@ -48,7 +48,7 @@ export default function PointsSummary({
   locale,
 }: PointsSummaryProps) {
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5 flex flex-col gap-5 shadow-sm">
+    <div className="card p-5 flex flex-col gap-5">
       {/* Total points */}
       <div className="text-center">
         <p className="text-xs text-gray-400 font-medium mb-1">

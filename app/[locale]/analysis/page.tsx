@@ -6,6 +6,7 @@ import AdBanner from "@/components/ads/AdBanner";
 import { listAnalyses, AnalysesReadError } from "@/lib/analysis/db";
 import type { MatchAnalysis } from "@/lib/ai-analysis";
 import { PageHeader, StateBox, btnSecondary } from "@/components/ui/kv";
+import { SparkleIcon } from "@/components/ui/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -114,10 +115,10 @@ export default async function AnalysisListPage({
   ];
 
   return (
-    <main className="bg-gray-50 min-h-screen">
+    <main className="bg-gray-100 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <PageHeader
-          eyebrow={`✨ ${t.poweredBy}`}
+          eyebrow={<span className="inline-flex items-center gap-1"><SparkleIcon className="h-3.5 w-3.5" />{t.poweredBy}</span>}
           title={<span className="inline-flex flex-wrap items-center gap-2">{t.pageTitle}{analyses.length > 0 && <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">{t.countBadge(analyses.length)}</span>}</span>}
           description={t.pageSubtitle}
         />
@@ -208,23 +209,21 @@ export default async function AnalysisListPage({
         )}
 
         {/* About KickVista AI */}
-        <section className="mt-16 bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-          <div className="flex items-center gap-2.5 px-7 py-5 border-b border-gray-100 bg-gray-50">
-            <span className="text-xl">✨</span>
-            <h2 className="text-lg font-extrabold text-gray-900">{t.aboutTitle}</h2>
+        <section className="card mt-16 overflow-hidden">
+          <div className="flex items-center gap-2.5 px-7 py-5 border-b border-gray-100">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><SparkleIcon /></span>
+            <h2 className="text-[17px] font-bold tracking-tight text-gray-900">{t.aboutTitle}</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100">
             <div className="p-7">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🧠</span>
-                <h3 className="text-sm font-bold text-gray-800">{t.howItWorksTitle}</h3>
+              <div className="mb-3">
+                <h3 className="text-sm font-bold text-gray-900">{t.howItWorksTitle}</h3>
               </div>
               <p className="text-xs text-gray-500 leading-relaxed">{t.howItWorksDesc}</p>
             </div>
             <div className="p-7">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-lg">🏆</span>
-                <h3 className="text-sm font-bold text-gray-800">{t.supportedLeagues}</h3>
+              <div className="mb-3">
+                <h3 className="text-sm font-bold text-gray-900">{t.supportedLeagues}</h3>
               </div>
               <div className="flex flex-col gap-1.5">
                 {ABOUT_LEAGUES.map((league) => (

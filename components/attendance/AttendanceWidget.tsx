@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { FlameIcon } from "@/components/ui/icons";
+import { NAV_USER_REFRESH_EVENT } from "@/components/layout/Navbar";
 
 interface AttendanceWidgetProps {
   /** days checked in during the last 30 days; null = not loaded (shown as "—") */
@@ -90,7 +92,6 @@ export default function AttendanceWidget({
   currentStreak,
   totalPoints,
   rankLabel,
-  rankColor,
   rankBadge,
   hasCheckedInToday,
   onCheckIn,
@@ -170,6 +171,7 @@ export default function AttendanceWidget({
         setMessage({ kind: "success", text: p !== null && s !== null ? tx.success(p, s) : tx.successPlain });
         onCheckIn?.();
         router.refresh();
+        window.dispatchEvent(new Event(NAV_USER_REFRESH_EVENT)); // nav points are loaded client-side
       } else if (res.status === 409) {
         // The server says today is done (a retry pays nothing); the streak comes with the refresh.
         setLocal((l) => ({ ...l, checkedIn: true }));
@@ -193,9 +195,7 @@ export default function AttendanceWidget({
   }
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-      {/* Rank color top stripe */}
-      <div style={{ height: 3, backgroundColor: rankColor }} />
+    <div className="card overflow-hidden">
 
       <div className="p-5 flex flex-col gap-4">
         {/* Header */}
@@ -203,11 +203,10 @@ export default function AttendanceWidget({
           <h3 className="text-sm font-bold text-gray-900">{tx.attendance}</h3>
           {/* Rank badge */}
           <div
-            className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-gray-50 border"
-            style={{ borderColor: `${rankColor}40` }}
+            className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-gray-100"
           >
             <span className="text-sm">{rankBadge}</span>
-            <span className="text-xs font-bold" style={{ color: rankColor }}>{rankLabel}</span>
+            <span className="text-xs font-bold text-gray-700">{rankLabel}</span>
           </div>
         </div>
 
@@ -227,9 +226,9 @@ export default function AttendanceWidget({
           <div className="flex flex-col items-center gap-0.5">
             <span className="text-xl font-black text-gray-800 tabular-nums">
               {streak === null ? (
-                <span title={tx.unknownValue} aria-label={tx.unknownValue}>🔥 —</span>
+                <span title={tx.unknownValue} className="inline-flex items-center gap-1"><FlameIcon className="h-4 w-4 text-orange-500" /><span aria-hidden="true">—</span><span className="sr-only">{tx.unknownValue}</span></span>
               ) : (
-                <>🔥 {streak}</>
+                <span className="inline-flex items-center gap-1"><FlameIcon className="h-4 w-4 text-orange-500" />{streak}</span>
               )}
             </span>
             <span className="text-xs text-gray-400">{tx.streak}</span>

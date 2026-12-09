@@ -45,7 +45,7 @@ export default function FavoritesList({ locale, names }: { locale: "ko" | "en"; 
 
   if (empty) {
     return (
-      <div data-favorites-state="empty" className="flex flex-col items-center gap-3 rounded-xl border border-gray-200 bg-white px-4 py-10 text-center">
+      <div data-favorites-state="empty" className="card flex flex-col items-center gap-3 px-4 py-10 text-center">
         <p className="text-sm text-gray-600">{isKo ? "저장한 팀이나 리그가 없습니다." : "No favourite teams or leagues yet."}</p>
         <p className="text-xs text-gray-400">{isKo ? "팀·리그 화면의 ☆ 즐겨찾기 버튼으로 추가할 수 있습니다." : "Use the ☆ Favourite button on a team or league page."}</p>
         <div className="flex gap-2">
@@ -87,7 +87,7 @@ export default function FavoritesList({ locale, names }: { locale: "ko" | "en"; 
       {fav.leagues.length > 0 && (
         <section aria-labelledby="fav-leagues">
           <h2 id="fav-leagues" className="mb-2 text-xs font-bold text-gray-500">{isKo ? `리그 ${fav.leagues.length}` : `Leagues ${fav.leagues.length}`}</h2>
-          <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <ul className="card divide-y divide-gray-100 overflow-hidden">
             {fav.leagues.map((s) => { const l = names.leagues[s]; return row("league", s, l ? `${l.flag} ${l.name}` : s, l ? l.country : unknown, l ? `/${locale}/league/${s}` : null); })}
           </ul>
         </section>
@@ -95,7 +95,7 @@ export default function FavoritesList({ locale, names }: { locale: "ko" | "en"; 
       {fav.teams.length > 0 && (
         <section aria-labelledby="fav-teams">
           <h2 id="fav-teams" className="mb-2 text-xs font-bold text-gray-500">{isKo ? `팀 ${fav.teams.length}` : `Teams ${fav.teams.length}`}</h2>
-          <ul className="divide-y divide-gray-100 overflow-hidden rounded-xl border border-gray-200 bg-white">
+          <ul className="card divide-y divide-gray-100 overflow-hidden">
             {fav.teams.map((s) => { const t = names.teams[s]; return row("team", s, t ? t.name : s, t ? t.league : unknown, t ? `/${locale}/team/${s}` : null); })}
           </ul>
         </section>

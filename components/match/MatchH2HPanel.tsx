@@ -27,8 +27,7 @@ export default function MatchH2HPanel({
 
   if (!h2h || h2h.matches.length === 0) {
     return (
-      <section className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
-        <span className="text-2xl" aria-hidden="true">📋</span>
+      <section className="card flex flex-col items-center gap-2 px-6 py-10 text-center">
         <p className="text-[13px] text-gray-500">
           {isKo ? "상대 전적 정보가 없습니다." : "No head-to-head data available."}
         </p>
@@ -45,8 +44,8 @@ export default function MatchH2HPanel({
   return (
     <section className="flex flex-col gap-4">
       {/* Summary card */}
-      <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+      <div className="card overflow-hidden">
+        <div className="px-4 py-3 border-b border-gray-100">
           <h3 className="text-sm font-bold text-gray-800">
             {isKo ? "상대 전적 요약" : "Head-to-Head Summary"}
           </h3>
@@ -116,8 +115,8 @@ export default function MatchH2HPanel({
       </div>
 
       {/* Recent matches list */}
-      <div className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-        <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+      <div className="card overflow-hidden">
+        <div className="px-4 py-3 border-b border-gray-100">
           <h3 className="text-sm font-bold text-gray-800">
             {isKo ? "최근 경기" : "Recent Matches"}
           </h3>

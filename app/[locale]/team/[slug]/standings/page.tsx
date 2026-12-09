@@ -12,7 +12,12 @@ import TeamHeader from "@/components/teams/TeamHeader";
 import { descriptionToZone, zonesPresent, ZONE_COLOR } from "@/lib/football/standingZones";
 import ZoneLegend from "@/components/standings/ZoneLegend";
 
-export const dynamic = "force-dynamic";
+// Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 3600s. The empty
+// generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -66,12 +71,11 @@ export default async function TeamStandingsPage({
         </div>
 
         {rows.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-            <span className="text-4xl mb-3 block">📊</span>
+          <div className="card py-16 text-center">
             <p className="text-sm text-gray-400">{isKo ? "순위 정보가 없습니다." : "Standings not available."}</p>
           </div>
         ) : (
-          <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+          <div className="card overflow-hidden">
             {/* Header */}
             <div className="grid items-center grid-cols-[28px_minmax(0,1fr)_32px_32px_32px_32px_36px_36px] sm:grid-cols-[32px_minmax(0,1fr)_36px_32px_32px_32px_36px_36px_40px] px-3 sm:px-4 py-2 border-b border-gray-100 bg-gray-50">
               <span className="text-[10px] font-bold text-gray-400 text-center">#</span>

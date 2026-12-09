@@ -13,6 +13,7 @@ import { getAttendanceHistory, getMyCheckInStatus } from "@/lib/attendance";
 import { getRank, getProgressToNextRank } from "@/lib/ranks";
 import PointRankingWidget from "@/components/ranking/PointRankingWidget";
 import RankTierList from "@/components/attendance/RankTierList";
+import { FlameIcon } from "@/components/ui/icons";
 
 export const dynamic = "force-dynamic";
 
@@ -167,11 +168,11 @@ export default async function AttendancePage({
   const currentPoints: number | null = profileLoad?.status === "ok" ? profileLoad.profile.total_points : null;
 
   return (
-    <main className="bg-gray-50 min-h-screen">
+    <main className="bg-gray-100 min-h-screen">
       {/* ── Page header (KickVista standard). The former top ad between the title and the check-in was removed;
           the page keeps its ad below the content (attendance-bottom). ── */}
       <PageContainer>
-        <PageHeader eyebrow={`🏆 ${t.systemBadge}`} title={t.pageTitle} description={t.pageSubtitle} />
+        <PageHeader eyebrow={t.systemBadge} title={t.pageTitle} description={t.pageSubtitle} />
       </PageContainer>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
@@ -183,7 +184,7 @@ export default async function AttendancePage({
               <>
                 {/* Attendance widget */}
                 <div>
-                  <h2 className="text-lg font-extrabold text-gray-900 mb-4">{t.checkInTitle}</h2>
+                  <h2 className="text-[17px] font-bold tracking-tight text-gray-900 mb-3">{t.checkInTitle}</h2>
                   {profileLoad?.status === "ok" ? (
                     <AttendanceWidget
                       {...widgetProps}
@@ -201,7 +202,7 @@ export default async function AttendancePage({
 
                 {/* Attendance history */}
                 <div>
-                  <h2 className="text-lg font-extrabold text-gray-900 mb-4">{t.historyTitle}</h2>
+                  <h2 className="text-[17px] font-bold tracking-tight text-gray-900 mb-3">{t.historyTitle}</h2>
                   {history ? (
                     <AttendanceHistory history={history} locale={loc} />
                   ) : (
@@ -211,10 +212,10 @@ export default async function AttendancePage({
               </>
             ) : (
               /* Login prompt for unauthenticated users — premium card */
-              <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-10 flex flex-col items-center gap-6 text-center">
+              <div className="card p-10 flex flex-col items-center gap-6 text-center">
                 {/* Calendar-style check-in icon */}
                 <div className="relative shrink-0">
-                  <div className="w-20 h-20 rounded-2xl bg-white border-2 border-emerald-200 shadow-sm flex flex-col overflow-hidden">
+                  <div className="w-20 h-20 rounded-2xl bg-white ring-1 ring-gray-200 flex flex-col overflow-hidden">
                     <div className="h-7 bg-emerald-600 flex items-center justify-center gap-1">
                       <span className="text-white text-[10px] font-black tracking-widest uppercase">
                         {isKo ? "출석" : "CHECK"}
@@ -224,7 +225,7 @@ export default async function AttendancePage({
                       <span className="text-2xl font-black text-emerald-600">✓</span>
                     </div>
                   </div>
-                  <span className="absolute -top-1.5 -right-1.5 text-lg leading-none">🔥</span>
+                  <span className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-white ring-1 ring-gray-200 text-orange-500"><FlameIcon className="h-4 w-4" /></span>
                 </div>
 
                 {/* Copy */}
@@ -249,7 +250,7 @@ export default async function AttendancePage({
                   ].map((tier) => (
                     <span
                       key={tier.label}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-white border border-emerald-200 rounded-full px-3 py-1"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 bg-gray-100 rounded-full px-3 py-1"
                     >
                       {tier.icon} {tier.label}
                     </span>
@@ -259,7 +260,7 @@ export default async function AttendancePage({
                 {/* CTA */}
                 <a
                   href={`/${loc}/auth/login`}
-                  className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-8 py-3 rounded-xl transition-colors shadow-sm"
+                  className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-8 py-3 rounded-xl transition-colors"
                 >
                   {isKo ? "로그인하고 출석 체크" : "Sign In to Check In"}
                 </a>
@@ -276,22 +277,23 @@ export default async function AttendancePage({
           {/* RIGHT: Points system + Ad */}
           <div className="flex flex-col gap-6">
             {/* Points system card */}
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100 bg-gray-50">
-                <span className="text-base">💡</span>
-                <h3 className="text-sm font-bold text-gray-800">{t.pointsSystemTitle}</h3>
+            <div className="card overflow-hidden">
+              <div className="px-4 pt-4 pb-1">
+                <h3 className="text-[13px] font-bold text-gray-900">{t.pointsSystemTitle}</h3>
               </div>
               <div className="divide-y divide-gray-100">
                 {[
-                  { label: t.basePoints, color: "text-emerald-600", icon: "✓" },
-                  { label: t.streak3, color: "text-blue-600", icon: "🔥" },
-                  { label: t.streak7, color: "text-amber-600", icon: "🔥" },
-                  { label: t.streak14, color: "text-orange-600", icon: "🔥" },
-                  { label: t.streak30, color: "text-emerald-600", icon: "👑" },
+                  { label: t.basePoints, streak: false },
+                  { label: t.streak3, streak: true },
+                  { label: t.streak7, streak: true },
+                  { label: t.streak14, streak: true },
+                  { label: t.streak30, streak: true },
                 ].map((item) => (
                   <div key={item.label} className="flex items-center gap-3 px-4 py-3">
-                    <span className="text-sm w-5 text-center shrink-0">{item.icon}</span>
-                    <span className={`text-sm font-semibold ${item.color}`}>{item.label}</span>
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${item.streak ? "bg-orange-50 text-orange-500" : "bg-emerald-50 text-emerald-600"}`}>
+                      {item.streak ? <FlameIcon className="h-3.5 w-3.5" /> : <span aria-hidden="true" className="text-xs font-bold">✓</span>}
+                    </span>
+                    <span className="text-sm font-medium text-gray-800">{item.label}</span>
                   </div>
                 ))}
               </div>
@@ -306,7 +308,7 @@ export default async function AttendancePage({
         {/* ── Rank tiers (current balance) ─────────────────────────────── */}
         <section className="mb-12 max-w-3xl">
           <div className="mb-4">
-            <h2 className="text-lg font-bold text-gray-900 mb-1">{t.ranksTitle}</h2>
+            <h2 className="text-[17px] font-bold tracking-tight text-gray-900 mb-1">{t.ranksTitle}</h2>
             <p className="text-sm text-gray-500">{t.ranksSubtitle}</p>
           </div>
           <RankTierList locale={loc} currentPoints={currentPoints} />
@@ -317,7 +319,7 @@ export default async function AttendancePage({
             inside PointRankingWidget (client component with onAuthStateChange). */}
         <section className="mb-12 max-w-3xl">
           <div className="mb-5">
-            <h2 className="text-lg font-bold text-gray-900 mb-1">{t.leaderboardTitle}</h2>
+            <h2 className="text-[17px] font-bold tracking-tight text-gray-900 mb-1">{t.leaderboardTitle}</h2>
             <p className="text-sm text-gray-500">{t.leaderboardSubtitle}</p>
           </div>
           <PointRankingWidget locale={loc} />

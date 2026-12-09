@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { EyeIcon, FlameIcon, UserIcon } from "@/components/ui/icons";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import AdSidebar from "@/components/ads/AdSidebar";
@@ -122,11 +123,11 @@ function StatCard({
   accent = false,
 }: {
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   accent?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1 flex-1 min-w-24 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+    <div className="flex flex-col gap-1 flex-1 min-w-24 bg-gray-50 rounded-xl px-4 py-3">
       <span className={`text-xl font-extrabold leading-none tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}>
         {typeof value === "number" ? value.toLocaleString() : value}
       </span>
@@ -158,10 +159,10 @@ export default async function MyPage({
 
   if (!supabaseUser) {
     return (
-      <main className="bg-gray-50 min-h-screen flex items-center justify-center px-4">
-        <div className="w-full max-w-md bg-white border border-gray-200 rounded-3xl shadow-xl p-10 flex flex-col items-center gap-6 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-50 border-2 border-emerald-200 flex items-center justify-center text-3xl shadow-sm">
-            👤
+      <main className="bg-gray-100 min-h-screen flex items-center justify-center px-4">
+        <div className="card w-full max-w-md p-10 flex flex-col items-center gap-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <UserIcon className="h-8 w-8" />
           </div>
           <div className="flex flex-col gap-2">
             <h1 className="text-xl font-extrabold text-gray-900">
@@ -175,21 +176,21 @@ export default async function MyPage({
           </div>
           <div className="flex flex-wrap justify-center gap-2">
             {[
-              { icon: "🏆", label: isKo ? "포인트 & 랭킹" : "Points & Rank" },
-              { icon: "📅", label: isKo ? "출석 기록" : "Attendance Log" },
-              { icon: "✍️", label: isKo ? "내 게시글" : "My Posts" },
+              { label: isKo ? "포인트 & 랭킹" : "Points & Rank" },
+              { label: isKo ? "출석 기록" : "Attendance Log" },
+              { label: isKo ? "내 게시글" : "My Posts" },
             ].map((f) => (
               <span
                 key={f.label}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-3 py-1"
+                className="inline-flex items-center text-xs font-semibold text-gray-600 bg-gray-100 rounded-full px-3 py-1"
               >
-                {f.icon} {f.label}
+                {f.label}
               </span>
             ))}
           </div>
           <a
             href={`/${loc}/auth/login`}
-            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-6 py-3 rounded-xl transition-colors shadow-sm"
+            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-6 py-3 rounded-xl transition-colors"
           >
             {isKo ? "로그인하기" : "Sign In"}
           </a>
@@ -333,30 +334,26 @@ export default async function MyPage({
   ];
 
   return (
-    <main className="bg-gray-50 min-h-screen">
+    <main className="bg-gray-100 min-h-screen">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
 
         {/* 1. Profile header card */}
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-          {/* Rank color stripe */}
-          <div style={{ height: 4, backgroundColor: u.rankColor }} />
+        <div className="card overflow-hidden">
 
           <div className="p-5 sm:p-7">
             <div className="flex items-start gap-4">
               {/* Avatar */}
               <div
                 className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gray-100 text-3xl sm:h-20 sm:w-20 sm:text-4xl"
-                style={{ border: `3px solid ${u.rankColor}` }}
                 aria-hidden="true"
               >
                 {u.rankBadge}
               </div>
               <div className="min-w-0 flex-1">
-                <h1 className="break-words text-xl font-extrabold text-gray-900">{u.nickname}</h1>
+                <h1 className="break-words text-xl font-bold tracking-tight text-gray-900">{u.nickname}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <span
-                    className="rounded-full border px-2.5 py-0.5 text-xs font-bold"
-                    style={{ color: u.rankColor, backgroundColor: `${u.rankColor}18`, borderColor: `${u.rankColor}40` }}
+                    className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-bold text-gray-700"
                   >
                     {u.rankBadge} {u.rankLabel}
                   </span>
@@ -364,7 +361,7 @@ export default async function MyPage({
               </div>
               <a
                 href={`/${loc}/settings`}
-                className="shrink-0 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 no-underline transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 no-underline transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
               >
                 {tx.editProfile}
               </a>
@@ -422,8 +419,8 @@ export default async function MyPage({
                 </section>
 
                 {/* 4. Points summary */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.pointsSummary}</h2>
                   </div>
                   <div className="p-5">
@@ -465,8 +462,8 @@ export default async function MyPage({
                 </section>
 
                 {/* 5. Recent activity preview */}
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
                     <h2 className="text-sm font-bold text-gray-900">{tx.recentActivity}</h2>
                     <a href={`/${loc}/mypage?tab=activity`} className="text-xs text-emerald-600 font-semibold hover:underline no-underline">
                       {isKo ? "전체 보기" : "View all"}
@@ -484,11 +481,11 @@ export default async function MyPage({
                           <a
                             key={p.id}
                             href={`/${loc}/community/post/${p.id}`}
-                            className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors gap-3 no-underline"
+                            className="flex items-center justify-between bg-gray-50 rounded-xl px-3.5 py-2.5 hover:bg-gray-100 transition-colors gap-3 no-underline"
                           >
                             <span className="text-sm text-gray-800 truncate flex-1">{p.title}</span>
                             <div className="flex gap-2.5 shrink-0">
-                              <span className="text-xs text-gray-400">👁 {p.views.toLocaleString()}</span>
+                              <span className="flex items-center gap-1 text-xs text-gray-400"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
                               <span className="text-xs text-gray-400">▲ {p.likes}</span>
                             </div>
                           </a>
@@ -503,8 +500,8 @@ export default async function MyPage({
             {/* ── Activity tab ── */}
             {activeTab === "activity" && (
               <>
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.myPosts}</h2>
                   </div>
                   <div className="p-5">
@@ -517,14 +514,14 @@ export default async function MyPage({
                         <a
                           key={p.id}
                           href={`/${loc}/community/post/${p.id}`}
-                          className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors gap-3 no-underline"
+                          className="flex items-center justify-between bg-gray-50 rounded-xl px-3.5 py-2.5 hover:bg-gray-100 transition-colors gap-3 no-underline"
                         >
                           <div className="flex flex-col gap-0.5 flex-1 min-w-0">
                             <span className="text-sm text-gray-800 truncate">{p.title}</span>
                             <span className="text-xs text-gray-400">{p.date}</span>
                           </div>
                           <div className="flex gap-2.5 shrink-0">
-                            <span className="text-xs text-gray-400">👁 {p.views.toLocaleString()}</span>
+                            <span className="flex items-center gap-1 text-xs text-gray-400"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
                             <span className="text-xs text-gray-400">▲ {p.likes}</span>
                           </div>
                         </a>
@@ -533,8 +530,8 @@ export default async function MyPage({
                   </div>
                 </section>
 
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.myComments}</h2>
                   </div>
                   <div className="p-5">
@@ -550,7 +547,7 @@ export default async function MyPage({
                           className="block bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors no-underline"
                         >
                           <div className="flex items-center justify-between mb-1">
-                            <div className="text-xs text-gray-400 truncate">↩ {c.postTitle}</div>
+                            <div className="text-xs text-gray-400 truncate">{isKo ? "원글 · " : "On · "}{c.postTitle}</div>
                             <span className="text-xs text-gray-400 shrink-0 ml-2">{c.date}</span>
                           </div>
                           <div className="text-sm text-gray-800 truncate">&ldquo;{c.excerpt}&rdquo;</div>
@@ -565,8 +562,8 @@ export default async function MyPage({
             {/* ── Stats tab ── */}
             {activeTab === "stats" && (
               <>
-                <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 bg-gray-50">
+                <section className="card overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-gray-100">
                     <h2 className="text-sm font-bold text-gray-900">{tx.pointsSummary}</h2>
                   </div>
                   <div className="p-5">
@@ -574,7 +571,7 @@ export default async function MyPage({
                       <StatCard label={tx.totalPoints} value={u.totalPoints} accent />
                       <StatCard label={tx.thisMonth} value={thisMonthPoints} />
                       <StatCard label={tx.rank} value={u.rankLabel} />
-                      <StatCard label={tx.streak} value={`🔥 ${u.streak ?? "—"}`} />
+                      <StatCard label={tx.streak} value={<span className="inline-flex items-center gap-1"><FlameIcon className="h-4 w-4 text-orange-500" />{u.streak ?? "—"}</span>} />
                       <StatCard label={tx.posts} value={u.postCount} />
                       <StatCard label={tx.comments} value={u.commentCount} />
                     </div>
@@ -618,8 +615,8 @@ export default async function MyPage({
 
             {/* Favourites: the account's own favourite league if set (profiles.favorite_league), plus the
                 browser-only favourites page. No made-up default league. */}
-            <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <section className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
                 <h2 className="text-xs font-bold text-gray-900">{tx.favoriteLeague}</h2>
               </div>
               <div className="px-4 py-3 text-sm">
@@ -636,8 +633,8 @@ export default async function MyPage({
               </div>
             </section>
 
-            <section className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <section className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
                 <h2 className="text-xs font-bold text-gray-900">{tx.accountInfo}</h2>
               </div>
               <div className="px-4 py-1">

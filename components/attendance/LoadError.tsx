@@ -14,7 +14,7 @@ export default function LoadError({ message, retryLabel, retryingLabel }: LoadEr
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   return (
-    <div role="alert" className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 flex flex-col items-center gap-3 text-center">
+    <div role="alert" className="card p-6 flex flex-col items-center gap-3 text-center">
       <p className="text-sm font-semibold text-gray-700">{message}</p>
       <button
         type="button"

@@ -11,7 +11,12 @@ import { TEAM_URL_REDIRECTS, resolveTeamUrlSlug, canonicalTeamUrl } from "@/lib/
 import TeamHeader from "@/components/teams/TeamHeader";
 import type { TeamStatistics } from "@/lib/football/types";
 
-export const dynamic = "force-dynamic";
+// Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 3600s. The empty
+// generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -91,15 +96,14 @@ export default async function TeamStatsPage({
         <h2 className="text-lg font-bold text-gray-900">{isKo ? "팀 통계" : "Team Stats"}</h2>
 
         {!stats ? (
-          <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-            <span className="text-4xl mb-3 block">📊</span>
+          <div className="card py-16 text-center">
             <p className="text-sm text-gray-400">{isKo ? "팀 통계 정보를 불러올 수 없습니다." : "Team statistics are not available."}</p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Results */}
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800">{isKo ? "경기 결과" : "Match Results"}</h3>
               </div>
               <div className="px-4">
@@ -111,8 +115,8 @@ export default async function TeamStatsPage({
             </div>
 
             {/* Goals */}
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800">{isKo ? "골" : "Goals"}</h3>
               </div>
               <div className="px-4">
@@ -124,8 +128,8 @@ export default async function TeamStatsPage({
             </div>
 
             {/* Clean Sheets */}
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800">{isKo ? "무실점" : "Clean Sheets"}</h3>
               </div>
               <div className="px-4">
@@ -138,8 +142,8 @@ export default async function TeamStatsPage({
             </div>
 
             {/* Form */}
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800">{isKo ? "최근 폼" : "Recent Form"}</h3>
               </div>
               <div className="px-4 py-4">

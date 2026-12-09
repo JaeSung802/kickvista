@@ -12,7 +12,7 @@ export default function ErrorState({
   onRetry,
 }: ErrorStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center text-center px-6 py-12 bg-white border border-gray-200 rounded-xl">
+    <div className="card flex flex-col items-center justify-center text-center px-6 py-12">
       <div className="w-13 h-13 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-2xl mb-4">
         ⚠️
       </div>

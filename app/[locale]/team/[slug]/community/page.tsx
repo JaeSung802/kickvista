@@ -200,7 +200,7 @@ export default async function TeamCommunityPage({
                   {isKo ? "📌 고정 게시글" : "📌 Pinned"}
                 </h2>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div className="card overflow-hidden divide-y divide-gray-100">
                 {pinnedPosts.map((post) => {
                   const meta = CATEGORY_META[post.category] ?? CATEGORY_META["general"];
                   return (
@@ -270,7 +270,7 @@ export default async function TeamCommunityPage({
                 )}
               </div>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <div className="card overflow-hidden divide-y divide-gray-100">
                 {regularPosts.map((post) => {
                   const meta = CATEGORY_META[post.category] ?? CATEGORY_META["general"];
                   return (

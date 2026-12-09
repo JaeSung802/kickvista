@@ -136,7 +136,7 @@ export default function ReportModal({ type, targetId, locale, isLoggedIn, loginH
       {open && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/40 p-4" onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
           <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} data-report-dialog={modalState}
-            className="w-full max-w-[440px] overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl">
+            className="card w-full max-w-[440px] overflow-hidden shadow-xl">
             <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
               <h3 id={titleId} className="flex items-center gap-2 text-[15px] font-bold text-gray-900">
                 <span className="text-red-600" aria-hidden="true">⚑</span>{title}
@@ -146,19 +146,19 @@ export default function ReportModal({ type, targetId, locale, isLoggedIn, loginH
             </div>
 
             <div className="p-5">
-              {modalState === "success" && message("✅",
+              {modalState === "success" && message("✓",
                 isKo ? "신고가 접수되었습니다" : "Report submitted",
                 isKo ? "검토 후 적절한 조치가 이루어집니다." : "Our moderation team will review this report.",
                 <button type="button" data-autofocus onClick={closeModal} className={btnPrimary}>{isKo ? "확인" : "Done"}</button>)}
 
-              {(modalState === "already" || modalState === "own") && message("ℹ️",
+              {(modalState === "already" || modalState === "own") && message("ℹ",
                 modalState === "own" ? (isKo ? "본인 콘텐츠는 신고할 수 없습니다" : "You can't report your own content") : (isKo ? "이미 신고한 콘텐츠입니다" : "Already reported"),
                 modalState === "own" ? (isKo ? "직접 작성한 게시글과 댓글은 신고 대상이 아닙니다." : "You can't report posts or comments you wrote.") : (isKo ? "이 콘텐츠는 이미 신고하셨습니다." : "You have already reported this content."),
                 <button type="button" data-autofocus onClick={closeModal} className={btnSecondary}>{isKo ? "닫기" : "Close"}</button>)}
 
               {modalState === "error" && (
                 <div role="alert">
-                  {message("⚠️", isKo ? "신고에 실패했습니다" : "Report failed", isKo ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment.",
+                  {message("⚠", isKo ? "신고에 실패했습니다" : "Report failed", isKo ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment.",
                     <>
                       <button type="button" data-autofocus onClick={() => setModalState("open")} className={btnPrimary}>{isKo ? "다시 시도" : "Try Again"}</button>
                       <button type="button" onClick={closeModal} className={btnSecondary}>{isKo ? "취소" : "Cancel"}</button>

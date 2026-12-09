@@ -75,7 +75,7 @@ export default function AnalysisPreviewSection({ locale }: AnalysisPreviewSectio
           <a
             key={card.titleEn}
             href={`/${locale}/analysis`}
-            className="bg-white rounded-xl border border-gray-200 shadow-sm p-5 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group"
+            className="card p-5 hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 group"
           >
             {/* Icon + tag */}
             <div className="flex items-start justify-between mb-3">

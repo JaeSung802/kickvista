@@ -55,7 +55,6 @@ export default function SquadSection({ squad, locale }: SquadSectionProps) {
 
   const heading = (
     <div className="flex items-center gap-3 mb-4">
-      <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
       <h2 className="text-base font-bold text-gray-900">{isKo ? "스쿼드" : "Squad"}</h2>
     </div>
   );
@@ -70,7 +69,7 @@ export default function SquadSection({ squad, locale }: SquadSectionProps) {
     return (
       <section>
         {heading}
-        <div role={state === "error" ? "alert" : "status"} data-squad-state={state} className="rounded-xl border border-gray-200 bg-white py-10 text-center text-sm text-gray-500">
+        <div role={state === "error" ? "alert" : "status"} data-squad-state={state} className="card py-10 text-center text-sm text-gray-500">
           {msg}
         </div>
       </section>
@@ -86,10 +85,10 @@ export default function SquadSection({ squad, locale }: SquadSectionProps) {
   return (
     <section>
       {heading}
-      <div data-squad-state="ok" className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div data-squad-state="ok" className="card overflow-hidden">
         {groups.map((group, gi) => (
           <div key={group.pos}>
-            <div className="px-5 py-2 bg-gray-50 border-b border-gray-100 text-xs font-bold text-gray-400 uppercase tracking-wider">
+            <div className="px-5 py-2 border-b border-gray-100 text-xs font-bold text-gray-400 uppercase tracking-wider">
               {group.label}
             </div>
             {group.players.map((player, idx) => (

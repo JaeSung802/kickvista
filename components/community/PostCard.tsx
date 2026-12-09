@@ -1,11 +1,11 @@
 "use client";
 
+import { CommentIcon, EyeIcon, PinIcon } from "@/components/ui/icons";
+
+/** Only the labels are used: categories render as one neutral chip (colour per category was dropped in the restyle). */
 interface Category {
   labelEn: string;
   labelKo: string;
-  color: string;
-  bg: string;
-  border: string;
 }
 
 export interface PostCardProps {
@@ -36,47 +36,42 @@ export default function PostCard({
   return (
     <a
       href={href}
-      className="block bg-white border border-gray-200 rounded-xl px-5 py-4 hover:border-emerald-200 hover:shadow-sm transition-all duration-150 relative overflow-hidden no-underline"
+      // A row inside a list card (the parent draws the card and the dividers)
+      className="block px-4 sm:px-5 py-4 hover:bg-gray-50 transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
     >
-      {isPinned && (
-        <div className="absolute top-0 left-0 right-0 h-0.5 bg-amber-400" />
-      )}
 
       <div className="flex gap-3">
         {/* Text content */}
         <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <div className="flex items-center gap-1.5 flex-wrap">
               {isPinned && (
-                <span className="text-xs font-bold text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
-                  📌 {isKo ? "고정" : "PINNED"}
+                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-md px-1.5 py-0.5">
+                  <PinIcon className="h-3 w-3" />{isKo ? "고정" : "Pinned"}
                 </span>
               )}
               {isHot && (
-                <span className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded px-1.5 py-0.5">
-                  🔥 {isKo ? "인기" : "HOT"}
+                <span className="text-[11px] font-bold text-red-600 bg-red-50 rounded-md px-1.5 py-0.5">
+                  {isKo ? "인기" : "HOT"}
                 </span>
               )}
               {aiSummary && (
-                <span data-ai-summary="" className="text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5">
+                <span data-ai-summary="" className="text-[11px] font-bold text-indigo-700 bg-indigo-50 rounded-md px-1.5 py-0.5">
                   {isKo ? "AI 요약" : "AI summary"}
                 </span>
               )}
-              <span
-                className="text-xs font-semibold rounded px-2 py-0.5"
-                style={{ color: category.color, backgroundColor: category.bg, border: `1px solid ${category.border}` }}
-              >
+              <span className="text-[11px] font-semibold rounded-md px-1.5 py-0.5 bg-gray-100 text-gray-600">
                 {isKo ? category.labelKo : category.labelEn}
               </span>
             </div>
             <span className="text-xs text-gray-400">{timeAgo}</span>
           </div>
 
-          <h3 className="text-sm font-bold text-gray-900 leading-snug mb-2">
+          <h3 className="text-[15px] font-semibold text-gray-900 leading-snug mb-1">
             {title}
           </h3>
 
-          <p className="text-xs text-gray-500 leading-relaxed mb-3.5 line-clamp-2">
+          <p className="text-[13px] text-gray-500 leading-relaxed mb-3 line-clamp-2">
             {preview}
           </p>
 
@@ -90,10 +85,10 @@ export default function PostCard({
               </span>
               <span className="text-xs font-medium text-gray-700">{authorName}</span>
             </div>
-            <div className="flex gap-3">
-              <span className="text-xs text-gray-400">▲ {upvotes}</span>
-              <span className="text-xs text-gray-400">💬 {comments}</span>
-              <span className="text-xs text-gray-400">👁 {views.toLocaleString()}</span>
+            <div className="flex gap-3 text-xs text-gray-400 tabular-nums">
+              <span><span aria-hidden="true">▲ </span><span className="sr-only">{isKo ? "추천 " : "upvotes "}</span>{upvotes}</span>
+              <span className="flex items-center gap-1"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{comments}</span>
+              <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{views.toLocaleString()}</span>
             </div>
           </div>
         </div>
@@ -104,7 +99,7 @@ export default function PostCard({
             <img
               src={imageUrl}
               alt=""
-              className="w-20 h-16 object-cover rounded-lg border border-gray-100"
+              className="w-20 h-16 object-cover rounded-xl"
               loading="lazy"
               onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
             />

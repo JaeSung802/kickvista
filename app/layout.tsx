@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
+// Korean + Latin UI font, self-hosted; unicode-range subsets so a page downloads only the glyph chunks it uses
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import Script from "next/script";
 import "./globals.css";
 import { NOT_FOUND_TEXT } from "@/lib/seo/metadata";
 import RootHtml from "@/components/layout/RootHtml";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.kickvista.com";
@@ -51,7 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           />
         )}
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+      <body className={`${geistMono.variable} antialiased`}>
         {children}
       </body>
     </RootHtml>

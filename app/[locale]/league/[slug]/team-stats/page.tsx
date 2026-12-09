@@ -18,11 +18,10 @@ function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return locales.flatMap((locale) =>
-    ALL_VALID_LEAGUE_URL_SLUGS.map((slug) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -119,7 +118,7 @@ function StatHighlight({
   color: string;
 }) {
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm">
+    <div className="card p-4">
       <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide mb-2">{label}</div>
       <div className="flex items-center gap-2">
         <TeamLogo logo={teamLogo} name={teamName} size={24} />
@@ -158,8 +157,8 @@ function StatsTable({
     : 100;
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-      <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
+    <div className="card overflow-hidden">
+      <div className="px-4 py-3 border-b border-gray-100">
         <h3 className="text-sm font-bold text-gray-800">{title}</h3>
       </div>
 
@@ -243,8 +242,7 @@ export default async function LeagueTeamStatsPage({
       <main className="min-h-screen bg-gray-50">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-8">
           <LeagueHeader slug={internalSlug} locale={loc} activeTab={5} />
-          <div className="flex flex-col items-center justify-center py-16 rounded-xl bg-white border border-gray-200">
-            <span className="text-4xl mb-3">📊</span>
+          <div className="card flex flex-col items-center justify-center py-16">
             <p className="text-sm text-gray-400">{t.noData}</p>
           </div>
         </div>

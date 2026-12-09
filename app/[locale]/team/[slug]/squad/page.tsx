@@ -11,7 +11,12 @@ import TeamHeader from "@/components/teams/TeamHeader";
 import SquadSection from "@/components/teams/SquadSection";
 import { getLiveSquad } from "@/lib/football/squads";
 
-export const dynamic = "force-dynamic";
+// Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 3600s. The empty
+// generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;

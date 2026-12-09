@@ -1,20 +1,49 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { hasAuthCookie } from "@/lib/auth-cookie";
 import { usePathname } from "next/navigation";
 import LocaleSwitcher from "@/components/layout/LocaleSwitcher";
 import UserMenu from "@/components/auth/UserMenu";
+import { CoinIcon } from "@/components/ui/icons";
+import SettlementModal from "@/components/notifications/SettlementModal";
+
+export type NavUser = {
+  nickname: string;
+  points: number | null;
+  rankBadge: string;
+  avatarUrl?: string;
+  avatarBorderColor?: string;
+  titleBadge?: string;
+};
+
+/** Fired after something changes the signed-in user's points (e.g. check-in) so the nav reloads them. */
+export const NAV_USER_REFRESH_EVENT = "kv:nav-user-refresh";
+
+/**
+ * The nav user is loaded in the browser so the shared layout stays cookie-free and public pages can be cached.
+ * undefined = not known yet (placeholder), null = signed out.
+ */
+function useNavUser(): NavUser | null | undefined {
+  const [user, setUser] = useState<NavUser | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      if (!hasAuthCookie()) { setUser(null); return; }
+      fetch("/api/me", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { user?: NavUser | null } | null) => { if (alive) setUser(d?.user ?? null); })
+        .catch(() => { if (alive) setUser(null); });
+    };
+    load();
+    window.addEventListener(NAV_USER_REFRESH_EVENT, load);
+    return () => { alive = false; window.removeEventListener(NAV_USER_REFRESH_EVENT, load); };
+  }, []);
+  return user;
+}
 
 interface NavbarProps {
   locale: "ko" | "en";
-  user?: {
-    nickname: string;
-    points: number | null;
-    rankBadge: string;
-    avatarUrl?: string;
-    avatarBorderColor?: string;
-    titleBadge?: string;
-  } | null;
   dict?: {
     home?: string;
     leagues?: string;
@@ -38,7 +67,7 @@ const defaultLabels = {
     aiPicks:    "AI Picks",
     teams:      "Team Boards", // /team is the per-club community board list, not club info
     community:  "Community",
-    notice:     "📢 Notices",
+    notice:     "Notices",
     attendance: "Attendance",
     transfers:  "Transfers",
     search:     "Search",
@@ -52,7 +81,7 @@ const defaultLabels = {
     aiPicks:    "AI 분석",
     teams:      "팀 게시판",
     community:  "커뮤니티",
-    notice:     "📢 공지사항",
+    notice:     "공지사항",
     attendance: "출석",
     transfers:  "이적 센터",
     search:     "검색",
@@ -60,7 +89,8 @@ const defaultLabels = {
   },
 };
 
-export default function Navbar({ locale, user, dict }: NavbarProps) {
+export default function Navbar({ locale, dict }: NavbarProps) {
+  const user = useNavUser();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [moreOpen,   setMoreOpen]   = useState(false);
   const pathname = usePathname();
@@ -209,7 +239,7 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
                 <div
                   id="more-dropdown"
                   role="menu"
-                  className="absolute top-full right-0 mt-1 w-44 bg-white border border-gray-200 rounded-xl shadow-lg py-1 z-50"
+                  className="card absolute top-full right-0 mt-1 w-44 shadow-lg py-1 z-50"
                 >
                   {moreLinks.map((link) => {
                     const active = link.active;
@@ -265,7 +295,7 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
                 }}
                 title={locale === "ko" ? "포인트 상점" : "Point Shop"}
               >
-                <span style={{ fontSize: 14, lineHeight: 1 }}>🪙</span>
+                <CoinIcon className="h-3.5 w-3.5" />
                 <span
                   className="text-xs font-bold tabular-nums"
                   style={{ color: "#b45309" }}
@@ -276,7 +306,7 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
             )}
 
             <div className="hidden sm:inline-flex flex-shrink-0">
-              <UserMenu user={user ?? null} locale={locale} />
+              {user === undefined ? <span className="h-9 w-24 rounded-full bg-gray-100" aria-hidden="true" /> : <UserMenu user={user} locale={locale} />}
             </div>
 
             {/* Hamburger — xl:hidden */}
@@ -330,11 +360,13 @@ export default function Navbar({ locale, user, dict }: NavbarProps) {
 
             {/* Auth row — sm:hidden; LocaleSwitcher is always in the header, only UserMenu here */}
             <div className="sm:hidden flex items-center gap-3 pt-3 mt-1 border-t border-gray-200">
-              <UserMenu user={user ?? null} locale={locale} />
+              {user === undefined ? <span className="h-9 w-24 rounded-full bg-gray-100" aria-hidden="true" /> : <UserMenu user={user} locale={locale} />}
             </div>
           </div>
         </div>
       )}
+      {/* Settlement notification — signed-in users only; checks for wins on the client */}
+      {user && <SettlementModal locale={locale} />}
     </header>
   );
 }

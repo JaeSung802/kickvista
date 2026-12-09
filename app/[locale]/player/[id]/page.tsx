@@ -9,7 +9,12 @@ import { isHomeFootballDataAvailable } from "@/lib/football/query";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
 import { canonicalTeamUrl } from "@/lib/football/slugs";
 
-export const dynamic = "force-dynamic";
+// Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 3600s. The empty
+// generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return [];
+}
 
 // ---------------------------------------------------------------------------
 // Types for the raw API-Football /players response
@@ -128,15 +133,9 @@ export default async function PlayerDetailPage({
   const isKo = loc === "ko";
   const season = currentFootballSeason();
 
-  let raw: RawPlayerResponse | null = null;
-  try {
-    raw = (await getFootballProvider().fetchPlayerSeason(
-      Number(id),
-      season
-    )) as RawPlayerResponse | null;
-  } catch {
-    /* ignore */
-  }
+  // A failed fetch throws → error page, which ISR does not cache (a revalidation failure keeps the last good page).
+  // Only "no such player" (null) is a 404 — swallowing errors here would cache a false 404 for `revalidate` seconds.
+  const raw = (await getFootballProvider().fetchPlayerSeason(Number(id), season)) as RawPlayerResponse | null;
 
   if (!raw?.player) notFound();
 
@@ -185,7 +184,7 @@ export default async function PlayerDetailPage({
     accent?: boolean;
   }) {
     return (
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-3 sm:p-4 text-center">
+      <div className="card p-3 sm:p-4 text-center">
         <div
           className={`text-xl sm:text-2xl font-black tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}
         >
@@ -224,7 +223,7 @@ export default async function PlayerDetailPage({
     <main className="min-h-screen bg-gray-50">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6">
         {/* Profile card */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+        <div className="card overflow-hidden">
           <div className="h-1 bg-emerald-600" />
           <div className="px-5 py-6 sm:px-6">
             <div className="flex items-start gap-5">
@@ -336,10 +335,10 @@ export default async function PlayerDetailPage({
           return (
             <div
               key={idx}
-              className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden"
+              className="card overflow-hidden"
             >
               {/* League header */}
-              <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center gap-2">
+              <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
                 {lg?.logo && (
                   <Image
                     src={lg.logo}
@@ -441,8 +440,7 @@ export default async function PlayerDetailPage({
         })}
 
         {stats.length === 0 && (
-          <div className="bg-white rounded-xl border border-gray-200 py-16 text-center">
-            <span className="text-4xl mb-3 block">📊</span>
+          <div className="card py-16 text-center">
             <p className="text-sm text-gray-400">
               {isKo
                 ? "이번 시즌 통계가 없습니다."

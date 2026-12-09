@@ -53,7 +53,7 @@ export default function StandingsPreview({ locale, standingsData }: StandingsPre
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+      <div className="card overflow-hidden">
         {rows.length === 0 ? (
           <div className="py-10 text-center text-sm text-gray-400">
             {isKo ? "순위 데이터 없음" : "No standings data"}

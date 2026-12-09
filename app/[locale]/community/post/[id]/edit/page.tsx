@@ -56,7 +56,6 @@ export default async function EditPostPage({
 
   const gate = !user
     ? {
-        icon: "🔒",
         title: isKo ? "로그인이 필요합니다" : "Sign in to edit this post",
         body: isKo ? "게시글을 수정하려면 작성한 계정으로 로그인하세요." : "Sign in with the account that wrote this post.",
         href: `/${loc}/auth/login`,
@@ -64,7 +63,6 @@ export default async function EditPostPage({
       }
     : !form
       ? {
-          icon: "⛔",
           title: isKo ? "수정할 수 없는 게시글입니다" : "You can't edit this post",
           body: editable?.error === "forbidden"
             ? (isKo ? "작성자 본인만 게시글을 수정할 수 있습니다." : "Only the author can edit this post.")

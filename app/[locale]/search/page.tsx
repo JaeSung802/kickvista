@@ -148,7 +148,7 @@ export default async function SearchPage({
             {result.leagues.length > 0 && (
               <section aria-labelledby="search-leagues">
                 <h2 id="search-leagues" className="text-xs font-bold text-gray-500 mb-2">{tx.leaguesHeading}</h2>
-                <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 overflow-hidden">
+                <ul className="card divide-y divide-gray-100 overflow-hidden">
                   {result.leagues.map((l) => (
                     <li key={l.slug}>
                       <a href={`/${loc}/league/${canonicalLeagueUrl(l.slug as LeagueSlug)}`} data-search-hit="league" className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
@@ -167,14 +167,14 @@ export default async function SearchPage({
             {result.teams.length > 0 && (
               <section aria-labelledby="search-teams">
                 <h2 id="search-teams" className="text-xs font-bold text-gray-500 mb-2">{tx.teamsHeading}</h2>
-                <ul className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100 overflow-hidden">
+                <ul className="card divide-y divide-gray-100 overflow-hidden">
                   {result.teams.map((t) => (
                     <li key={t.slug}>
                       <a href={`/${loc}/team/${t.slug}`} data-search-hit="team" className="flex items-center gap-3 px-4 py-3 text-sm hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
                         <TeamLogo logo={`https://media.api-sports.io/football/teams/${t.teamId}.png`} name={t.name} size={28} />
                         <div className="min-w-0 flex-1">
                           <span className="font-semibold text-gray-900 truncate block">{t.name}</span>
-                          <span className="text-xs text-gray-400">{t.flag} {t.leagueName}</span>
+                          <span className="text-xs text-gray-400">{t.leagueName}</span>
                         </div>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><path d="M9 18l6-6-6-6" /></svg>
                       </a>

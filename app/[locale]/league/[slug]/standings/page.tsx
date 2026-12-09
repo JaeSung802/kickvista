@@ -24,11 +24,10 @@ function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return locales.flatMap((locale) =>
-    ALL_VALID_LEAGUE_URL_SLUGS.map((slug) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -251,7 +250,6 @@ export default async function LeagueStandingsPage({
                 className="flex flex-col items-center justify-center py-16 rounded-xl"
                 style={{ background: "#ffffff", border: "1px solid #e5e7eb" }}
               >
-                <span style={{ fontSize: 36, marginBottom: 12 }}>📊</span>
                 <p style={{ color: "#6b7280", fontSize: 14 }}>{t.noData}</p>
               </div>
             ) : (

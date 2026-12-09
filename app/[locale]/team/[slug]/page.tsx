@@ -40,10 +40,12 @@ const FORM_BG: Record<string, string> = {
   L: "bg-red-100 text-red-600",
 };
 
-// Fully dynamic — team pages are rendered on first request and cached by ISR.
-// generateStaticParams intentionally omitted: generating all 250+ team×locale
-// combinations at build time exhausts the Football API rate limit (100 req/day).
-export const dynamic = "force-dynamic";
+// Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 300s. The empty
+// generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
+export const revalidate = 300;
+export async function generateStaticParams() {
+  return [];
+}
 
 // ─── Metadata ─────────────────────────────────────────────────────────────────
 
@@ -197,7 +199,6 @@ export default async function TeamPage({
               return (
                 <section>
                   <div className="flex items-center gap-3 mb-4">
-                    <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
                     <h2 className="text-base font-bold text-gray-900">{isKo ? "다음 경기" : "Next Match"}</h2>
                   </div>
                   <div className="bg-gradient-to-br from-emerald-50 to-white rounded-xl border border-emerald-200 shadow-sm p-5 sm:p-6">
@@ -279,7 +280,6 @@ export default async function TeamPage({
             <section>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
                   <h2 className="text-base font-bold text-gray-900">{t.recentResults}</h2>
                 </div>
                 <a href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}/results`}
@@ -289,11 +289,11 @@ export default async function TeamPage({
               </div>
 
               {recentMatches.length === 0 ? (
-                <div className="bg-white rounded-xl border border-gray-200 py-10 text-center text-sm text-gray-400">
+                <div className="card py-10 text-center text-sm text-gray-400">
                   {footballAvailable ? t.noResults : unavailableMsg}
                 </div>
               ) : (
-                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="card overflow-hidden">
                   {recentMatches.map((m, idx) => {
                     const isHome  = m.homeTeam === teamName;
                     const scored  = isHome ? m.homeScore : m.awayScore;
@@ -345,7 +345,6 @@ export default async function TeamPage({
             <section>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
                   <h2 className="text-base font-bold text-gray-900">{t.upcomingFixtures}</h2>
                 </div>
                 <a href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}/fixtures`}
@@ -355,11 +354,11 @@ export default async function TeamPage({
               </div>
 
               {upcomingMatches.length === 0 ? (
-                <div className="bg-white rounded-xl border border-gray-200 py-10 text-center text-sm text-gray-400">
+                <div className="card py-10 text-center text-sm text-gray-400">
                   {footballAvailable ? t.noUpcoming : unavailableMsg}
                 </div>
               ) : (
-                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div className="card overflow-hidden">
                   {upcomingMatches.map((m, idx) => (
                     <div
                       key={m.id}
@@ -399,9 +398,8 @@ export default async function TeamPage({
             <section>
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <span className="w-1 h-5 rounded-full bg-emerald-600 shrink-0" />
                   <h2 className="text-base font-bold text-gray-900">
-                    💬 {isKo ? "팬 토론" : "Fan Discussions"}
+                    {isKo ? "팬 토론" : "Fan Discussions"}
                   </h2>
                   {/* not filtered by club yet (WORKLOG #35) */}
                   <span className="text-xs text-gray-400">{isKo ? "커뮤니티 전체 최신 글" : "latest from the whole community"}</span>
@@ -415,7 +413,7 @@ export default async function TeamPage({
               {latestFailed ? (
                 <PostsLoadError isKo={isKo} retryHref={`/${loc}/team/${slug}`} />
               ) : latestPosts.posts.length === 0 ? (
-                <div className="bg-white rounded-xl border border-gray-200 p-10 text-center">
+                <div className="card p-10 text-center">
                   <div className="text-4xl mb-3">{entry.flag}</div>
                   <p className="text-gray-400 text-sm mb-4">
                     {isKo ? `아직 ${teamName} 관련 게시글이 없습니다.` : `No ${teamName} posts yet — be the first!`}
@@ -428,7 +426,7 @@ export default async function TeamPage({
                   </a>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2">
+                <div className="card overflow-hidden divide-y divide-gray-100">
                   {latestPosts.posts.map((post) => {
                     const meta = CATEGORY_META[post.category as PostCategory] ?? CATEGORY_META["general"];
                     return (
@@ -461,10 +459,10 @@ export default async function TeamPage({
           <div className="flex flex-col gap-6">
 
             {/* Hot Discussions */}
-            <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+            <div className="card overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-gray-900">
-                  🔥 {isKo ? "인기 토론" : "Hot Discussions"}
+                  {isKo ? "인기 토론" : "Hot Discussions"}
                 </h3>
                 <a href={`/${loc}/team/${slug}/community`}
                    className="text-xs font-medium text-emerald-600 hover:text-emerald-700 no-underline transition-colors">
@@ -490,14 +488,14 @@ export default async function TeamPage({
                       href={`/${loc}/community/post/${post.id}`}
                       className={`flex gap-3 px-4 py-3 no-underline hover:bg-gray-50 transition-colors ${idx < hotPosts.posts.length - 1 ? "border-b border-gray-100" : ""}`}
                     >
-                      <span className={`text-sm font-black shrink-0 min-w-4 ${idx === 0 ? "text-emerald-600" : idx === 1 ? "text-amber-500" : "text-gray-400"}`}>
+                      <span className={`text-sm font-black shrink-0 min-w-4 ${idx < 3 ? "text-emerald-600" : "text-gray-400"}`}>
                         {idx + 1}
                       </span>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-gray-800 leading-snug line-clamp-2 mb-1">{post.title}</div>
                         <div className="flex gap-3 text-xs text-gray-400">
                           <span>▲ {post.likeCount}</span>
-                          <span>💬 {post.commentCount}</span>
+                          <span>{isKo ? "댓글" : "Comments"} {post.commentCount}</span>
                           <span>{post.timeAgo}</span>
                         </div>
                       </div>
@@ -506,9 +504,9 @@ export default async function TeamPage({
                   <div className="px-4 py-3 border-t border-gray-100">
                     <a
                       href={`/${loc}/community/write?team=${internalSlug}`}
-                      className="block text-center py-2 rounded-lg text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 hover:bg-emerald-50 no-underline transition-colors"
+                      className="block text-center py-2 rounded-xl text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 no-underline transition-colors"
                     >
-                      ✏️ {isKo ? "글쓰기" : "Write a Post"}
+                      {isKo ? "글쓰기" : "Write a Post"}
                     </a>
                   </div>
                 </>
@@ -517,7 +515,7 @@ export default async function TeamPage({
 
             {/* Standings Position */}
             {standingRow ? (
-              <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+              <div className="card overflow-hidden">
                 <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                   <h3 className="text-sm font-bold text-gray-900">{t.standingsPosition}</h3>
                   <a href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}/standings`}
@@ -560,7 +558,7 @@ export default async function TeamPage({
                 </div>
               </div>
             ) : (
-              <div className="bg-white rounded-xl border border-gray-200 py-8 text-center text-sm text-gray-400">
+              <div className="card py-8 text-center text-sm text-gray-400">
                 {t.notInStandings}
               </div>
             )}

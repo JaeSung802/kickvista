@@ -19,11 +19,10 @@ function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return locales.flatMap((locale) =>
-    ALL_VALID_LEAGUE_URL_SLUGS.map((slug) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -114,7 +113,7 @@ export default async function LeagueFixturesPage({
           <FixturesTabView matches={matches} locale={loc} />
         ) : (
           // No real football data source: say so instead of an empty / mock schedule.
-          <div role="status" data-league-state="unavailable" className="rounded-xl border border-gray-200 bg-white py-12 text-center text-sm text-gray-500">
+          <div role="status" data-league-state="unavailable" className="card py-12 text-center text-sm text-gray-500">
             {loc === "ko" ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now."}
           </div>
         )}

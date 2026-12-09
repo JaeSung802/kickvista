@@ -38,11 +38,10 @@ function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return locales.flatMap((locale) =>
-    ALL_VALID_LEAGUE_URL_SLUGS.map((slug) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -128,7 +127,6 @@ function SectionHeader({ title, href, viewAll }: { title: string; href: string; 
   return (
     <div className="flex items-center justify-between mb-4">
       <div className="flex items-center gap-2">
-        <span className="w-0.5 h-5 rounded-full bg-emerald-600 shrink-0" />
         <h2 className="text-lg font-bold text-gray-900">{title}</h2>
       </div>
       <a href={href} className="text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
@@ -140,7 +138,7 @@ function SectionHeader({ title, href, viewAll }: { title: string; href: string; 
 
 function EmptyCard({ message }: { message: string }) {
   return (
-    <div className="flex items-center justify-center py-10 rounded-xl bg-white border border-gray-200">
+    <div className="card flex items-center justify-center py-10">
       <p className="text-sm text-gray-400">{message}</p>
     </div>
   );
@@ -243,7 +241,7 @@ export default async function LeagueOverviewPage({
               {recentMatches.length === 0 ? (
                 <EmptyCard message={footballAvailable ? t.noResults : unavailableMsg} />
               ) : (
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm divide-y divide-gray-100">
+                <div className="card overflow-hidden divide-y divide-gray-100">
                   {recentMatches.map((m) => {
                     const homeWin = (m.homeScore ?? 0) > (m.awayScore ?? 0);
                     const awayWin = (m.awayScore ?? 0) > (m.homeScore ?? 0);
@@ -293,7 +291,7 @@ export default async function LeagueOverviewPage({
               {upcomingMatches.length === 0 ? (
                 <EmptyCard message={footballAvailable ? t.noUpcoming : unavailableMsg} />
               ) : (
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm divide-y divide-gray-100">
+                <div className="card overflow-hidden divide-y divide-gray-100">
                   {upcomingMatches.map((m) => (
                     <div key={m.id} className="flex items-center justify-between px-5 py-3.5">
                       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -331,8 +329,7 @@ export default async function LeagueOverviewPage({
                 <StateBox kind="error" compact title={isKo ? "AI 분석을 불러오지 못했습니다" : "Could not load AI analyses"}
                   action={<a href={`/${loc}/league/${slug}`} className={btnSecondary}>{isKo ? "다시 시도" : "Try again"}</a>} />
               ) : analyses.length === 0 ? (
-                <div className="bg-white border border-gray-200 rounded-xl p-8 text-center shadow-sm">
-                  <span className="text-3xl">🤖</span>
+                <div className="card p-8 text-center">
                   <p className="text-sm text-gray-400 mt-2">{t.noAnalysis}</p>
                   <a
                     href={`/${loc}/analysis`}
@@ -347,7 +344,7 @@ export default async function LeagueOverviewPage({
                     <a
                       key={item.id}
                       href={`/${loc}/analysis/${item.slug}`}
-                      className="block bg-white border border-gray-200 rounded-xl p-5 shadow-sm hover:shadow-md hover:border-emerald-200 transition-all"
+                      className="card block p-5 hover:shadow-md hover:border-emerald-200 transition-all"
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex flex-col gap-2 flex-1 min-w-0">
@@ -393,8 +390,7 @@ export default async function LeagueOverviewPage({
             {(standingRows.length > 0 || leagueTeams.length > 0) && (
               <section>
                 <div className="flex items-center gap-2 mb-4">
-                  <span className="w-0.5 h-5 rounded-full bg-emerald-600 shrink-0" />
-                  <h2 className="text-lg font-bold text-gray-900">⚽ {t.teams}</h2>
+                  <h2 className="text-[17px] font-bold tracking-tight text-gray-900">{t.teams}</h2>
                 </div>
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2">
                   {standingRows.length > 0
@@ -444,7 +440,7 @@ export default async function LeagueOverviewPage({
             {/* Community discussion */}
             <section>
               <SectionHeader
-                title={`💬 ${t.fanDiscussion}`}
+                title={t.fanDiscussion}
                 href={`/${loc}/community`}
                 viewAll={t.community}
               />
@@ -453,7 +449,7 @@ export default async function LeagueOverviewPage({
               ) : communityResult.posts.length === 0 ? (
                 <EmptyCard message={isKo ? "아직 게시글이 없습니다." : "No posts yet."} />
               ) : (
-                <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm divide-y divide-gray-100">
+                <div className="card overflow-hidden divide-y divide-gray-100">
                   {communityResult.posts.map((post) => {
                     const catMeta = CATEGORY_META[post.category as PostCategory] ?? CATEGORY_META["general"];
                     return (
@@ -491,8 +487,8 @@ export default async function LeagueOverviewPage({
           <div className="flex flex-col gap-5">
 
             {/* Full standings (top 8 with zone indicators) */}
-            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50">
+            <div className="card overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800">{t.standingsTitle}</h3>
                 <a href={`/${loc}/league/${slug}/standings`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
                   {t.viewAll}
@@ -548,9 +544,9 @@ export default async function LeagueOverviewPage({
 
             {/* League Stats */}
             {totalTeams > 0 && (
-              <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
-                <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-                  <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide">📊 {t.leagueStats}</h3>
+              <div className="card overflow-hidden">
+                <div className="px-4 py-3 border-b border-gray-100">
+                  <h3 className="text-xs font-bold text-gray-600 uppercase tracking-wide">{t.leagueStats}</h3>
                 </div>
                 <div className="p-4 flex flex-col gap-3">
                   {/* Leader */}

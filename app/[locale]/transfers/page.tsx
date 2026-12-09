@@ -167,7 +167,6 @@ export default async function TransfersPage({ params, searchParams }: {
       <div className="bg-white border-b border-gray-200 py-5 sm:py-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5 mb-1.5">
-            <span className="w-0.5 h-6 rounded-full bg-emerald-600 shrink-0" />
             <h1 className="text-2xl font-black text-gray-900">{tx.title}</h1>
           </div>
           {/* Phones skip the subtitle: the source note above the list says the same, and the list stays on the first screen */}
@@ -187,7 +186,7 @@ export default async function TransfersPage({ params, searchParams }: {
         {/* Team + search + period + type: always shown from sm up; behind a "Filters" button on phones */}
         <TransferFilters label={tx.filters} activeCount={activeCount} summary={<Suspense fallback={summaryText(loc, p, p.team ?? tx.allTeams)}><FilterSummary {...shared} /></Suspense>} sortRow={renderRow(sortRow, "hidden sm:inline")}>
           {/* Team + search: a plain GET form, so the URL holds the state */}
-          <form action={`/${loc}/transfers`} method="get" role="search" className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-3 shadow-sm sm:flex-row sm:items-end" data-transfers-form="">
+          <form action={`/${loc}/transfers`} method="get" role="search" className="card flex flex-col gap-2 p-3 sm:flex-row sm:items-end" data-transfers-form="">
             {p.league !== DEFAULTS.league && <input type="hidden" name="league" value={p.league} />}
             <label className="flex min-w-0 flex-col gap-1 text-xs font-semibold text-gray-600 sm:w-56">
               {tx.team}
@@ -211,7 +210,7 @@ export default async function TransfersPage({ params, searchParams }: {
           {filterRows.map((row) => <div key={row.label}>{renderRow(row)}</div>)}
         </TransferFilters>
 
-        <details className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-600 shadow-sm" data-transfers-about="">
+        <details className="card px-4 py-3 text-xs text-gray-600" data-transfers-about="">
           <summary className="cursor-pointer text-sm font-bold text-gray-800">
             {tx.about} <span className="font-normal text-gray-500">(<Suspense fallback={scopeLabelPending(p, isKo, season)}><ScopeText {...shared} /></Suspense>)</span>
             {/* Inside the summary so it stays visible while collapsed: source and its limits */}

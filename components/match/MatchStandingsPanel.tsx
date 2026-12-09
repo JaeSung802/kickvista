@@ -28,8 +28,7 @@ export default function MatchStandingsPanel({
 
   if (!standings || standings.length === 0) {
     return (
-      <section className="flex flex-col items-center gap-2 rounded-xl border border-gray-200 bg-white px-6 py-10 text-center">
-        <span className="text-2xl" aria-hidden="true">📊</span>
+      <section className="card flex flex-col items-center gap-2 px-6 py-10 text-center">
         <p className="text-[13px] text-gray-500">
           {isKo ? "이 대회의 순위 정보가 없습니다." : "Standings are not available for this competition."}
         </p>
@@ -40,8 +39,8 @@ export default function MatchStandingsPanel({
   const rows = [...standings].sort((a, b) => a.rank - b.rank);
 
   return (
-    <section className="rounded-xl border border-gray-200 bg-white overflow-hidden">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-gray-50">
+    <section className="card overflow-hidden">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
         <h3 className="text-sm font-bold text-gray-800">{leagueName}</h3>
         <a
           href={`/${locale}/league/${leagueSlug}/standings`}

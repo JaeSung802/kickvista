@@ -67,13 +67,13 @@ export default function PostActions({ postId, title = "", likeCount, isLikedByUs
         <div className="flex flex-wrap items-center gap-2.5">
           <LikeButton initialCount={likeCount} initialLiked={isLikedByUser} postId={postId} locale={locale} isLoggedIn={isLoggedIn} loginHref={loginHref} variant="upvote" size="md" onResult={handleLike} />
           <button type="button" onClick={handleSave} disabled={saved === null} aria-pressed={saved === true} data-save-button=""
-            className={`${btn} ${saved ? "border-amber-200 bg-amber-50 text-amber-700" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-800"} disabled:opacity-60`}>
-            <span aria-hidden="true">🔖</span>{saved ? (isKo ? "저장됨" : "Saved") : (isKo ? "저장" : "Save")}
+            className={`${btn} ${saved ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-800"} disabled:opacity-60`}>
+            {saved ? (isKo ? "저장됨" : "Saved") : (isKo ? "저장" : "Save")}
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <button type="button" onClick={handleShare} data-share-button="" className={`${btn} border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-800`}>
-            <span aria-hidden="true">🔗</span>{isKo ? "공유" : "Share"}
+            {isKo ? "공유" : "Share"}
           </button>
           {!isAuthor && <ReportModal type="post" targetId={postId} locale={locale} isLoggedIn={isLoggedIn} loginHref={loginHref} trigger="button" />}
         </div>

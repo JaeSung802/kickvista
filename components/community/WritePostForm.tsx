@@ -209,9 +209,9 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
   // ─── Success screen ───────────────────────────────────────────────────────
   if (newPostId) {
     return (
-      <div className="bg-white border border-emerald-200 rounded-2xl p-12 text-center max-w-xl mx-auto">
-        <div className="text-5xl mb-4">✅</div>
-        <h2 className="text-xl font-extrabold text-emerald-600 mb-2">{tx.successTitle}</h2>
+      <div className="card p-12 text-center max-w-xl mx-auto">
+        <div aria-hidden="true" className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-xl font-bold text-emerald-600">✓</div>
+        <h2 className="text-xl font-bold text-gray-900 mb-2">{tx.successTitle}</h2>
         <p className="text-sm text-gray-500 mb-6 leading-relaxed">{tx.successBody}</p>
         <div className="flex gap-3 justify-center flex-wrap">
           <a
@@ -239,7 +239,7 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
       <div className="lg:col-span-2 flex flex-col gap-6">
 
         {/* Author info */}
-        <div className="flex items-center gap-3 px-4 py-3 bg-white border border-gray-200 rounded-xl">
+        <div className="card flex items-center gap-3 px-4 py-3">
           <div className="w-9 h-9 rounded-full bg-gray-50 border-2 border-emerald-500 flex items-center justify-center text-lg shrink-0">
             {userBadge}
           </div>
@@ -252,7 +252,7 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
         </div>
 
         {/* Form card */}
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+        <div className="card overflow-hidden">
           {/* Edit / Preview tabs */}
           <div className="flex border-b border-gray-200 bg-gray-50">
             {(["edit", "preview"] as const).map((m) => (
@@ -297,7 +297,7 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
                 {tags && (
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {tags.split(",").map((t) => t.trim()).filter(Boolean).map((tag) => (
-                      <span key={tag} className="text-xs text-gray-500 bg-gray-100 border border-gray-200 rounded px-2.5 py-0.5">
+                      <span key={tag} className="text-xs text-gray-600 bg-gray-100 rounded-md px-2 py-0.5">
                         #{tag}
                       </span>
                     ))}
@@ -390,7 +390,7 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
 
                 {/* Server error */}
                 {serverError && (
-                  <p className="text-sm text-red-500">⚠ {serverError}</p>
+                  <p role="alert" className="text-sm text-red-500">{serverError}</p>
                 )}
 
                 {/* Actions */}
@@ -411,10 +411,10 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
                     }`}
                   >
                     {editPost
-                      ? (loading ? tx.editSaving : `💾 ${tx.editSubmit}`)
+                      ? (loading ? tx.editSaving : tx.editSubmit)
                       : loading
                         ? (locale === "ko" ? "발행 중..." : "Publishing...")
-                        : `✏️ ${tx.submit}`}
+                        : tx.submit}
                   </button>
                 </div>
               </div>
@@ -426,10 +426,10 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
       {/* Sidebar — 1/3 */}
       <div className="flex flex-col gap-4">
         {/* Guidelines */}
-        <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-          <div className="px-4 py-3 border-b border-gray-100 bg-gray-50">
-            <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wide">
-              📋 {tx.guidelines}
+        <div className="card overflow-hidden">
+          <div className="px-4 pt-4 pb-1">
+            <h3 className="text-[13px] font-bold text-gray-900">
+              {tx.guidelines}
             </h3>
           </div>
           <div className="px-4 py-3.5">
@@ -443,15 +443,15 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
 
         {/* Tag preview */}
         {tags && (
-          <div className="bg-white border border-gray-200 rounded-xl px-4 py-3.5">
-            <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2.5">
+          <div className="card px-4 py-3.5">
+            <p className="text-[13px] font-bold text-gray-900 mb-2.5">
               {locale === "ko" ? "태그 미리보기" : "Tag Preview"}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {tags.split(",").map((t) => t.trim()).filter(Boolean).map((tag) => (
                 <span
                   key={tag}
-                  className="text-xs text-gray-500 bg-gray-100 border border-gray-200 rounded px-2.5 py-0.5"
+                  className="text-xs text-gray-600 bg-gray-100 rounded-md px-2 py-0.5"
                 >
                   #{tag}
                 </span>
@@ -461,9 +461,8 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
         )}
 
         {/* Moderation notice */}
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3.5 flex gap-2.5 items-start">
-          <span className="text-base shrink-0">⚠️</span>
-          <p className="text-xs text-amber-700 leading-relaxed">
+        <div className="rounded-2xl bg-gray-200/60 px-4 py-3.5">
+          <p className="text-xs text-gray-600 leading-relaxed">
             {locale === "ko"
               ? "게시글은 커뮤니티 가이드라인 준수 여부를 검토한 후 게시됩니다."
               : "Posts are reviewed for compliance with community guidelines before publishing."}

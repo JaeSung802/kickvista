@@ -221,7 +221,7 @@ export default function LeagueHeader({ slug, locale, activeTab = 0 }: LeagueHead
   const tabLabels = tabs[locale];
 
   return (
-    <header data-league-header="" className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+    <header data-league-header="" className="card overflow-hidden">
       {/* Accent color stripe */}
       <div style={{ height: 4, backgroundColor: accentColor }} />
 

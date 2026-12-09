@@ -53,7 +53,7 @@ export default function MatchEventsPanel({
     return <MatchDataNotice locale={locale} section="events" phase={phase} />;
   }
   return (
-    <section className="rounded-xl border border-gray-200 bg-white" data-match-events={events.length}>
+    <section className="card" data-match-events={events.length}>
       <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 text-xs font-semibold text-gray-500">
         <span className="truncate">{homeName}</span>
         <span className="text-gray-300">{isKo ? "경기 기록" : "Events"}</span>

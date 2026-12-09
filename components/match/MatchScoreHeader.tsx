@@ -59,7 +59,7 @@ export default function MatchScoreHeader({
                 {status.label}
               </span>
             )}
-            <div className="flex items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-5 py-3" data-match-score={hasScore ? "" : undefined}>
+            <div className="card flex items-center gap-1.5 px-5 py-3" data-match-score={hasScore ? "" : undefined}>
               {hasScore ? (
                 <>
                   <span className="text-4xl font-black leading-none text-gray-900 tabular-nums">{homeScore}</span>

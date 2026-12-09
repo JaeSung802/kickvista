@@ -1,7 +1,7 @@
 "use server";
 
 import { logSupabaseFailure, readFailure } from "@/lib/supabase/errors";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createPublicClient } from "@/lib/supabase/server";
 import { getServerUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { getServerRole, isAdmin, canModerate } from "@/lib/admin/roles";
@@ -109,7 +109,8 @@ export async function listPosts({
   pinned,
   excludeIds,
 }: ListPostsParams = {}): Promise<ListPostsResult> {
-  const supabase = await createClient();
+  // Public read (visibility filtered below), cookie-free so team/league pages can be cached.
+  const supabase = createPublicClient();
   const offset = (page - 1) * limit;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -214,7 +215,8 @@ export interface NoticeItem {
  * area; it is never returned as [] (= "no notices"). An empty board returns [].
  */
 export async function listNotices(limit = 50): Promise<NoticeItem[]> {
-  const supabase = await createClient();
+  // Public read, cookie-free so the home page (notice widget) can be cached.
+  const supabase = createPublicClient();
 
   // Use ilike for case-insensitive match in case of capitalisation drift
   const { data, error } = await supabase

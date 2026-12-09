@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createPublicClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type PredictionResult = "HOME_WIN" | "DRAW" | "AWAY_WIN";
@@ -134,7 +134,7 @@ export async function getPredictionStats(matchId: number): Promise<PredictionSta
   if (!isSupabaseConfigured()) return empty;
 
   try {
-    const supabase = await createClient();
+    const supabase = createPublicClient(); // public aggregate; cookie-free keeps the match page cacheable
     const { data } = await supabase.rpc("get_prediction_stats", { p_match_id: matchId });
     if (!data) return empty;
 

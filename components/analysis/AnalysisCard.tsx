@@ -1,4 +1,5 @@
 "use client";
+import { SparkleIcon } from "@/components/ui/icons";
 
 /**
  * AnalysisCard — KickVista AI Insight Card
@@ -107,21 +108,19 @@ export default function AnalysisCard({
 
   return (
     <article className="bg-white border border-gray-200 rounded-2xl overflow-hidden flex flex-col shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all duration-200">
-      {/* Top accent stripe */}
-      <div style={{ height: 3, backgroundColor: meta.accent }} />
 
       <div className="p-5 flex flex-col gap-4 flex-1">
 
         {/* Header: type badge + AI model */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <span
-            className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide rounded-full px-2.5 py-0.5"
-            style={{ color: meta.accent, backgroundColor: meta.bg, border: `1px solid ${meta.border}` }}
+            className="inline-flex items-center gap-1 text-xs font-bold rounded-md px-2 py-0.5"
+            style={{ color: meta.accent, backgroundColor: meta.bg }}
           >
-            {type === "preview" ? "🔮" : "📊"} {typeLabel}
+            {typeLabel}
           </span>
-          <span className="inline-flex items-center gap-1 text-xs text-gray-400 bg-gray-50 border border-gray-100 rounded-full px-2 py-0.5">
-            ✨ {aiModel}
+          <span className="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100 rounded-md px-2 py-0.5">
+            <SparkleIcon className="h-3 w-3" />{aiModel}
           </span>
         </div>
 
@@ -185,9 +184,9 @@ export default function AnalysisCard({
         </div>
 
         {/* AI Disclaimer */}
-        <div className="flex items-start gap-1.5 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
-          <span className="text-[10px] shrink-0 mt-0.5">🤖</span>
-          <p className="text-[10px] text-blue-600 leading-relaxed italic">
+        <div className="flex items-start gap-1.5 bg-gray-50 rounded-xl px-3 py-2">
+          <span className="shrink-0 mt-0.5 text-gray-400"><SparkleIcon className="h-3 w-3" /></span>
+          <p className="text-[11px] text-gray-500 leading-relaxed">
             {disclaimer}
           </p>
         </div>

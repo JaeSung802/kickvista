@@ -23,11 +23,10 @@ function isValidLeagueUrlSlug(value: string): boolean {
   return ALL_VALID_LEAGUE_URL_SLUGS.includes(value);
 }
 
+// Empty: league pages are rendered on the first visit and then cached (ISR, `revalidate` above) — pre-building
+// every slug×locale×tab at deploy would call the Football API at build time.
 export async function generateStaticParams() {
-  const locales = ["ko", "en"];
-  return ALL_VALID_LEAGUE_URL_SLUGS.flatMap((slug) =>
-    locales.map((locale) => ({ locale, slug }))
-  );
+  return [];
 }
 
 export async function generateMetadata({
@@ -113,8 +112,7 @@ export default async function LeagueResultsPage({
         </div>
 
         {matches.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 bg-white rounded-xl border border-gray-200">
-            <span className="text-4xl mb-3">📋</span>
+          <div className="card flex flex-col items-center justify-center py-16">
             <p className="text-sm text-gray-400">{noResults}</p>
           </div>
         ) : (
@@ -131,7 +129,7 @@ export default async function LeagueResultsPage({
                 </div>
 
                 {/* Match rows for this date */}
-                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden divide-y divide-gray-50">
+                <div className="card overflow-hidden divide-y divide-gray-50">
                   {grouped[dateKey].map((m) => {
                     const homeWin = (m.homeScore ?? 0) > (m.awayScore ?? 0);
                     const awayWin = (m.awayScore ?? 0) > (m.homeScore ?? 0);
