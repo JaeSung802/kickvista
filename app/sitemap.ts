@@ -58,10 +58,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     }
   }
 
-  // ── Analysis + Community — priority 0.8 ───────────────────────────────────
+  // ── Analysis + Community + Transfer Center — priority 0.8 ─────────────────
   for (const locale of LOCALES) {
     entries.push({ url: `${BASE_URL}/${locale}/analysis`,  lastModified: now, changeFrequency: "daily",  priority: 0.8 });
     entries.push({ url: `${BASE_URL}/${locale}/community`, lastModified: now, changeFrequency: "hourly", priority: 0.8 });
+    entries.push({ url: `${BASE_URL}/${locale}/transfers`, lastModified: now, changeFrequency: "daily",  priority: 0.8 });
   }
 
   // ── Attendance — priority 0.7 ──────────────────────────────────────────────

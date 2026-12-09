@@ -10,7 +10,7 @@ import TransferResults, { ResultsSkeleton, scopeLabel, scopeLabelPending, teamNa
 import TransferFilters from "@/components/transfers/TransferFilters";
 
 // Transfer Center: recorded transfers from API-Football for the teams taking part in the current season of
-// five leagues (team lists from the provider's /teams). Stays noindex for now.
+// five leagues (team lists from the provider's /teams). Indexed; filtered URLs canonicalize to /transfers.
 // "All leagues" loads up to 96 teams on a cold cache, so the function may need longer than the default.
 export const maxDuration = 60;
 
@@ -24,7 +24,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
       ? "5개 리그 현재 시즌 참가 팀과 연결된 이적 기록을 리그·팀·기간·유형별로 살펴봅니다. 출처: API-Football."
       : "Browse transfer records linked to the current-season teams of five leagues by league, team, period and type. Source: API-Football.",
     path: "/transfers",
-    noIndex: true,
   });
 }
 

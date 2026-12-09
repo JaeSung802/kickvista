@@ -86,7 +86,7 @@ export default async function AnalysisDetailPage({
   const loc = locale as Locale;
   const isKo = loc === "ko";
   const t = labels[loc];
-  const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "https://kickvista.io";
+  const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "https://www.kickvista.com";
 
   // ── Try DB first ─────────────────────────────────────────────────────────
   const { getAnalysisBySlug, listAnalyses } = await import("@/lib/analysis/db");

@@ -4,7 +4,7 @@ import type { LeagueSlug } from "../football/types";
 import { LEAGUE_BY_SLUG } from "../football/constants";
 import { canonicalLeagueUrl } from "../football/slugs";
 
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "https://kickvista.io";
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "https://www.kickvista.com";
 
 // ─── Core params ───────────────────────────────────────────────────────────────
 
