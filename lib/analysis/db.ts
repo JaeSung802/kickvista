@@ -1,7 +1,8 @@
 /**
  * match_analyses DB operations
  */
-import { createClient, createPublicClient } from "@/lib/supabase/server";
+import { createPublicClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { classifySupabaseError, logSupabaseFailure, SupabaseReadError, type SupabaseFailureKind } from "@/lib/supabase/errors";
 import type { MatchAnalysis } from "@/lib/ai-analysis";
 
@@ -64,9 +65,13 @@ export class AnalysesReadError extends SupabaseReadError {
   }
 }
 function analysesFailure(where: string, error: unknown): never {
-  logSupabaseFailure(where, error);
   const { kind, code } = classifySupabaseError(error);
-  throw new AnalysesReadError(where, kind, code, code === "PGRST205" || code === "42P01" ? "analyses_unavailable" : "analyses_failed");
+  const missing = code === "PGRST205" || code === "42P01";
+  // A missing table is a known state (feature not provisioned), so it is a warning: an error would raise the
+  // next dev overlay on every page that reads analyses. Other failures keep the error-level line.
+  if (missing) console.warn(`[${where}] match_analyses table not found code=${code}`);
+  else logSupabaseFailure(where, error);
+  throw new AnalysesReadError(where, kind, code, missing ? "analyses_unavailable" : "analyses_failed");
 }
 
 export async function listAnalyses(
@@ -190,9 +195,10 @@ export async function saveAnalysis(
     matchDate?: string;
   }
 ): Promise<void> {
-  const supabase = await createClient();
+  // Service role: match_analyses has no public write policy (supabase/match-analyses.sql).
+  const supabase = createAdminClient();
 
-  await supabase.from("match_analyses").upsert(
+  const { error } = await supabase.from("match_analyses").upsert(
     {
       fixture_id:  analysis.fixtureId,
       type:        analysis.type,
@@ -214,4 +220,6 @@ export async function saveAnalysis(
     },
     { onConflict: "fixture_id,type,locale" }
   );
+  // Throw so the caller reports this fixture as failed instead of "ok".
+  if (error) throw new Error(`saveAnalysis failed: ${error.code ?? ""} ${error.message}`);
 }

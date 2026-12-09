@@ -2,13 +2,15 @@
  * AI Match Analysis Generation
  *
  * Env vars:
- *   ANTHROPIC_API_KEY – Claude API key (optional)
+ *   ANTHROPIC_API_KEY – Claude API key (optional; without it the mock analysis is used)
  *   AI_MOCK_MODE      – "true" to use mock analysis
  *
- * Generates match previews and recaps from structured data only.
- * Claude is asked to return a strict JSON object — never free-form text.
+ * Generates match previews and recaps from structured data only. The response is constrained to
+ * ANALYSIS_OUTPUT_SCHEMA (structured outputs), so it is always parseable JSON — never free-form text.
+ * With a real key, a failed call throws: a mock analysis is never stored as if Claude had written it.
  */
 
+import Anthropic from "@anthropic-ai/sdk";
 import type { Fixture, MatchDetail, H2HData, TeamStatistics, FixturePlayerStats } from "./football/types";
 
 export type AnalysisLocale = "en" | "ko";
@@ -201,7 +203,7 @@ function buildPrompt(input: AnalysisGenerateInput): string {
 
     return `You are a professional football analyst. Write a data-driven match preview.
 ${lang}
-Return ONLY a valid JSON object matching this schema — no markdown, no extra text:
+Fill in these fields:
 ${JSON_SCHEMA}
 
 Match data:
@@ -259,7 +261,7 @@ Rules:
 
   return `You are a professional football analyst. Write a data-driven match recap.
 ${lang}
-Return ONLY a valid JSON object matching this schema — no markdown, no extra text:
+Fill in these fields:
 ${JSON_SCHEMA}
 
 Match data:
@@ -284,28 +286,81 @@ Rules:
 - Do NOT mention gambling or betting`;
 }
 
-async function callClaude(prompt: string): Promise<string | null> {
-  try {
-    const res = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "x-api-key": process.env.ANTHROPIC_API_KEY ?? "",
-        "anthropic-version": "2023-06-01",
-        "content-type": "application/json",
+const MODEL = "claude-opus-5-5";
+
+const keyFactorSchema = {
+  type: "object",
+  properties: {
+    icon: { type: "string" }, label: { type: "string" }, labelKo: { type: "string" },
+    value: { type: "string" }, valueKo: { type: "string" },
+  },
+  required: ["icon", "label", "labelKo", "value", "valueKo"],
+  additionalProperties: false,
+};
+
+/** JSON shape Claude must return (prediction is left out for recaps). */
+const ANALYSIS_OUTPUT_SCHEMA = {
+  type: "object",
+  properties: {
+    title:   { type: "string" },
+    summary: { type: "string" },
+    insight: { type: "string" },
+    prediction: {
+      type: "object",
+      properties: {
+        outcome:    { type: "string", enum: ["home", "away", "draw"] },
+        label:      { type: "string" },
+        confidence: { type: "integer" },
       },
-      body: JSON.stringify({
-        model: "claude-opus-4-6",
-        max_tokens: 2048,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
-    if (!res.ok) throw new Error(`Claude API ${res.status}`);
-    const json = await res.json();
-    return json.content?.[0]?.text ?? null;
-  } catch (err) {
-    console.error("[ai-analysis] Claude API error:", err);
-    return null;
+      required: ["outcome", "label", "confidence"],
+      additionalProperties: false,
+    },
+    keyFactors: { type: "array", items: keyFactorSchema },
+    tips: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { label: { type: "string" }, labelKo: { type: "string" } },
+        required: ["label", "labelKo"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["title", "summary", "insight", "keyFactors", "tips"],
+  additionalProperties: false,
+};
+
+interface AnalysisOutput {
+  title: string;
+  summary: string;
+  insight: string;
+  prediction?: AnalysisPrediction;
+  keyFactors: AnalysisKeyFactor[];
+  tips: AnalysisTip[];
+}
+
+/** One Claude call. Throws on any failure (API error, refusal, cut-off output) so nothing partial is saved. */
+async function callClaude(prompt: string): Promise<{ output: AnalysisOutput; model: string }> {
+  const client = new Anthropic(); // reads ANTHROPIC_API_KEY
+  const response = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    // On a safety decline the API re-runs the request on a fallback model it picks by refusal category.
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: {
+      effort: "medium",
+      format: { type: "json_schema", schema: ANALYSIS_OUTPUT_SCHEMA },
+    },
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (response.stop_reason !== "end_turn") {
+    throw new Error(`Claude stopped with ${response.stop_reason}`);
   }
+  const text = response.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")?.text;
+  if (!text) throw new Error("Claude returned no text block");
+  // response.model is the model that answered (a fallback model if the first one declined)
+  return { output: JSON.parse(text) as AnalysisOutput, model: response.model };
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
@@ -319,37 +374,10 @@ export async function generateMatchAnalysis(
     return getMockAnalysis(input);
   }
 
-  const prompt = buildPrompt(input);
-  const text = await callClaude(prompt);
-
-  if (!text) return getMockAnalysis(input);
-
-  // Parse JSON returned by Claude
-  let parsed: {
-    title?: string;
-    summary?: string;
-    insight?: string;
-    prediction?: AnalysisPrediction;
-    keyFactors?: AnalysisKeyFactor[];
-    tips?: AnalysisTip[];
-  };
-  try {
-    // Strip potential markdown code fences
-    const cleaned = text.replace(/^```(?:json)?\n?/m, "").replace(/\n?```$/m, "").trim();
-    parsed = JSON.parse(cleaned);
-  } catch {
-    console.error("[ai-analysis] JSON parse failed, falling back to mock");
-    return getMockAnalysis(input);
-  }
+  const { output: parsed, model } = await callClaude(buildPrompt(input));
 
   const home = fixture.homeTeam.name;
   const away = fixture.awayTeam.name;
-  const fallbackTitle =
-    type === "preview"
-      ? `${home} vs ${away} Match Preview`
-      : `${home} vs ${away} Recap`;
-
-  const title = parsed.title ?? fallbackTitle;
   const isKo = locale === "ko";
 
   return {
@@ -357,14 +385,14 @@ export async function generateMatchAnalysis(
     fixtureId: fixture.id,
     type,
     locale,
-    title,
+    title: parsed.title,
     slug: buildSlug(home, away, fixture.date, type),
-    summary: parsed.summary ?? "",
-    insight: parsed.insight ?? "",
-    prediction: type === "preview" ? (parsed.prediction ?? undefined) : undefined,
-    keyFactors: parsed.keyFactors ?? [],
-    tips: parsed.tips ?? [],
-    aiModel: "claude-opus-4-6",
+    summary: parsed.summary,
+    insight: parsed.insight,
+    prediction: type === "preview" ? parsed.prediction : undefined,
+    keyFactors: parsed.keyFactors,
+    tips: parsed.tips,
+    aiModel: model,
     generatedAt: new Date().toISOString(),
     disclaimer: isKo
       ? "AI 분석은 오락 목적으로만 제공됩니다. 과거 성과는 미래 결과를 보장하지 않습니다."
