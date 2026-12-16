@@ -55,7 +55,7 @@ const KO: Group[] = [
     title: "계정·데이터",
     items: [
       { q: "비밀번호를 잊어버렸어요.", a: "로그인 화면의 \"비밀번호를 잊으셨나요?\"를 누르면 재설정 메일을 보내 드립니다." },
-      { q: "회원 탈퇴는 어떻게 하나요?", a: "아래 문의 메일로 가입한 이메일 주소와 함께 탈퇴를 요청해 주세요. 확인 후 계정과 개인정보를 삭제합니다." },
+      { q: "회원 탈퇴는 어떻게 하나요?", a: "설정 화면 맨 아래의 ‘회원 탈퇴’에서 직접 할 수 있습니다. 계정·프로필·포인트·출석 기록·상점 아이템은 삭제되고, 작성한 글과 댓글은 작성자가 ‘탈퇴한 회원’으로 표시된 채 남습니다. 지우고 싶은 글은 탈퇴 전에 직접 삭제해 주세요." },
       { q: "경기 결과나 순위가 실제와 달라요.", a: "데이터는 외부 축구 데이터 제공사에서 받아 주기적으로 갱신하기 때문에 조금 늦게 반영될 수 있습니다. 시간이 지나도 다르면 해당 페이지 주소와 함께 알려 주세요." },
     ],
   },
@@ -89,7 +89,7 @@ const EN: Group[] = [
     title: "Account & data",
     items: [
       { q: "I forgot my password.", a: "Click \"Forgot password?\" on the sign-in page and we will email you a reset link." },
-      { q: "How do I delete my account?", a: "Email us from the address below with the email you signed up with. We will delete your account and personal data once we have confirmed it is you." },
+      { q: "How do I delete my account?", a: "Use “Delete account” at the bottom of Settings. Your account, profile, points, check-in history and shop items are deleted; your posts and comments stay, shown as by “Deleted user”. Delete any posts you want gone before you leave." },
       { q: "A score or table looks wrong.", a: "Data comes from a third-party provider and is refreshed regularly, so it can lag a little. If it is still wrong later, send us the page address." },
     ],
   },

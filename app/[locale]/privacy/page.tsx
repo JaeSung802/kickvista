@@ -193,8 +193,10 @@ function EnContent() {
         <h2 className="text-lg font-bold text-gray-900 mb-3">6. Data Retention</h2>
         <p>
           We retain your personal data for as long as your account is active or as needed to provide
-          the Service. You may request deletion of your account and associated data at any time by
-          contacting <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">hanjs802@gmail.com</a>.
+          the Service. You can delete your account at any time from Settings, or ask us to by contacting{" "}
+          <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">hanjs802@gmail.com</a>.
+          Deleting your account removes your profile and account data; posts and comments you wrote stay,
+          no longer linked to you, and are shown as by &ldquo;Deleted user&rdquo;.
           Aggregated, anonymised data may be retained indefinitely for analytical purposes.
         </p>
       </section>
@@ -350,7 +352,8 @@ function KoContent() {
       <section>
         <h2 className="text-lg font-bold text-gray-900 mb-3">6. 개인정보 보유 기간</h2>
         <p>
-          회원 탈퇴 시 또는 이용자의 삭제 요청 시 개인정보를 파기합니다.
+          회원 탈퇴 시 또는 이용자의 삭제 요청 시 개인정보를 파기합니다. 탈퇴는 설정 화면에서 직접 할 수 있으며,
+          작성한 게시글·댓글은 작성자 정보와의 연결을 끊은 상태(&lsquo;탈퇴한 회원&rsquo;)로 남습니다.
           계정 및 관련 데이터 삭제를 원하시면{" "}
           <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">hanjs802@gmail.com</a>로
           문의해 주세요. 집계·익명화된 데이터는 분석 목적으로 보존될 수 있습니다.

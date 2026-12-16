@@ -19,7 +19,7 @@ import { getServerRole, isAdmin } from "@/lib/admin/roles";
 import CommentSection from "@/components/community/CommentSection";
 import { getPost, listPosts, listComments } from "@/lib/community/actions";
 import { isNewsBotPost, splitNewsSource, isStaleNewsPost } from "@/lib/community/newsbot";
-import type { PostCategory } from "@/lib/community/types";
+import { authorLabel, type PostCategory } from "@/lib/community/types";
 import type { Metadata } from "next";
 
 // ─── Category metadata ────────────────────────────────────────────────────────
@@ -179,10 +179,10 @@ export default async function CommunityPostPage({
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
               <div className={`flex min-w-0 items-center gap-3 ${authorCard ? "rounded-2xl py-3 pl-4 pr-6" : ""}`} style={authorCard} data-author-card={post.authorCard ?? ""}>
-                <UserAvatar name={post.authorName} avatar={post.authorAvatar} border={post.authorBorder} size={40} />
+                <UserAvatar name={authorLabel(post.authorName, isKo)} avatar={post.authorAvatar} border={post.authorBorder} size={40} />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className={`max-w-full truncate text-sm font-bold ${authorCard ? "text-white" : "text-gray-900"}`}><MemberName name={post.authorName} look={post.authorNameStyle} onDark={!!authorCard} /></span>
+                    <span className={`max-w-full truncate text-sm font-bold ${authorCard ? "text-white" : "text-gray-900"}`}><MemberName name={authorLabel(post.authorName, isKo)} look={post.authorNameStyle} onDark={!!authorCard} /></span>
                     <TeamTag team={post.authorTeam} isKo={isKo} />
                     <TitleBadge title={post.authorTitle} isKo={isKo} />
                   </div>

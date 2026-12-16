@@ -10,6 +10,7 @@ import type { Metadata } from "next";
 import { AdminChips, AdminListHeader, AdminLoadError, AdminPager, ModForm, ResultBanner, StatusBadge, adminHead, adminInput, adminRow } from "@/components/admin/AdminUi";
 import { StateBox, btnPrimary, cardCls, focusRing } from "@/components/ui/kv";
 import { logSupabaseFailure } from "@/lib/supabase/errors";
+import { authorLabel } from "@/lib/community/types";
 
 export async function generateMetadata({
   params,
@@ -174,7 +175,7 @@ export default async function AdminPostsPage({
                       {post.deleteReason && <span className="text-[11px] text-gray-500">{isKo ? "사유: " : "Reason: "}{post.deleteReason}</span>}
                       <div className="mt-0.5 text-xs text-gray-500">{new Date(post.createdAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}</div>
                     </div>
-                    <div className="min-w-0 break-words text-xs font-medium text-gray-700"><span className="sr-only md:hidden">{isKo ? "작성자 " : "Author "}</span>{post.authorName}</div>
+                    <div className="min-w-0 break-words text-xs font-medium text-gray-700"><span className="sr-only md:hidden">{isKo ? "작성자 " : "Author "}</span>{authorLabel(post.authorName, isKo)}</div>
                     <div className="text-xs text-gray-500">{post.category}</div>
                     <div className="text-xs text-gray-500 tabular-nums"><span className="md:hidden">{isKo ? "좋아요 " : "Likes "}</span>{post.likeCount}</div>
                     <div className="text-xs text-gray-500 tabular-nums"><span className="md:hidden">{isKo ? "댓글 " : "Comments "}</span>{post.commentCount}</div>

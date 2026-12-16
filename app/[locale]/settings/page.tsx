@@ -9,6 +9,7 @@ import { PageContainer, PageHeader, StateBox, btnDanger, btnPrimary, btnSecondar
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import type { AvatarLook } from "@/lib/cosmetics";
 import { readFavorites } from "@/lib/favorites";
+import DeleteAccount from "@/components/settings/DeleteAccount";
 
 // ─── Labels ───────────────────────────────────────────────────────────────────
 
@@ -334,6 +335,8 @@ export default function SettingsPage() {
           </div>
 
           <button type="button" onClick={handleSignOut} className={`${btnDanger} self-start`}>{t.signOut}</button>
+
+          <DeleteAccount locale={locale} />
         </div>
       </PageContainer>
     </main>

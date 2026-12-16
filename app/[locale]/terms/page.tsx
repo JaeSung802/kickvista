@@ -215,7 +215,8 @@ function EnContent({ locale }: { locale: string }) {
           We reserve the right to suspend or terminate your account and access to the Service at any
           time, without prior notice, for conduct that we believe violates these Terms or is harmful
           to other users, us, third parties, or the Service. You may terminate your account at any
-          time by contacting us.
+          time from Settings. Posts and comments you wrote are not deleted when you leave; they stay on
+          the Service, shown as by &ldquo;Deleted user&rdquo;, so delete any you want removed beforehand.
         </p>
       </section>
 
@@ -358,7 +359,9 @@ function KoContent({ locale }: { locale: string }) {
         <h2 className="text-lg font-bold text-gray-900 mb-3">제11조 (계정 해지)</h2>
         <p>
           회사는 본 약관을 위반하거나 타 이용자·회사·제3자에게 해를 끼치는 행위에 대해 사전 통보 없이
-          계정을 정지하거나 해지할 수 있습니다. 이용자는 언제든지 탈퇴를 요청할 수 있습니다.
+          계정을 정지하거나 해지할 수 있습니다. 이용자는 설정 화면에서 언제든지 탈퇴할 수 있습니다. 탈퇴 후에도
+          작성한 게시글과 댓글은 삭제되지 않고 작성자가 &lsquo;탈퇴한 회원&rsquo;으로 표시되므로, 삭제를 원하는 글은
+          탈퇴 전에 직접 삭제해 주세요.
         </p>
       </section>
 

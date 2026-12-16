@@ -3,6 +3,7 @@
 import { CommentIcon, EyeIcon, PinIcon, ThumbUpIcon } from "@/components/ui/icons";
 import { MemberName, UserAvatar, TeamTag, TitleBadge } from "@/components/ui/UserAvatar";
 import type { PostListItem } from "@/lib/community/actions";
+import { authorLabel } from "@/lib/community/types";
 
 export interface PostCardProps {
   post: PostListItem;
@@ -35,8 +36,8 @@ export default function PostCard({ post, href, timeAgo, category, isKo, aiSummar
 
         <div className="mt-3 flex items-center justify-between gap-3 text-xs text-gray-500">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
-            <UserAvatar name={post.authorName} avatar={post.authorAvatar} border={post.authorBorder} size={22} />
-            <span className="truncate font-semibold text-gray-700"><MemberName name={post.authorName} look={post.authorNameStyle} /></span>
+            <UserAvatar name={authorLabel(post.authorName, isKo)} avatar={post.authorAvatar} border={post.authorBorder} size={22} />
+            <span className="truncate font-semibold text-gray-700"><MemberName name={authorLabel(post.authorName, isKo)} look={post.authorNameStyle} /></span>
             <TeamTag team={post.authorTeam} isKo={isKo} />
             <TitleBadge title={post.authorTitle} isKo={isKo} />
             <span className="shrink-0">{timeAgo}</span>

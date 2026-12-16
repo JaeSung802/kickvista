@@ -7,6 +7,7 @@ import { createComment, createReply, deleteComment } from "@/lib/community/actio
 import type { CommentData, ReplyData, CommentRemoved, DeleteCommentError } from "@/lib/community/actions";
 import { MemberName, UserAvatar, TeamTag, TitleBadge, RankLabel } from "@/components/ui/UserAvatar";
 import type { AvatarLook } from "@/lib/cosmetics";
+import { authorLabel } from "@/lib/community/types";
 import { btnPrimary, btnSecondary, inputCls, focusRing } from "@/components/ui/kv";
 import { timeAgo } from "@/lib/community/time-ago";
 
@@ -137,10 +138,10 @@ function ReplyItem({
 
   return (
     <div className="flex gap-2.5 py-3 ml-12 border-t border-gray-100" data-comment-id={reply.id}>
-      <UserAvatar name={reply.author.nickname} avatar={reply.author.avatar} border={reply.author.border} size={28} />
+      <UserAvatar name={authorLabel(reply.author.nickname, locale === "ko")} avatar={reply.author.avatar} border={reply.author.border} size={28} />
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-1.5 mb-1">
-          <span className="max-w-full truncate text-[13px] font-semibold text-gray-900"><MemberName name={reply.author.nickname} look={reply.author.nameStyle} /></span>
+          <span className="max-w-full truncate text-[13px] font-semibold text-gray-900"><MemberName name={authorLabel(reply.author.nickname, locale === "ko")} look={reply.author.nameStyle} /></span>
           <TeamTag team={reply.author.team} isKo={locale === "ko"} />
           <TitleBadge title={reply.author.title} isKo={locale === "ko"} />
           <span className="shrink-0 text-xs text-gray-500" suppressHydrationWarning>{timeAgo(reply.createdAt, locale === "ko")}</span>
@@ -253,12 +254,12 @@ function CommentItem({
       {/* Main comment */}
       <div className="flex gap-3 py-4">
         {/* Avatar */}
-        <UserAvatar name={comment.author.nickname} avatar={comment.author.avatar} border={comment.author.border} size={36} />
+        <UserAvatar name={authorLabel(comment.author.nickname, locale === "ko")} avatar={comment.author.avatar} border={comment.author.border} size={36} />
 
         <div className="flex-1 min-w-0">
           {/* Author row */}
           <div className="flex items-center flex-wrap gap-1.5 mb-1.5">
-            <span className="text-sm font-bold text-gray-900"><MemberName name={comment.author.nickname} look={comment.author.nameStyle} /></span>
+            <span className="text-sm font-bold text-gray-900"><MemberName name={authorLabel(comment.author.nickname, locale === "ko")} look={comment.author.nameStyle} /></span>
             <TeamTag team={comment.author.team} isKo={locale === "ko"} />
             <TitleBadge title={comment.author.title} isKo={locale === "ko"} />
             <RankLabel points={comment.author.points} isKo={locale === "ko"} />
@@ -320,8 +321,8 @@ function CommentItem({
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder={
                   locale === "ko"
-                    ? `@${comment.author.nickname}에게 답글...`
-                    : `Reply to @${comment.author.nickname}...`
+                    ? `@${authorLabel(comment.author.nickname, true)}에게 답글...`
+                    : `Reply to @${authorLabel(comment.author.nickname, false)}...`
                 }
                 rows={2}
                 aria-label={locale === "ko" ? "답글 내용" : "Reply"}

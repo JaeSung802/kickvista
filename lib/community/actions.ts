@@ -31,7 +31,7 @@ const AUTHOR_SELECT = `author:profiles!author_id(id, nickname, total_points, ${L
 
 function extractAuthor(raw: AuthorJoin | AuthorJoin[] | null): AuthorJoin {
   const a = Array.isArray(raw) ? raw[0] : raw;
-  return a ?? { id: "", nickname: "unknown", total_points: 0 };
+  return a ?? { id: "", nickname: "", total_points: 0 }; // no author: account deleted (authorLabel)
 }
 
 // ─── listPosts ────────────────────────────────────────────────────
@@ -595,7 +595,7 @@ function threadToComments(rows: ThreadRow[], looks: Map<string, AuthorLook>): Co
   const toItem = (r: ThreadRow) => ({
     id:        r.id,
     author:    r.removed ? REMOVED_AUTHOR
-               : buildCommentAuthor({ id: r.author_id ?? "", nickname: r.author_nickname ?? "unknown", total_points: r.author_points ?? 0, ...looks.get(r.author_id ?? "") }),
+               : buildCommentAuthor({ id: r.author_id ?? "", nickname: r.author_nickname ?? "", total_points: r.author_points ?? 0, ...looks.get(r.author_id ?? "") }),
     content:   r.removed ? "" : r.content ?? "",
     likeCount: r.removed ? 0 : r.like_count ?? 0,
     createdAt: r.created_at,

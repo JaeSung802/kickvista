@@ -62,3 +62,8 @@ export interface PostListResponse {
 export const USER_POST_CATEGORIES: PostCategory[] = [
   "match-discussion", "transfer-news", "tactics", "highlights", "predictions", "general",
 ];
+
+/** A post or comment whose author deleted their account has no author name (author_id is NULL). */
+export function authorLabel(name: string, isKo: boolean): string {
+  return name || (isKo ? "탈퇴한 회원" : "Deleted user");
+}
