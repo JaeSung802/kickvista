@@ -23,6 +23,9 @@ import TeamHeader from "@/components/teams/TeamHeader";
 import { timeAgo } from "@/lib/community/time-ago";
 import FeaturedMatch from "@/components/home/FeaturedMatch";
 import { MatchRow, TeamMatchLead } from "@/components/match/MatchRow";
+import { getLiveSquad } from "@/lib/football/squads";
+import { TeamLogo } from "@/components/ui/TeamLogo";
+import { PlayerPhoto } from "@/components/ui/PlayerPhoto";
 
 type PostCategory = "match-discussion" | "transfer-news" | "tactics" | "highlights" | "predictions" | "general" | "notice";
 
@@ -128,13 +131,14 @@ export default async function TeamPage({
   const unavailableMsg = isKo ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now.";
   const teamLogo = `https://media.api-sports.io/football/teams/${entry.id}.png`;
 
-  const [recentR, upcomingR, liveAllR, standingsR, latestPostsR, hotPostsR] = await Promise.allSettled([
+  const [recentR, upcomingR, liveAllR, standingsR, latestPostsR, hotPostsR, squadR] = await Promise.allSettled([
     footballAvailable ? provider.fetchTeamResults(entry.id, league.id, league.season, 5) : Promise.resolve([]),
     footballAvailable ? provider.fetchTeamFixturesNext(entry.id, league.id, league.season, 5) : Promise.resolve([]),
     footballAvailable ? provider.fetchFixtures(league.id, undefined, league.season) : Promise.resolve([]),
     queryStandings(entry.leagueSlug),
     getPostsByTeam(internalSlug, { sort: "latest", limit: 10 }),
     getPostsByTeam(internalSlug, { sort: "hot",    limit: 5  }),
+    getLiveSquad(internalSlug), // same 24h-cached calls as the squad tab
   ]);
 
   const recentFixtures = recentR.status      === "fulfilled" ? recentR.value      : [];
@@ -158,9 +162,29 @@ export default async function TeamPage({
   const liveMatches     = fixturesToMatches(liveFixtures, loc);
   const upcomingMatches = fixturesToMatches(upcomingFixtures, loc);
 
-  const standingRow = standings
-    ? standingsToRows(standings).find((r) => r.team === entry.nameEn || r.teamKo === entry.nameKo)
-    : null;
+  const tableRows   = standings ? standingsToRows(standings, loc) : [];
+  const standingRow = tableRows.find((r) => r.team === entry.nameEn || r.teamKo === entry.nameKo) ?? null;
+  // Five rows around the team (fewer near the top or bottom of the table).
+  const teamIdx     = standingRow ? tableRows.indexOf(standingRow) : -1;
+  const snippetFrom = Math.max(0, Math.min(teamIdx - 2, tableRows.length - 5));
+  const tableSnippet = teamIdx >= 0 ? tableRows.slice(snippetFrom, snippetFrom + 5) : [];
+  const slugByTeamId = new Map(Object.entries(TEAM_REGISTRY).map(([s, e]) => [e.id, s]));
+
+  // Oldest → newest, like a form guide reads.
+  const formMatches = recentMatches
+    .filter((m) => m.status === "finished" && m.homeScore != null && m.awayScore != null)
+    .slice(0, 5)
+    .reverse();
+
+  const squad = squadR.status === "fulfilled" && squadR.value.status === "ok" ? squadR.value.players : [];
+  const leaders = ([
+    { key: "goals",       label: isKo ? "최다 득점" : "Top scorer" },
+    { key: "assists",     label: isKo ? "최다 도움" : "Most assists" },
+    { key: "appearances", label: isKo ? "최다 출전" : "Most appearances" },
+  ] as const).flatMap(({ key, label }) => {
+    const best = squad.reduce<(typeof squad)[number] | null>((b, p) => ((p[key] ?? 0) > (b?.[key] ?? 0) ? p : b), null);
+    return best ? [{ label, player: best, value: best[key] as number }] : [];
+  });
 
   return (
     <main className="bg-gray-50 min-h-screen">
@@ -311,6 +335,106 @@ export default async function TeamPage({
           {/* ── Sidebar ── */}
           <div className="flex flex-col gap-6">
 
+            {/* Form: last five results */}
+            {formMatches.length > 0 && (
+              <div className="card overflow-hidden">
+                <div className="px-4 py-3 border-b border-gray-100">
+                  <h3 className="text-sm font-bold text-gray-900">{isKo ? "최근 5경기" : "Form"}</h3>
+                </div>
+                <div className="grid grid-cols-5 gap-1 p-3">
+                  {formMatches.map((m) => {
+                    const isHome = m.homeTeam === teamName;
+                    const diff = (isHome ? 1 : -1) * ((m.homeScore ?? 0) - (m.awayScore ?? 0));
+                    const r = diff > 0 ? "W" : diff < 0 ? "L" : "D";
+                    const opp = isHome ? m.awayTeam : m.homeTeam;
+                    const tone = r === "W" ? "bg-emerald-600 text-white" : r === "L" ? "bg-red-500 text-white" : "bg-gray-400 text-white";
+                    return (
+                      <a key={m.id} href={`/${loc}/match/${m.id}`}
+                         aria-label={`${isHome ? (isKo ? "홈" : "home") : (isKo ? "원정" : "away")} ${opp} ${m.homeScore}-${m.awayScore}`}
+                         className="tap flex flex-col items-center gap-1.5 rounded-lg py-2 no-underline hover:bg-gray-50">
+                        <TeamLogo logo={isHome ? m.awayLogo : m.homeLogo} name={opp} size={24} />
+                        <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${tone}`}>
+                          {m.homeScore}-{m.awayScore}
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Standings Position */}
+            {standingRow ? (
+              <div className="card overflow-hidden">
+                <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-gray-900">{t.standingsPosition}</h3>
+                  <a href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}/standings`}
+                     className="tap text-xs font-medium text-emerald-600 hover:text-emerald-700 no-underline transition-colors">
+                    {t.viewFullTable}
+                  </a>
+                </div>
+                <div className="grid grid-cols-[24px_minmax(0,1fr)_28px_32px_32px] gap-x-2 px-4 py-2 text-[10px] font-bold text-gray-400 border-b border-gray-100">
+                  <span className="text-center">#</span>
+                  <span>{isKo ? "클럽" : "Club"}</span>
+                  <span className="text-center">{t.played}</span>
+                  <span className="text-center">{isKo ? "득실" : "GD"}</span>
+                  <span className="text-center">{t.pts}</span>
+                </div>
+                {tableSnippet.map((r) => {
+                  const isTeam = r === standingRow;
+                  const rowSlug = slugByTeamId.get(r.teamId);
+                  const cells = (
+                    <>
+                      <span className="text-center text-xs font-bold tabular-nums text-gray-500">{r.pos}</span>
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <TeamLogo logo={r.logo} name={r.displayName} size={18} />
+                        <span className={`truncate text-xs ${isTeam ? "font-bold text-gray-900" : "font-medium text-gray-700"}`}>{r.displayName}</span>
+                      </span>
+                      <span className="text-center text-[11px] tabular-nums text-gray-500">{r.played}</span>
+                      <span className="text-center text-[11px] tabular-nums text-gray-500">{r.gd}</span>
+                      <span className={`text-center text-xs tabular-nums text-gray-900 ${isTeam ? "font-black" : "font-bold"}`}>{r.pts}</span>
+                    </>
+                  );
+                  const cls = `grid grid-cols-[24px_minmax(0,1fr)_28px_32px_32px] items-center gap-x-2 px-4 py-2.5 ${isTeam ? "bg-emerald-50/60" : ""}`;
+                  return rowSlug && !isTeam ? (
+                    <a key={r.teamId} href={`/${loc}/team/${canonicalTeamUrl(rowSlug)}`} className={`${cls} no-underline hover:bg-gray-50 transition-colors`}>{cells}</a>
+                  ) : (
+                    <div key={r.teamId} className={cls} aria-current={isTeam ? "true" : undefined}>{cells}</div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="card py-8 text-center text-sm text-gray-400">
+                {t.notInStandings}
+              </div>
+            )}
+
+            {/* Squad leaders (league season stats from the squad tab's data) */}
+            {leaders.length > 0 && (
+              <div className="card overflow-hidden">
+                <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-gray-900">{isKo ? "팀 내 기록 1위" : "Team leaders"}</h3>
+                  <a href={`/${loc}/team/${slug}/squad`}
+                     className="tap text-xs font-medium text-emerald-600 hover:text-emerald-700 no-underline transition-colors">
+                    {isKo ? "선수단 →" : "Squad →"}
+                  </a>
+                </div>
+                <div className="divide-y divide-gray-100">
+                  {leaders.map(({ label, player, value }) => (
+                    <a key={label} href={`/${loc}/player/${player.id}`}
+                       className="flex items-center gap-3 px-4 py-2.5 no-underline hover:bg-gray-50 transition-colors">
+                      <PlayerPhoto id={player.id} size={36} />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[11px] text-gray-400">{label}</div>
+                        <div className="truncate text-sm font-semibold text-gray-900">{isKo ? (player.nameKo ?? player.name) : player.name}</div>
+                      </div>
+                      <span className="text-lg font-black tabular-nums text-gray-900">{value}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Hot Discussions */}
             <div className="card overflow-hidden">
               <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
@@ -365,56 +489,6 @@ export default async function TeamPage({
                 </>
               )}
             </div>
-
-            {/* Standings Position */}
-            {standingRow ? (
-              <div className="card overflow-hidden">
-                <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-gray-900">{t.standingsPosition}</h3>
-                  <a href={`/${loc}/league/${canonicalLeagueUrl(entry.leagueSlug)}/standings`}
-                     className="tap text-xs font-medium text-emerald-600 hover:text-emerald-700 no-underline transition-colors">
-                    {t.viewFullTable}
-                  </a>
-                </div>
-                <div className="p-4">
-                  {/* Position highlight */}
-                  <div className="flex items-center gap-3 mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-100">
-                    <span className={`text-4xl font-black leading-none min-w-10 text-center ${standingRow.pos <= 4 ? "text-emerald-600" : "text-amber-500"}`}>
-                      {standingRow.pos}
-                    </span>
-                    <div>
-                      <div className="text-sm font-bold text-gray-900">{teamName}</div>
-                      <div className="text-xs text-gray-500 mt-0.5">{league.flag} {leagueName}</div>
-                    </div>
-                  </div>
-
-                  {/* Stats grid */}
-                  <div className="grid grid-cols-4 gap-px bg-gray-200 rounded-xl overflow-hidden">
-                    {[
-                      { label: t.played, value: standingRow.played },
-                      { label: t.won,    value: standingRow.won },
-                      { label: t.drawn,  value: standingRow.drawn },
-                      { label: t.lost,   value: standingRow.lost },
-                    ].map(({ label, value }) => (
-                      <div key={label} className="bg-white px-2 py-3 text-center">
-                        <div className="text-base font-black text-gray-900">{value}</div>
-                        <div className="text-xs text-gray-400 mt-0.5">{label}</div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Points */}
-                  <div className="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
-                    <span className="text-sm text-gray-500">{t.pts}</span>
-                    <span className="text-2xl font-black text-gray-900">{standingRow.pts}</span>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="card py-8 text-center text-sm text-gray-400">
-                {t.notInStandings}
-              </div>
-            )}
 
             <AdSlot slotId={`team-${slug}-sidebar`} size="rectangle" />
           </div>
