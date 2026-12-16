@@ -5,6 +5,9 @@ import LikeButton from "@/components/community/LikeButton";
 import ReportModal from "@/components/community/ReportModal";
 import { createComment, createReply, deleteComment } from "@/lib/community/actions";
 import type { CommentData, ReplyData, CommentRemoved, DeleteCommentError } from "@/lib/community/actions";
+import { MemberName, UserAvatar, TeamTag, TitleBadge, RankLabel } from "@/components/ui/UserAvatar";
+import type { AvatarLook } from "@/lib/cosmetics";
+import { btnPrimary, btnSecondary, inputCls, focusRing } from "@/components/ui/kv";
 import { timeAgo } from "@/lib/community/time-ago";
 
 interface CommentSectionProps {
@@ -12,8 +15,8 @@ interface CommentSectionProps {
   commentCount: number;
   locale: "ko" | "en";
   isLoggedIn?: boolean;
-  userNickname?: string;
-  userBadge?: string;
+  /** The signed-in user's own look next to the input (left out when the profile could not be read). */
+  me?: { nickname: string; border: string | null; avatar: AvatarLook | null } | null;
   initialComments?: CommentData[];
   /** Signed-in user's id: shows the delete button on their own comments. */
   currentUserId?: string | null;
@@ -48,6 +51,8 @@ const deleteLabels = {
   },
 };
 
+const actionCls = `tap rounded text-xs font-semibold transition-colors ${focusRing}`;
+
 type OnDeleted = (commentId: string) => void;
 
 /** Delete control for the author's own comment / reply (confirm, one request at a time). */
@@ -81,7 +86,7 @@ function DeleteCommentButton({ postId, commentId, locale, onDeleted }: { postId:
         onClick={handleDelete}
         disabled={busy}
         data-testid="comment-delete"
-        className={`text-xs font-medium transition-colors ${busy ? "text-gray-300 cursor-not-allowed" : "text-gray-400 hover:text-red-500"}`}
+        className={`${actionCls} ${busy ? "cursor-not-allowed text-gray-300" : "text-gray-500 hover:text-red-600"}`}
       >
         {busy ? tx.deleting : tx.delete}
       </button>
@@ -99,14 +104,6 @@ function RemovedNote({ removed, locale, small }: { removed: CommentRemoved; loca
     </p>
   );
 }
-
-const RANK_COLORS: Record<string, string> = {
-  bronze:  "#cd7f32",
-  silver:  "#c0c0c0",
-  gold:    "#ffd700",
-  diamond: "#a8d8f0",
-  legend:  "#059669",
-};
 
 // ─── ReplyItem ────────────────────────────────────────────────────────────────
 
@@ -127,11 +124,9 @@ function ReplyItem({
   currentUserId?: string | null;
   onDeleted: OnDeleted;
 }) {
-  const rankColor = reply.author.rankColor ?? RANK_COLORS[reply.author.rankTier] ?? "#9ca3af";
-
   if (reply.removed) {
     return (
-      <div className="flex gap-2.5 py-3 border-b border-gray-100 ml-11" data-comment-id={reply.id}>
+      <div className="flex gap-2.5 py-3 ml-12 border-t border-gray-100" data-comment-id={reply.id}>
         <div className="w-7 h-7 rounded-full bg-gray-100 shrink-0" />
         <div className="flex-1 min-w-0 flex items-center"><RemovedNote removed={reply.removed} locale={locale} small /></div>
       </div>
@@ -141,19 +136,16 @@ function ReplyItem({
   const isMine = !!currentUserId && reply.author.id === currentUserId;
 
   return (
-    <div className="flex gap-2.5 py-3 border-b border-gray-100 ml-11" data-comment-id={reply.id}>
-      <div
-        className="w-7 h-7 rounded-full bg-gray-50 flex items-center justify-center text-sm shrink-0"
-        style={{ border: `2px solid ${rankColor}` }}
-      >
-        {reply.author.rankBadge}
-      </div>
+    <div className="flex gap-2.5 py-3 ml-12 border-t border-gray-100" data-comment-id={reply.id}>
+      <UserAvatar name={reply.author.nickname} avatar={reply.author.avatar} border={reply.author.border} size={28} />
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 mb-1">
-          <span className="text-xs font-semibold text-gray-900">{reply.author.nickname}</span>
-          <span className="text-[11px] text-gray-400" suppressHydrationWarning>{timeAgo(reply.createdAt, locale === "ko")}</span>
+        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+          <span className="max-w-full truncate text-[13px] font-semibold text-gray-900"><MemberName name={reply.author.nickname} look={reply.author.nameStyle} /></span>
+          <TeamTag team={reply.author.team} isKo={locale === "ko"} />
+          <TitleBadge title={reply.author.title} isKo={locale === "ko"} />
+          <span className="shrink-0 text-xs text-gray-500" suppressHydrationWarning>{timeAgo(reply.createdAt, locale === "ko")}</span>
         </div>
-        <p className="text-sm text-gray-700 leading-snug mb-2">{reply.content}</p>
+        <p className="mb-2 whitespace-pre-line break-words text-sm leading-relaxed text-gray-800">{reply.content}</p>
         <div className="flex items-center gap-3.5 flex-wrap">
           <LikeButton
             initialCount={reply.likeCount}
@@ -198,7 +190,6 @@ function CommentItem({
   const [submitting, setSubmitting]     = useState(false);
   const [replyError, setReplyError]     = useState<string | null>(null);
 
-  const rankColor = comment.author.rankColor ?? RANK_COLORS[comment.author.rankTier] ?? "#9ca3af";
   const replies   = comment.replies ?? [];
   const isMine    = !comment.removed && !!currentUserId && comment.author.id === currentUserId;
 
@@ -244,10 +235,10 @@ function CommentItem({
           <div className="flex-1 min-w-0 flex items-center gap-3 flex-wrap">
             <RemovedNote removed={comment.removed} locale={locale} />
             {replies.length > 0 && (
-              <button onClick={() => setShowReplies((p) => !p)} className="text-xs text-gray-400 hover:text-gray-600 transition-colors">
+              <button onClick={() => setShowReplies((p) => !p)} className={`${actionCls} text-gray-500 hover:text-gray-900`}>
                 {showReplies
-                  ? (locale === "ko" ? `▲ 답글 숨기기` : `▲ Hide replies`)
-                  : (locale === "ko" ? `▼ 답글 ${replies.length}개` : `▼ ${replies.length} replies`)}
+                  ? (locale === "ko" ? `답글 숨기기` : `Hide replies`)
+                  : (locale === "ko" ? `답글 ${replies.length}개 보기` : `Show ${replies.length} ${replies.length === 1 ? "reply" : "replies"}`)}
               </button>
             )}
           </div>
@@ -262,32 +253,20 @@ function CommentItem({
       {/* Main comment */}
       <div className="flex gap-3 py-4">
         {/* Avatar */}
-        <div
-          className="w-9 h-9 rounded-full bg-gray-50 flex items-center justify-center text-base shrink-0"
-          style={{ border: `2px solid ${rankColor}` }}
-        >
-          {comment.author.rankBadge}
-        </div>
+        <UserAvatar name={comment.author.nickname} avatar={comment.author.avatar} border={comment.author.border} size={36} />
 
         <div className="flex-1 min-w-0">
           {/* Author row */}
           <div className="flex items-center flex-wrap gap-1.5 mb-1.5">
-            <span className="text-sm font-bold text-gray-900">{comment.author.nickname}</span>
-            <span
-              className="text-[10px] font-bold rounded px-1.5 py-0.5 uppercase tracking-wide"
-              style={{
-                color: rankColor,
-                backgroundColor: `${rankColor}1a`,
-                border: `1px solid ${rankColor}40`,
-              }}
-            >
-              {comment.author.rankTier}
-            </span>
-            <span className="text-xs text-gray-400" suppressHydrationWarning>{timeAgo(comment.createdAt, locale === "ko")}</span>
+            <span className="text-sm font-bold text-gray-900"><MemberName name={comment.author.nickname} look={comment.author.nameStyle} /></span>
+            <TeamTag team={comment.author.team} isKo={locale === "ko"} />
+            <TitleBadge title={comment.author.title} isKo={locale === "ko"} />
+            <RankLabel points={comment.author.points} isKo={locale === "ko"} />
+            <span className="text-xs text-gray-500" suppressHydrationWarning>{timeAgo(comment.createdAt, locale === "ko")}</span>
           </div>
 
           {/* Content */}
-          <p className="text-sm text-gray-700 leading-relaxed mb-2.5">{comment.content}</p>
+          <p className="mb-2.5 whitespace-pre-line break-words text-[15px] leading-relaxed text-gray-800">{comment.content}</p>
 
           {/* Actions */}
           <div className="flex items-center gap-3.5 flex-wrap">
@@ -305,9 +284,8 @@ function CommentItem({
                 if (!isLoggedIn) { window.location.href = loginHref; return; }
                 setShowReplyBox((p) => !p);
               }}
-              className={`flex items-center gap-1 text-xs font-medium transition-colors ${
-                showReplyBox ? "text-emerald-600" : "text-gray-400 hover:text-gray-600"
-              }`}
+              aria-expanded={showReplyBox}
+              className={`${actionCls} ${showReplyBox ? "text-emerald-700" : "text-gray-500 hover:text-gray-900"}`}
             >
               {locale === "ko" ? "답글" : "Reply"}
             </button>
@@ -325,18 +303,18 @@ function CommentItem({
             {replies.length > 0 && (
               <button
                 onClick={() => setShowReplies((p) => !p)}
-                className="text-xs text-gray-400 hover:text-gray-600 transition-colors"
+                className={`${actionCls} text-gray-500 hover:text-gray-900`}
               >
                 {showReplies
-                  ? (locale === "ko" ? `▲ 답글 숨기기` : `▲ Hide replies`)
-                  : (locale === "ko" ? `▼ 답글 ${replies.length}개` : `▼ ${replies.length} replies`)}
+                  ? (locale === "ko" ? `답글 숨기기` : `Hide replies`)
+                  : (locale === "ko" ? `답글 ${replies.length}개 보기` : `Show ${replies.length} ${replies.length === 1 ? "reply" : "replies"}`)}
               </button>
             )}
           </div>
 
           {/* Inline reply box */}
           {showReplyBox && (
-            <div className="mt-3 p-3.5 bg-gray-50 border border-gray-200 rounded-lg">
+            <div className="mt-3">
               <textarea
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
@@ -346,7 +324,8 @@ function CommentItem({
                     : `Reply to @${comment.author.nickname}...`
                 }
                 rows={2}
-                className="w-full bg-transparent border-none text-sm text-gray-900 placeholder-gray-400 resize-vertical outline-none leading-relaxed"
+                aria-label={locale === "ko" ? "답글 내용" : "Reply"}
+                className={`${inputCls} resize-y leading-relaxed`}
               />
               {replyError && (
                 <p className="text-xs text-red-500 mt-1">{replyError}</p>
@@ -354,18 +333,14 @@ function CommentItem({
               <div className="flex justify-end gap-2 mt-2">
                 <button
                   onClick={() => { setShowReplyBox(false); setReplyText(""); setReplyError(null); }}
-                  className="text-xs font-semibold text-gray-500 border border-gray-200 rounded-md px-3.5 py-1.5 hover:bg-gray-100 transition-colors"
+                  className={btnSecondary}
                 >
                   {locale === "ko" ? "취소" : "Cancel"}
                 </button>
                 <button
                   onClick={handleReplySubmit}
                   disabled={!replyText.trim() || submitting}
-                  className={`text-xs font-bold rounded-md px-3.5 py-1.5 transition-colors ${
-                    replyText.trim() && !submitting
-                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                      : "bg-gray-100 text-gray-400 cursor-not-allowed"
-                  }`}
+                  className={btnPrimary}
                 >
                   {submitting
                     ? (locale === "ko" ? "작성 중..." : "Posting...")
@@ -392,7 +367,7 @@ export default function CommentSection({
   commentCount,
   locale,
   isLoggedIn = false,
-  userBadge = "🥉",
+  me = null,
   initialComments = [],
   currentUserId = null,
 }: CommentSectionProps) {
@@ -455,20 +430,19 @@ export default function CommentSection({
   return (
     <section className="card overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+      <div className="flex items-center justify-between px-4 py-4 border-b border-gray-100 sm:px-6">
         <h2 className="text-base font-extrabold text-gray-900">
-          {locale === "ko" ? `댓글 ${localCount}` : `Comments (${localCount})`}
+          {locale === "ko" ? "댓글" : "Comments"} <span className="tabular-nums text-emerald-700">{localCount}</span>
         </h2>
         {/* Sort tabs */}
-        <div className="flex gap-1 p-0.5 bg-white border border-gray-200 rounded-lg">
+        <div role="group" aria-label={locale === "ko" ? "댓글 정렬" : "Sort comments"} className="flex rounded-xl bg-gray-200/70 p-0.5">
           {(["top", "newest"] as SortKey[]).map((key) => (
             <button
               key={key}
               onClick={() => setSortBy(key)}
-              className={`px-3 py-1 rounded-md text-xs font-bold transition-all ${
-                sortBy === key
-                  ? "bg-emerald-600 text-white"
-                  : "text-gray-500 hover:text-gray-700"
+              aria-pressed={sortBy === key}
+              className={`whitespace-nowrap rounded-[10px] px-3 py-1.5 text-xs font-semibold transition-colors ${focusRing} ${
+                sortBy === key ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
               }`}
             >
               {sortLabel[key]}
@@ -477,21 +451,20 @@ export default function CommentSection({
         </div>
       </div>
 
-      <div className="px-6">
+      <div className="px-4 sm:px-6">
         {/* Comment input */}
         <div className="py-5 border-b border-gray-100">
           {isLoggedIn ? (
             <div className="flex gap-3">
-              <div className="w-9 h-9 rounded-full bg-gray-50 border-2 border-emerald-500 flex items-center justify-center text-base shrink-0">
-                {userBadge}
-              </div>
+              {me && <UserAvatar name={me.nickname} avatar={me.avatar} border={me.border} size={36} />}
               <div className="flex-1">
                 <textarea
                   value={commentText}
                   onChange={(e) => setCommentText(e.target.value)}
-                  placeholder={locale === "ko" ? "댓글을 작성하세요..." : "Write a comment..."}
+                  placeholder={locale === "ko" ? "댓글을 남겨보세요" : "Write a comment"}
                   rows={3}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 resize-vertical px-3.5 py-2.5 leading-relaxed transition-colors"
+                  aria-label={locale === "ko" ? "댓글 내용" : "Comment"}
+                  className={`${inputCls} resize-y leading-relaxed`}
                 />
                 {submitError && (
                   <p className="text-xs text-red-500 mt-1">{submitError}</p>
@@ -500,11 +473,7 @@ export default function CommentSection({
                   <button
                     onClick={handleCommentSubmit}
                     disabled={!commentText.trim() || submitting}
-                    className={`text-sm font-bold rounded-lg px-5 py-2 transition-all ${
-                      commentText.trim() && !submitting
-                        ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                        : "bg-gray-100 text-gray-400 cursor-not-allowed"
-                    }`}
+                    className={btnPrimary}
                   >
                     {submitting
                       ? (locale === "ko" ? "작성 중..." : "Posting...")
@@ -518,13 +487,13 @@ export default function CommentSection({
               <div className="flex items-center gap-3">
                 <p className="text-sm text-gray-500 leading-snug">
                   {locale === "ko"
-                    ? "로그인하면 댓글을 작성하고 대화에 참여할 수 있습니다"
-                    : "Sign in to join the conversation and leave your thoughts"}
+                    ? "로그인하면 댓글을 남길 수 있습니다"
+                    : "Sign in to leave a comment"}
                 </p>
               </div>
               <a
                 href={loginHref}
-                className="inline-flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg no-underline transition-colors shrink-0"
+                className={`${btnPrimary} shrink-0`}
               >
                 {locale === "ko" ? "로그인" : "Sign In"}
               </a>
@@ -536,8 +505,8 @@ export default function CommentSection({
         <div>
           {sortedComments.length === 0 ? (
             <div className="py-8 text-center">
-              <p className="text-sm text-gray-400">
-                {locale === "ko" ? "첫 댓글을 남겨보세요!" : "Be the first to comment!"}
+              <p className="text-sm text-gray-500">
+                {locale === "ko" ? "첫 댓글을 남겨보세요" : "Be the first to comment"}
               </p>
             </div>
           ) : (

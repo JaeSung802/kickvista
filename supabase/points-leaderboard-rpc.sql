@@ -44,6 +44,9 @@ begin;
 
 do $$
 begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'points_spent') then
+    raise exception 'shop-cosmetics.sql is already applied and has the newer version of this function; run that file instead';
+  end if;
   if to_regclass('kv_private.checkins') is null then
     raise exception 'apply attendance-checkin-rpc.sql first';
   end if;

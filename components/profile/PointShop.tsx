@@ -1,22 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ShopItemId } from "@/app/api/profile/shop/route";
+import { NAV_USER_REFRESH_EVENT } from "@/components/layout/Navbar";
 import { CoinIcon } from "@/components/ui/icons";
+import { PitchLines } from "@/components/ui/PitchLines";
+import { Character, bodyPanel } from "@/components/ui/Character";
+import { MemberName, UserAvatar, TitleBadge } from "@/components/ui/UserAvatar";
+import { SectionTitle, StateBox, btnPrimary, btnSecondary, focusRing } from "@/components/ui/kv";
+import { AVATAR_KINDS, COSMETICS, FRAMES, NAMES, REMOVE_IDS, TITLES, cardStyle, characterOf, type AvatarKind, type AvatarLook, type CosmeticKind } from "@/lib/cosmetics";
 
-// Display data only; prices, availability and ownership come from GET /api/profile/shop.
-interface ShopItemDisplay {
-  id: ShopItemId;
-  nameEn: string;
-  nameKo: string;
-  descEn: string;
-  descKo: string;
-  preview: React.ReactNode;
-}
+type Look = Partial<Record<CosmeticKind, string | null>>;
 
+// Names and looks come from lib/cosmetics.ts; prices, availability and ownership from GET /api/profile/shop.
 interface CatalogItem {
   id: string;
-  type: "border" | "badge";
+  type: CosmeticKind;
   value: string;
   price: number;
 }
@@ -27,186 +25,123 @@ interface Catalog {
   salesEnabled: boolean;
 }
 
-interface ShopProfile {
-  avatar_border_color: string | null;
-  title_badge: string;
-  total_points: number;
-}
-
 interface PointShopProps {
   locale: "ko" | "en";
-  profile: ShopProfile;
+  nickname: string;
 }
 
 const labels = {
   en: {
-    title: "Point Shop",
-    subtitle: "Spend your points to stand out from the crowd",
-    pts: "pts",
-    buy: "Purchase",
-    equip: "Equip",
-    active: "Equipped",
-    owned: "Owned",
-    insufficient: "Not enough points",
-    salesPaused: "Sales paused",
+    buy: "Buy",
+    equip: "Use",
+    active: "In use",
+    free: "Free",
+    short: (n: number) => `${n.toLocaleString()} more needed`,
     working: "Processing…",
     loading: "Loading the shop…",
     loadError: "Couldn't load the shop.",
     retry: "Try again",
-    purchased: "Purchased and equipped.",
-    equipped: "Equipped.",
-    removed: "Border removed.",
-    pausedMsg: "New purchases are temporarily paused. Items you own can still be equipped.",
+    purchased: "Bought and applied.",
+    equipped: "Applied.",
+    removed: "Taken off.",
+    pausedMsg: "New purchases are temporarily paused. You can still use items you own.",
     insufficientMsg: "Not enough points for this item.",
     notOwnedMsg: "You don't own this item yet.",
     signInMsg: "Please sign in again.",
     errorMsg: "Something went wrong. Please try again.",
     legacyHint: "Not in your purchases — after switching, it has to be bought to use again.",
     yourPoints: "Your Points",
-    borderCategory: "Avatar Borders",
-    badgeCategory: "Title Badges",
-    remove: "Remove border",
+    picks: "Picks",
+    mine: "My items",
+    mineEmpty: "You have no items yet. Check in every day and pick your first one.",
+    all: (n: number) => `See all ${n}`,
+    moving: "Animated",
+    kinds: {
+      kit: { name: "Kits", where: "Shirt, shorts and socks. Four plain ones are free" },
+      hair: { name: "Hair", where: "Four styles are free" },
+      haircolor: { name: "Hair colour", where: "Goes with every hair style" },
+      face: { name: "Face", where: "Four faces are free" },
+      boots: { name: "Boots", where: "Shown with the whole body" },
+      prop: { name: "Extras", where: "One at a time" },
+      skin: { name: "Skin tone", where: "Always free" },
+      border: { name: "Frames", where: "Around your picture, everywhere on KickVista" },
+      card: { name: "Profile cards", where: "Behind your name on your posts and on My Page" },
+      name: { name: "Nickname colours", where: "On your posts and comments" },
+      badge: { name: "Titles", where: "Next to your nickname" },
+    },
+    previewTitle: "How others see you",
+    previewText: "Press an item to try it on. Posts and comments show the face; your whole character is here and on My Page.",
+    previewSample: "That second goal was all about the run off the ball.",
+    tryOn: (n: string) => `Try on ${n}`,
+    confirmBuy: (n: string, p: number) => `Buy ${n} for ${p.toLocaleString()} points?\nPoints are not refunded.`,
+    remove: "Take off",
   },
   ko: {
-    title: "포인트 상점",
-    subtitle: "포인트를 사용하여 커뮤니티에서 나를 표현하세요",
-    pts: "pts",
     buy: "구매",
-    equip: "장착",
-    active: "착용 중",
-    owned: "보유",
-    insufficient: "포인트 부족",
-    salesPaused: "판매 일시 중지",
+    equip: "사용하기",
+    active: "사용 중",
+    free: "무료",
+    short: (n: number) => `${n.toLocaleString()}P 더 필요`,
     working: "처리 중…",
     loading: "상점 정보를 불러오는 중…",
     loadError: "상점 정보를 불러오지 못했습니다.",
     retry: "다시 시도",
-    purchased: "구매하고 장착했습니다.",
-    equipped: "장착했습니다.",
-    removed: "테두리를 제거했습니다.",
-    pausedMsg: "신규 구매가 일시 중지되었습니다. 보유한 아이템은 계속 장착할 수 있습니다.",
+    purchased: "구매하고 바로 적용했습니다.",
+    equipped: "적용했습니다.",
+    removed: "적용을 해제했습니다.",
+    pausedMsg: "신규 구매가 일시 중지되었습니다. 가지고 있는 아이템은 계속 사용할 수 있습니다.",
     insufficientMsg: "포인트가 부족합니다.",
     notOwnedMsg: "아직 보유하지 않은 아이템입니다.",
     signInMsg: "다시 로그인해 주세요.",
     errorMsg: "처리하지 못했습니다. 다시 시도해 주세요.",
     legacyHint: "구매 기록이 없는 아이템이에요. 다른 아이템으로 바꾸면 다시 쓰려면 구매가 필요합니다.",
     yourPoints: "내 포인트",
-    borderCategory: "아바타 테두리",
-    badgeCategory: "칭호 뱃지",
-    remove: "테두리 제거",
+    picks: "추천",
+    mine: "내 아이템",
+    mineEmpty: "아직 가진 아이템이 없습니다. 매일 출석하고 첫 아이템을 골라 보세요.",
+    all: (n: number) => `${n}개 모두 보기`,
+    moving: "움직임",
+    kinds: {
+      kit: { name: "유니폼", where: "기본 네 가지는 무료입니다. 하의와 양말도 함께 바뀝니다" },
+      hair: { name: "머리 모양", where: "네 가지는 무료입니다" },
+      haircolor: { name: "머리색", where: "모든 머리 모양에 어울립니다" },
+      face: { name: "얼굴", where: "네 가지는 무료입니다" },
+      boots: { name: "축구화", where: "전신이 보이는 화면에 표시됩니다" },
+      prop: { name: "소품", where: "한 번에 하나씩 쓸 수 있습니다" },
+      skin: { name: "피부색", where: "언제나 무료입니다" },
+      border: { name: "프로필 프레임", where: "KickVista 어디서나 프로필 둘레에 표시됩니다" },
+      card: { name: "프로필 카드", where: "내가 쓴 글과 마이페이지의 배경이 됩니다" },
+      name: { name: "닉네임 색", where: "내가 쓴 글과 댓글에 표시됩니다" },
+      badge: { name: "칭호", where: "닉네임 옆에 표시됩니다" },
+    },
+    previewTitle: "다른 사람에게 보이는 내 모습",
+    previewText: "아이템을 누르면 미리 입어볼 수 있습니다. 글과 댓글에는 얼굴이, 여기와 마이페이지에는 전신이 보입니다.",
+    previewSample: "두 번째 골은 공 없는 움직임이 만든 골이었어요.",
+    tryOn: (n: string) => `${n} 입어보기`,
+    confirmBuy: (n: string, p: number) => `${n} 아이템을 ${p.toLocaleString()}포인트로 구매할까요?\n사용한 포인트는 돌려받을 수 없습니다.`,
+    remove: "적용 해제",
   },
 };
 
-// ─── Avatar preview helper ────────────────────────────────────────────────────
-
-function AvatarPreview({ color }: { color: string }) {
-  return (
-    <div
-      style={{
-        width: 40,
-        height: 40,
-        borderRadius: "50%",
-        backgroundColor: "var(--accent)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: 16,
-        fontWeight: 900,
-        color: "#fff",
-        boxShadow: `0 0 0 3px ${color}, 0 0 0 5px ${color}40`,
-      }}
-    >
-      K
-    </div>
-  );
-}
-
-// ─── Shop items ───────────────────────────────────────────────────────────────
-
-const SHOP_ITEMS: ShopItemDisplay[] = [
-  {
-    id: "silver_border",
-    nameEn: "Silver Border",
-    nameKo: "실버 테두리",
-    descEn: "Add a sleek silver ring around your avatar.",
-    descKo: "아바타에 세련된 실버 링을 추가합니다.",
-    preview: <AvatarPreview color="#64748b" />,
-  },
-  {
-    id: "gold_border",
-    nameEn: "Golden Border",
-    nameKo: "황금 테두리",
-    descEn: "Stand out with a premium gold ring around your avatar.",
-    descKo: "프리미엄 황금 링으로 눈에 띄세요.",
-    preview: <AvatarPreview color="#eab308" />,
-  },
-  {
-    id: "diamond_border",
-    nameEn: "Diamond Border",
-    nameKo: "다이아몬드 테두리",
-    descEn: "The rarest border — a brilliant blue diamond glow.",
-    descKo: "가장 희귀한 테두리 — 빛나는 블루 다이아몬드.",
-    preview: <AvatarPreview color="#0ea5e9" />,
-  },
-  {
-    id: "expert_badge",
-    nameEn: "Expert Badge",
-    nameKo: "전문가 뱃지",
-    descEn: "Display the 'Expert' title next to your nickname.",
-    descKo: "닉네임 옆에 '전문가' 칭호를 표시합니다.",
-    preview: (
-      <span
-        style={{
-          fontSize: 11,
-          fontWeight: 800,
-          background: "linear-gradient(135deg, #7c3aed, #34d399)",
-          color: "#fff",
-          padding: "3px 8px",
-          borderRadius: 999,
-        }}
-      >
-        Expert
-      </span>
-    ),
-  },
-  {
-    id: "champion_badge",
-    nameEn: "Champion Badge",
-    nameKo: "챔피언 뱃지",
-    descEn: "The ultimate title — show the community you're the best.",
-    descKo: "최고의 칭호 — 커뮤니티에서 당신이 최고임을 증명하세요.",
-    preview: (
-      <span
-        style={{
-          fontSize: 11,
-          fontWeight: 800,
-          background: "linear-gradient(135deg, #b45309, #eab308)",
-          color: "#fff",
-          padding: "3px 8px",
-          borderRadius: 999,
-        }}
-      >
-        Champion
-      </span>
-    ),
-  },
-];
-
-// ─── Main component ───────────────────────────────────────────────────────────
+const KINDS: CosmeticKind[] = [...AVATAR_KINDS, "border", "card", "name", "badge"];
+const isPart = (kind: CosmeticKind): kind is AvatarKind => (AVATAR_KINDS as readonly string[]).includes(kind);
+/** Props that are not on the head need the whole body to be seen. */
+const BODY_PROPS = ["ball", "armband", "trophy"];
+const moves = (kind: CosmeticKind, value: string) => !!(kind === "border" ? FRAMES[value]?.spin : kind === "name" && NAMES[value]?.move);
 
 type Message = { text: string; ok: boolean };
 
-export default function PointShop({ locale, profile }: PointShopProps) {
+export default function PointShop({ locale, nickname }: PointShopProps) {
   const t = labels[locale];
   const isKo = locale === "ko";
 
-  const [points, setPoints] = useState(profile.total_points);
-  const [equipped, setEquipped] = useState<{ border: string | null; badge: string | null }>({
-    border: profile.avatar_border_color,
-    badge: profile.title_badge,
-  });
+  const [points, setPoints] = useState<number | null>(null);
+  const [equipped, setEquipped] = useState<Look>({});
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
+  // Tried on in the preview only (nothing is bought or saved); undefined = what is really in use.
+  const [tryOn, setTryOn] = useState<Look>({});
+  const [view, setView] = useState<CosmeticKind | "picks" | "mine">("picks");
   const [busy, setBusy] = useState<string | null>(null);
   const busyRef = useRef(false); // blocks a second click before the re-render
   const [message, setMessage] = useState<Message | null>(null);
@@ -230,8 +165,9 @@ export default function PointShop({ locale, profile }: PointShopProps) {
     void load();
   }, [load]);
 
-  async function submit(itemId: ShopItemId, action: "buy" | "equip") {
+  async function submit(itemId: string, action: "buy" | "equip", confirmText?: string) {
     if (busyRef.current) return;
+    if (confirmText && !window.confirm(confirmText)) return;
     busyRef.current = true;
     setBusy(itemId);
     setMessage(null);
@@ -244,14 +180,13 @@ export default function PointShop({ locale, profile }: PointShopProps) {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setPoints(data.newPoints as number);
-        setEquipped((prev) => ({
-          border: data.item?.type === "border" ? (data.item.value as string | null) : prev.border,
-          badge: data.item?.type === "badge" ? (data.item.value as string) : prev.badge,
-        }));
-        if (action === "buy" && itemId !== "remove_border") {
+        setEquipped((prev) => ({ ...prev, [data.item.type as CosmeticKind]: data.item.value as string | null }));
+        if (action === "buy") {
           setCatalog((prev) => (prev && !prev.owned.includes(itemId) ? { ...prev, owned: [...prev.owned, itemId] } : prev));
         }
-        setMessage({ text: itemId === "remove_border" ? t.removed : action === "buy" ? t.purchased : t.equipped, ok: true });
+        setTryOn({});
+        window.dispatchEvent(new Event(NAV_USER_REFRESH_EVENT)); // header points and avatar
+        setMessage({ text: data.item.value === null ? t.removed : action === "buy" ? t.purchased : t.equipped, ok: true });
         return;
       }
       if (res.status === 503 && data.code === "shop_paused") {
@@ -277,139 +212,173 @@ export default function PointShop({ locale, profile }: PointShopProps) {
   }
 
   const byId = new Map((catalog?.items ?? []).map((i) => [i.id, i]));
-  const shown = SHOP_ITEMS.filter((i) => byId.has(i.id));
-  const borders = shown.filter((i) => byId.get(i.id)!.type === "border");
-  const badges = shown.filter((i) => byId.get(i.id)!.type === "badge");
+  // Catalogue order (cheapest first), only items this app can draw.
+  const shown = (catalog?.items ?? []).flatMap((c) => COSMETICS.filter((i) => i.id === c.id));
+  // Bought, or in use. Free parts nobody picked are not listed as "mine".
+  const isMine = (id: string) => catalog!.owned.includes(id) || equipped[byId.get(id)!.type] === byId.get(id)!.value;
+  // A member who never chose a kit or hair wears the free default, so that one shows as in use.
+  const inUse: Look = { ...equipped, ...characterOf(nickname, equipped as AvatarLook) };
+  const look = { ...inUse, ...Object.fromEntries(Object.entries(tryOn).filter(([, v]) => v !== undefined)) } as Look;
+  const plate = cardStyle(look.card);
 
-  function renderItem(item: ShopItemDisplay, wide: boolean) {
-    const c = byId.get(item.id)!;
-    const isEquipped = c.type === "border" ? equipped.border === c.value : equipped.badge === c.value;
-    const isOwned = catalog!.owned.includes(item.id);
-    const canAfford = points >= c.price;
-    const isBusy = busy === item.id;
-    const anyBusy = busy !== null;
-
-    let label: string;
-    let action: "buy" | "equip" | null = null;
-    if (isEquipped) label = `✓ ${t.active}`;
-    else if (isOwned) { label = t.equip; action = "equip"; }
-    else if (!catalog!.salesEnabled) label = t.salesPaused;
-    else if (!canAfford) label = t.insufficient;
-    else { label = t.buy; action = "buy"; }
-    if (isBusy) label = t.working;
-    const disabled = action === null || anyBusy;
-
+  function preview(kind: CosmeticKind, value: string) {
+    if (isPart(kind)) {
+      const view = kind === "kit" || kind === "boots" ? kind : kind === "prop" && BODY_PROPS.includes(value) ? "body" : "face";
+      return <Character name={nickname} look={{ ...look, ...(view === "face" && { prop: null }), [kind]: value }} view={view} className={view === "boots" ? "h-20" : "h-full py-2"} />;
+    }
+    if (kind === "border") return <UserAvatar name={nickname} avatar={look} border={value} size={60} />;
+    if (kind === "badge") return <span className="scale-150"><TitleBadge title={value} isKo={isKo} /></span>;
+    if (kind === "name") return <span className="max-w-full truncate px-3 text-xl font-extrabold tracking-tight"><MemberName name={nickname} look={value} /></span>;
     return (
-      <div
-        key={item.id}
-        className={`card p-4 flex flex-col gap-3 ${isEquipped ? "ring-2 ring-emerald-500" : ""}`}
-      >
-        <div className="flex items-center gap-3">
-          {wide ? <div style={{ minWidth: 60 }}>{item.preview}</div> : item.preview}
-          <div>
-            <div className="text-sm font-bold text-gray-900">{isKo ? item.nameKo : item.nameEn}</div>
-            <div className="text-xs text-amber-600 font-bold flex items-center gap-1.5 flex-wrap">
-              <span className="inline-flex items-center gap-1"><CoinIcon className="h-3.5 w-3.5" />{c.price.toLocaleString()} {t.pts}</span>
-              {isOwned && (
-                <span className="rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                  {t.owned}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-        <p className="text-xs text-gray-400 leading-relaxed">{isKo ? item.descKo : item.descEn}</p>
-        {isEquipped && !isOwned && <p className="text-[11px] text-gray-500 leading-relaxed">{t.legacyHint}</p>}
-        <button
-          onClick={action ? () => submit(item.id, action) : undefined}
-          disabled={disabled}
-          aria-busy={isBusy || undefined}
-          className={`w-full py-2 rounded-xl text-xs font-bold transition-colors ${
-            isEquipped
-              ? "bg-emerald-50 text-emerald-700 cursor-default"
-              : action === null
-              ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-              : anyBusy
-              ? "bg-gray-100 text-gray-400 cursor-not-allowed"
-              : action === "equip"
-              ? "bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
-              : "bg-amber-500 text-white hover:bg-amber-600 cursor-pointer"
-          }`}
-        >
-          {label}
-        </button>
-      </div>
+      <span className="flex max-w-full items-center gap-2 px-3 text-sm font-bold text-white">
+        <UserAvatar name={nickname} avatar={look} border={look.border} size={28} />
+        <span className="truncate">{nickname}</span>
+      </span>
     );
   }
 
-  return (
-    <div className="flex flex-col gap-6">
-      {/* Points display */}
-      <div className="card flex items-center gap-3 p-4">
-        <CoinIcon className="h-9 w-9 shrink-0" />
-        <div>
-          <div className="text-xs font-semibold text-gray-500">{t.yourPoints}</div>
-          <div className="text-2xl font-bold tracking-tight text-gray-900 tabular-nums">
-            {points.toLocaleString()} <span className="text-sm font-semibold">{t.pts}</span>
-          </div>
-        </div>
-      </div>
+  function renderItem(item: (typeof COSMETICS)[number]) {
+    const c = byId.get(item.id)!;
+    const name = isKo ? item.ko : item.en;
+    const isEquipped = inUse[c.type] === c.value;
+    const isOwned = c.price === 0 || catalog!.owned.includes(item.id);
+    const missing = c.price - (points ?? 0);
+    const isBusy = busy === item.id;
+    const isTried = look[c.type] === c.value;
 
-      {/* Sales paused notice */}
-      {loadState === "ready" && catalog && !catalog.salesEnabled && (
-        <p role="status" className="rounded-xl bg-gray-200/60 px-4 py-3 text-xs leading-relaxed text-gray-600">
-          {t.pausedMsg}
-        </p>
-      )}
+    let label: string | null;
+    let action: "buy" | "equip" | null = null;
+    if (isEquipped) label = t.active;
+    else if (isOwned) { label = t.equip; action = "equip"; }
+    else if (!catalog!.salesEnabled) label = null; // said once above the list
+    else if (missing > 0) label = t.short(missing);
+    else { label = t.buy; action = "buy"; }
 
-      {/* Message */}
-      {message && (
-        <div
-          role={message.ok ? "status" : "alert"}
-          className="rounded-lg px-4 py-3 text-sm font-semibold"
-          style={{
-            backgroundColor: message.ok ? "#ecfdf5" : "#fef2f2",
-            color: message.ok ? "#064E3B" : "var(--error)",
-            border: `1px solid ${message.ok ? "#a7f3d0" : "#fecaca"}`,
-          }}
+    return (
+      <li key={item.id} data-shop-item={item.id} className={`card flex min-w-0 flex-col overflow-hidden ${isTried ? "ring-2 ring-emerald-600" : ""}`}>
+        <button
+          type="button"
+          aria-pressed={isTried}
+          aria-label={t.tryOn(`${t.kinds[c.type].name} ${name}`)}
+          onClick={() => setTryOn((p) => ({ ...p, [c.type]: p[c.type] === c.value ? undefined : c.value }))}
+          style={c.type === "card" ? cardStyle(c.value) : undefined}
+          className={`relative flex h-28 items-center justify-center overflow-hidden rounded-t-2xl transition-colors ${c.type === "border" || isPart(c.type) ? "bg-gray-100 hover:bg-gray-200/70" : "border-b border-gray-100 bg-white hover:bg-gray-50"} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600`}
         >
-          {message.text}
-        </div>
-      )}
-
-      {loadState === "loading" && <p className="text-sm text-gray-400">{t.loading}</p>}
-      {loadState === "error" && (
-        <div className="flex items-center gap-3 text-sm text-red-600">
-          <span>{t.loadError}</span>
-          <button onClick={() => void load()} className="text-xs font-bold underline text-gray-600">{t.retry}</button>
-        </div>
-      )}
-
-      {loadState === "ready" && catalog && (
-        <>
-          {/* Border section */}
+          {preview(c.type, c.value)}
+          {moves(c.type, c.value) && <span className="absolute right-2 top-2 rounded-md bg-white px-1.5 py-1 text-[11px] font-semibold leading-none text-gray-600">{t.moving}</span>}
+        </button>
+        <div className="flex flex-1 flex-col gap-3 p-3.5">
           <div>
-            <h3 className="text-sm font-bold text-gray-900 mb-3">{t.borderCategory}</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{borders.map((item) => renderItem(item, false))}</div>
-            {/* Remove border: free, also while sales are paused */}
-            {equipped.border && (
-              <button
-                onClick={() => submit("remove_border", "equip")}
-                disabled={busy !== null}
-                className="mt-2 text-xs text-gray-400 hover:text-gray-600 underline disabled:cursor-not-allowed"
-              >
-                {busy === "remove_border" ? t.working : t.remove}
-              </button>
-            )}
+            <h3 className="text-sm font-bold text-gray-900">{name}</h3>
+            <p className="mt-1 flex items-center gap-1 text-sm font-semibold tabular-nums text-gray-700">{c.price === 0 ? t.free : <><CoinIcon />{c.price.toLocaleString()}</>}</p>
+            {isEquipped && !isOwned && <p className="mt-1.5 text-xs leading-relaxed text-gray-500">{t.legacyHint}</p>}
           </div>
+          {label !== null && (
+            <button
+              type="button"
+              onClick={action ? () => submit(item.id, action, action === "buy" ? t.confirmBuy(name, c.price) : undefined) : undefined}
+              disabled={action === null || busy !== null}
+              aria-busy={isBusy || undefined}
+              className={`mt-auto w-full ${action ? btnPrimary : `rounded-lg px-2 py-2 text-sm font-semibold ${isEquipped ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}`}
+            >
+              {isBusy ? t.working : label}
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  }
 
-          {/* Badge section */}
-          <div>
-            <h3 className="text-sm font-extrabold text-gray-700 mb-3">{t.badgeCategory}</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{badges.map((item) => renderItem(item, true))}</div>
+  const chips: { key: typeof view; label: string }[] = [
+    { key: "picks", label: t.picks },
+    ...KINDS.filter((k) => shown.some((i) => i.kind === k)).map((k) => ({ key: k, label: t.kinds[k].name })),
+    { key: "mine", label: t.mine },
+  ];
+  const sections = KINDS.map((kind) => {
+    const all = shown.filter((i) => i.kind === kind);
+    const items = view === "picks" ? (all.length > 4 ? all.filter((i) => i.pick) : all) : view === "mine" ? all.filter((i) => isMine(i.id)) : view === kind ? all : [];
+    return { kind, total: all.length, items };
+  }).filter((g) => g.items.length > 0);
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[22rem_minmax(0,1fr)] lg:gap-8">
+      {/* What is being sold is how you look to others. Phones: the card stays in view while the list scrolls. */}
+      <section aria-label={t.previewTitle} data-shop-preview={KINDS.map((k) => look[k] ?? "").join("|")} className="contents lg:sticky lg:top-24 lg:flex lg:flex-col lg:gap-4">
+        <p className="flex items-center justify-between gap-3 lg:order-last">
+          <span className="text-sm font-semibold text-gray-600">{t.yourPoints}</span>
+          <span data-shop-points={points ?? ""} className="flex items-center gap-1.5 font-score text-3xl font-bold leading-none tabular-nums text-gray-900"><CoinIcon className="h-5 w-5" />{points === null ? "—" : points.toLocaleString()}</span>
+        </p>
+        <div className="sticky top-[72px] z-10 lg:static">
+        <div className="scoreboard rounded-2xl px-4 py-4 lg:rounded-3xl lg:px-6 lg:py-7" style={plate}>
+          {!plate && <PitchLines className="text-white/[0.06]" />}
+          <div className="relative flex items-center gap-4 lg:flex-col lg:text-center">
+            <Character name={nickname} look={look} view="body" className={`${bodyPanel} h-36 lg:h-72`} />
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 lg:justify-center">
+              <UserAvatar name={nickname} avatar={look} border={look.border} size={40} />
+              <span className="max-w-full truncate text-xl font-extrabold tracking-tight lg:text-2xl"><MemberName name={nickname} look={look.name} onDark /></span>
+              <TitleBadge title={look.badge} isKo={isKo} />
+            </div>
           </div>
-        </>
-      )}
+        </div>
+        </div>
+        <div className="card hidden gap-3 p-4 lg:flex">
+          <UserAvatar name={nickname} avatar={look} border={look.border} size={36} />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="max-w-full truncate text-sm font-bold text-gray-900"><MemberName name={nickname} look={look.name} /></span>
+              <TitleBadge title={look.badge} isKo={isKo} />
+            </div>
+            <p className="mt-1 text-sm leading-relaxed text-gray-700">{t.previewSample}</p>
+          </div>
+        </div>
+        <p className="text-xs text-gray-500">{t.previewText}</p>
+      </section>
+
+      <div className="flex min-w-0 flex-col gap-6">
+        {loadState === "ready" && catalog && !catalog.salesEnabled && (
+          <p role="status" className="card px-4 py-3.5 text-sm leading-relaxed text-gray-700">{t.pausedMsg}</p>
+        )}
+        {message && (
+          <p role={message.ok ? "status" : "alert"} className={`rounded-2xl px-4 py-3.5 text-sm font-semibold ${message.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{message.text}</p>
+        )}
+        {loadState === "loading" && !catalog && <p role="status" className="card px-4 py-10 text-center text-sm text-gray-500">{t.loading}</p>}
+        {loadState === "error" && (
+          <StateBox kind="error" title={t.loadError} action={<button type="button" onClick={() => void load()} className={btnSecondary}>{t.retry}</button>} />
+        )}
+
+        {catalog && loadState !== "error" && (
+          <>
+            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0" style={{ scrollbarWidth: "none" }}>
+              {chips.map((c) => (
+                <button key={c.key} type="button" aria-pressed={view === c.key} onClick={() => setView(c.key)} data-shop-view={c.key}
+                  className={`tap shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${focusRing} ${
+                    view === c.key ? "bg-brand-navy text-white" : "bg-white text-gray-600 ring-1 ring-inset ring-gray-200 hover:text-gray-900 hover:ring-gray-300"}`}>{c.label}</button>
+              ))}
+            </div>
+            {view === "mine" && sections.length === 0 && <StateBox kind="empty" title={t.mineEmpty} />}
+            {sections.map(({ kind, total, items }) => {
+              const removeId = REMOVE_IDS[kind];
+              const wearing = removeId && !!equipped[kind] && (kind !== "badge" || equipped.badge! in TITLES);
+              return (
+                <section key={kind} aria-labelledby={`shop-${kind}`}>
+                  <SectionTitle id={`shop-${kind}`} action={
+                    view === "picks" && items.length < total ? (
+                      <button type="button" onClick={() => setView(kind)} className={`tap shrink-0 rounded text-xs font-semibold text-emerald-700 hover:text-emerald-800 ${focusRing}`}>{t.all(total)}</button>
+                    ) : view !== "picks" && wearing && (
+                      // Free, also while sales are paused
+                      <button type="button" onClick={() => submit(removeId!, "equip")} disabled={busy !== null} className={`tap shrink-0 rounded text-xs font-semibold text-gray-600 hover:text-gray-900 disabled:cursor-not-allowed ${focusRing}`}>
+                        {busy === removeId ? t.working : t.remove}
+                      </button>
+                    )
+                  }>{t.kinds[kind].name}</SectionTitle>
+                  <p className="-mt-2 mb-3 text-[13px] text-gray-500">{t.kinds[kind].where}</p>
+                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">{items.map(renderItem)}</ul>
+                </section>
+              );
+            })}
+          </>
+        )}
+      </div>
     </div>
   );
 }

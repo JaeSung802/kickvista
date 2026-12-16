@@ -9,14 +9,15 @@ import { CoinIcon } from "@/components/ui/icons";
 import SettlementModal from "@/components/notifications/SettlementModal";
 import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 import { BrandMark } from "@/components/ui/BrandMark";
+import type { AvatarLook } from "@/lib/cosmetics";
 
 export type NavUser = {
   nickname: string;
   points: number | null;
-  rankBadge: string;
-  avatarUrl?: string;
   avatarBorderColor?: string;
   titleBadge?: string;
+  nameStyle?: string;
+  avatar?: AvatarLook;
   /** UI hint only (e.g. the notice page's write button); writes are checked on the server. */
   isAdmin?: boolean;
 };
@@ -279,7 +280,7 @@ export default function Navbar({ locale, dict }: NavbarProps) {
             {/* Coin badge — visible when logged in */}
             {user && (
               <a
-                href={`/${locale}/settings#point-shop`}
+                href={`/${locale}/shop`}
                 className="hidden sm:inline-flex items-center gap-1 rounded-full px-2.5 py-1 no-underline hover:opacity-80 transition-opacity"
                 style={{
                   backgroundColor: "#fffbeb",

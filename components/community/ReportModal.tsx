@@ -127,10 +127,10 @@ export default function ReportModal({ type, targetId, locale, isLoggedIn, loginH
         title={isKo ? "신고" : "Report"}
         data-report-button={type}
         className={trigger === "button"
-          ? `inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-4 py-2 text-[13px] font-semibold text-gray-600 transition-colors hover:border-red-200 hover:text-red-600 ${focusRing}`
-          : `inline-flex items-center gap-1 rounded text-xs text-gray-400 transition-colors hover:text-red-600 ${focusRing}`}
+          ? `inline-flex items-center gap-1.5 rounded-full border border-gray-200 bg-white px-4 py-2 text-[13px] font-semibold text-gray-600 transition-colors hover:border-red-200 hover:text-red-600 ${focusRing}`
+          : `tap inline-flex items-center gap-1 rounded text-xs font-semibold text-gray-500 transition-colors hover:text-red-600 ${focusRing}`}
       >
-        <span aria-hidden="true">⚑</span>{isKo ? "신고" : "Report"}
+        {isKo ? "신고" : "Report"}
       </button>
 
       {open && (

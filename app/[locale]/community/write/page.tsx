@@ -46,7 +46,6 @@ export default async function WritePostPage({
   const role    = roleR.status    === "fulfilled" ? roleR.value    : null;
 
   const nickname = profile?.nickname ?? user?.email?.split("@")[0] ?? "fan";
-  const badge    = "🥉"; // default badge; real rank system can enrich later
   const adminUser = checkIsAdmin(role);
 
   const backHref = `/${loc}/community`; // team boards are retired (no club filter); writing always returns to the community
@@ -71,7 +70,7 @@ export default async function WritePostPage({
           <WritePostForm
             locale={loc}
             userNickname={nickname}
-            userBadge={badge}
+            userBorder={profile?.avatar_border_color} userAvatar={profile?.avatar}
             teamSlug={teamSlug}
             leagueSlug={leagueSlug}
             backHref={undefined}

@@ -11,10 +11,8 @@ interface AttendanceWidgetProps {
   /** trusted streak (kv_my_checkin_status); null = could not be read */
   currentStreak: number | null;
   totalPoints: number;
-  rankTier: "bronze" | "silver" | "gold" | "platinum" | "legend";
   rankLabel: string;
   rankColor: string;
-  rankBadge: string;
   /** trusted "checked in today"; null = could not be read */
   hasCheckedInToday: boolean | null;
   onCheckIn?: () => void;
@@ -24,6 +22,8 @@ interface AttendanceWidgetProps {
   resumeNotice?: boolean;
   locale: "ko" | "en";
   progressToNextRank: number; // 0–100
+  /** false = only the check-in itself (my page shows points, rank and streak in its header) */
+  showStats?: boolean;
 }
 
 const t = {
@@ -92,7 +92,8 @@ export default function AttendanceWidget({
   currentStreak,
   totalPoints,
   rankLabel,
-  rankBadge,
+  rankColor,
+  showStats = true,
   hasCheckedInToday,
   onCheckIn,
   checkInPaused = false,
@@ -200,16 +201,19 @@ export default function AttendanceWidget({
       <div className="p-5 flex flex-col gap-4">
         {/* Header */}
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-bold text-gray-900">{tx.attendance}</h3>
-          {/* Rank badge */}
-          <div
-            className="flex items-center gap-1.5 rounded-full px-2.5 py-1 bg-gray-100"
-          >
-            <span className="text-sm">{rankBadge}</span>
-            <span className="text-xs font-bold text-gray-700">{rankLabel}</span>
-          </div>
+          <h2 className="text-[17px] font-bold tracking-tight text-gray-900">{tx.attendance}</h2>
+          {showStats ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-700">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: rankColor }} />{rankLabel}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-sm font-bold tabular-nums text-gray-900">
+              <FlameIcon className="h-4 w-4 text-orange-500" /><span className="sr-only">{tx.streak} </span>{streak ?? "—"}{streak !== null && <span className="font-medium text-gray-500">{tx.days}</span>}
+            </span>
+          )}
         </div>
 
+        {showStats && <>
         {/* Stats row */}
         <div className="flex items-center justify-between">
           {/* Points */}
@@ -217,7 +221,7 @@ export default function AttendanceWidget({
             <span className="text-xl font-black text-emerald-600 tabular-nums">
               {shownPoints.toLocaleString()}
             </span>
-            <span className="text-xs text-gray-400">{tx.points}</span>
+            <span className="text-xs text-gray-500">{tx.points}</span>
           </div>
 
           <div className="w-px h-9 bg-gray-200" />
@@ -231,7 +235,7 @@ export default function AttendanceWidget({
                 <span className="inline-flex items-center gap-1"><FlameIcon className="h-4 w-4 text-orange-500" />{streak}</span>
               )}
             </span>
-            <span className="text-xs text-gray-400">{tx.streak}</span>
+            <span className="text-xs text-gray-500">{tx.streak}</span>
           </div>
 
           <div className="w-px h-9 bg-gray-200" />
@@ -239,15 +243,15 @@ export default function AttendanceWidget({
           {/* Total days */}
           <div className="flex flex-col items-center gap-0.5">
             <span className="text-xl font-black text-gray-800 tabular-nums">{totalDays ?? "—"}</span>
-            <span className="text-xs text-gray-400">{tx.days}</span>
+            <span className="text-xs text-gray-500">{tx.days}</span>
           </div>
         </div>
 
         {/* Progress bar */}
         <div>
           <div className="flex items-center justify-between mb-1.5">
-            <span className="text-xs text-gray-400">{tx.nextRank}</span>
-            <span className="text-xs text-gray-400">{progressToNextRank}%</span>
+            <span className="text-xs text-gray-500">{tx.nextRank}</span>
+            <span className="text-xs text-gray-500">{progressToNextRank}%</span>
           </div>
           <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
             <div
@@ -256,6 +260,8 @@ export default function AttendanceWidget({
             />
           </div>
         </div>
+
+        </>}
 
         {statusUnknown && (
           <div role="status" className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -283,13 +289,13 @@ export default function AttendanceWidget({
         <button
           onClick={canCheckIn ? handleCheckIn : undefined}
           disabled={!canCheckIn}
-          className={`w-full py-3 rounded-lg text-sm font-bold transition-opacity ${
+          className={`w-full py-3 rounded-xl text-sm font-bold transition-colors ${
             !canCheckIn
-              ? "bg-gray-100 text-gray-400 cursor-default"
+              ? "bg-gray-100 text-gray-500 cursor-default"
               : "bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
           }`}
         >
-          {checkedIn === true ? `✓ ${tx.checkedIn}` : isPaused ? tx.paused : busy === "checkin" ? tx.working : tx.checkIn}
+          {checkedIn === true ? tx.checkedIn : isPaused ? tx.paused : busy === "checkin" ? tx.working : tx.checkIn}
         </button>
         {isPaused && checkedIn !== true && (
           <p role="status" className="text-xs text-gray-500 text-center -mt-2">

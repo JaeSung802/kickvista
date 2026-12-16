@@ -9,6 +9,7 @@ import { TRANSFER_LEAGUES, checkTeam, loadScopeLists, slugLeague, teamParam, tra
 import TransferResults, { ResultsSkeleton, scopeLabel, scopeLabelPending, teamName } from "@/components/transfers/TransferResults";
 import TransferFilters from "@/components/transfers/TransferFilters";
 import { PitchLines } from "@/components/ui/PitchLines";
+import { btnPrimary, btnSecondary, inputCls, selectCls } from "@/components/ui/kv";
 
 // Transfer Center: recorded transfers from API-Football for the teams taking part in the current season of
 // five leagues (team lists from the provider's /teams). Indexed; filtered URLs canonicalize to /transfers.
@@ -86,7 +87,7 @@ function Chip({ href, active, children, data, dark }: { href: string; active: bo
 // ─── parts that read the team lists (each inside its own Suspense boundary) ───────
 
 type ListsProps = { loc: Locale; p: TransferParams; lists: Promise<ScopeLists>; available: boolean };
-const SELECT_CLASS = "w-full rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-sm font-normal text-gray-800 focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200";
+const SELECT_CLASS = `${selectCls} w-full`;
 const leagueNameOf = (l: (typeof TRANSFER_LEAGUES)[number], isKo: boolean) => (isKo ? LEAGUE_BY_SLUG[l].nameKo : LEAGUE_BY_SLUG[l].name);
 const selectedOf = async ({ p, lists, available }: ListsProps) => (available ? checkTeam(await lists, p.team).selected : null);
 /** Phones: one line with what the collapsed panel currently holds. */
@@ -158,7 +159,7 @@ export default async function TransfersPage({ params, searchParams }: {
   // While the lists load the select is disabled; the URL team travels in a hidden field so a search sent meanwhile keeps it.
   const teamSelectPending = (
     <>
-      <select name="team" disabled aria-busy="true" className={`${SELECT_CLASS} disabled:bg-gray-50 disabled:text-gray-400`} data-transfers-team-loading="">
+      <select name="team" disabled aria-busy="true" className={`${SELECT_CLASS}`} data-transfers-team-loading="">
         <option value="">{tx.teamsLoading}</option>
       </select>
       {p.team && <input type="hidden" name="team" value={p.team} />}
@@ -199,12 +200,12 @@ export default async function TransfersPage({ params, searchParams }: {
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-gray-600">
               {tx.search}
               <input type="search" name="q" defaultValue={p.q} maxLength={Q_MAX} placeholder={tx.searchPh} autoComplete="off"
-                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-normal text-gray-800 focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200" />
+                className={`${inputCls} font-normal`} />
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 sm:flex-none">{tx.apply}</button>
+              <button type="submit" className={`${btnPrimary} flex-1 sm:flex-none`}>{tx.apply}</button>
               <a href={transfersHref(loc, { league: p.league, team: null, period: DEFAULTS.period, type: DEFAULTS.type, sort: DEFAULTS.sort, q: "", page: 1 })}
-                className="flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2 text-center text-sm font-semibold text-gray-600 hover:text-gray-900 sm:flex-none" data-transfers-reset="">{tx.reset}</a>
+                className={`${btnSecondary} flex-1 sm:flex-none`} data-transfers-reset="">{tx.reset}</a>
             </div>
           </form>
           {filterRows.map((row) => <div key={row.label}>{renderRow(row)}</div>)}

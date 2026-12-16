@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { buyOrEquip, equip, getCatalog } from "@/lib/shop";
+import { COSMETICS, REMOVE_IDS } from "@/lib/cosmetics";
 
-// Item ids offered by the shop UI. Prices and values live in the server-side
-// catalog (kv_private.shop_items, supabase/shop-rpc.sql); the client sends only an id.
-export const SHOP_ITEM_IDS = ["silver_border", "gold_border", "diamond_border", "expert_badge", "champion_badge"] as const;
-
-export type ShopItemId = (typeof SHOP_ITEM_IDS)[number] | "remove_border";
+// Prices and values live in the server-side catalog (kv_private.shop_items); the client sends only an id.
+const ITEM_IDS = new Set<unknown>(COSMETICS.map((c) => c.id));
+const TAKE_OFF_IDS = new Set<unknown>(Object.values(REMOVE_IDS));
 
 /**
  * GET /api/profile/shop
@@ -40,11 +39,11 @@ export async function GET() {
 
 /**
  * POST /api/profile/shop
- * Body: { itemId: ShopItemId, action?: "buy" | "equip" }
+ * Body: { itemId: string, action?: "buy" | "equip" }
  *
  * "buy" (default): kv_shop_purchase(); an already owned item is applied
  * without a charge. "equip": kv_shop_equip() only — applies an owned item,
- * also while sales are paused. "remove_border" always equips.
+ * also while sales are paused. The remove_* ids (take an item off) always equip.
  */
 export async function POST(req: NextRequest) {
   if (
@@ -67,7 +66,7 @@ export async function POST(req: NextRequest) {
     const body = (await req.json().catch(() => null)) as { itemId?: unknown; action?: unknown } | null;
     const itemId = body?.itemId;
     const action = body?.action ?? "buy";
-    if (itemId !== "remove_border" && !(SHOP_ITEM_IDS as readonly unknown[]).includes(itemId)) {
+    if (!ITEM_IDS.has(itemId) && !TAKE_OFF_IDS.has(itemId)) {
       return NextResponse.json({ error: "Invalid item" }, { status: 400 });
     }
     if (action !== "buy" && action !== "equip") {
@@ -75,7 +74,7 @@ export async function POST(req: NextRequest) {
     }
 
     const result =
-      itemId === "remove_border" || action === "equip"
+      TAKE_OFF_IDS.has(itemId) || action === "equip"
         ? await equip(itemId as string)
         : await buyOrEquip(itemId as string);
 

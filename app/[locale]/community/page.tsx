@@ -11,8 +11,10 @@ import PostCard from "@/components/community/PostCard";
 import { isNewsBotPost } from "@/lib/community/newsbot";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import HomeRetryButton from "@/components/home/HomeRetryButton";
-import { ChevronRightIcon, PencilIcon } from "@/components/ui/icons";
-import { listPosts, type ListPostsResult } from "@/lib/community/actions";
+import { ChevronRightIcon, CommentIcon, PencilIcon, PinIcon, ThumbUpIcon } from "@/components/ui/icons";
+import { PageContainer, SectionTitle, btnPrimary, focusRing } from "@/components/ui/kv";
+import { TEAM_REGISTRY, getTeamLogoUrl } from "@/lib/football/teamRegistry";
+import { listPosts, type ListPostsResult, type PostListItem } from "@/lib/community/actions";
 import { listHotPosts } from "@/lib/community/hotPosts";
 import type { Metadata } from "next";
 import { timeAgo } from "@/lib/community/time-ago";
@@ -103,21 +105,9 @@ function pageWindow(current: number, last: number): (number | "gap")[] {
 // ─── Team boards ──────────────────────────────────────────────────────────────
 
 const TEAM_BOARDS = [
-  { slug: "arsenal",           nameEn: "Arsenal",           nameKo: "아스널" },
-  { slug: "man-city",          nameEn: "Man City",          nameKo: "맨체스터 시티" },
-  { slug: "liverpool",         nameEn: "Liverpool",         nameKo: "리버풀" },
-  { slug: "chelsea",           nameEn: "Chelsea",           nameKo: "첼시" },
-  { slug: "man-united",        nameEn: "Man United",        nameKo: "맨체스터 유나이티드" },
-  { slug: "tottenham",         nameEn: "Tottenham",         nameKo: "토트넘" },
-  { slug: "real-madrid",       nameEn: "Real Madrid",       nameKo: "레알 마드리드" },
-  { slug: "barcelona",         nameEn: "Barcelona",         nameKo: "바르셀로나" },
-  { slug: "atletico-madrid",   nameEn: "Atletico Madrid",   nameKo: "아틀레티코 마드리드" },
-  { slug: "bayern-munich",     nameEn: "Bayern Munich",     nameKo: "바이에른 뮌헨" },
-  { slug: "dortmund",          nameEn: "Dortmund",          nameKo: "보루시아 도르트문트" },
-  { slug: "inter-milan",       nameEn: "Inter Milan",       nameKo: "인터 밀란" },
-  { slug: "ac-milan",          nameEn: "AC Milan",          nameKo: "AC 밀란" },
-  { slug: "juventus",          nameEn: "Juventus",          nameKo: "유벤투스" },
-];
+  "arsenal", "man-city", "liverpool", "chelsea", "man-united", "tottenham", "real-madrid",
+  "barcelona", "atletico-madrid", "bayern-munich", "dortmund", "inter-milan", "ac-milan", "juventus",
+].flatMap((slug) => TEAM_REGISTRY[slug] ?? []);
 
 // ─── Labels ───────────────────────────────────────────────────────────────────
 
@@ -125,18 +115,15 @@ const labels = {
   en: {
     pageTitle: "Community",
     pageSubtitle: "Discuss football with fans around the world",
-    writePost: "Write Post",
+    writePost: "Write",
     allCategories: "All",
     sortHot: "Hot",
     sortLatest: "Latest",
     sortTrending: "Trending",
-    pinned: "PINNED",
-    hot: "HOT",
     trending: "Trending",
     teamBoards: "Teams",
     noticeBoardLabel: "Notice Board",
     noticeBoardDesc: "Official announcements",
-    noticeViewAll: "View all notices →",
     rules: "Community Rules",
     rulesItems: [
       "Be respectful to all members",
@@ -145,10 +132,9 @@ const labels = {
       "No hate speech or discrimination",
       "Cite sources for news claims",
     ],
-    loginCta: "Sign In to Post",
-    noAuth: "Join the community — post, comment, and vote on the best football discussions.",
+    loginCta: "Sign in to post",
     allBoards: "All teams",
-    noPosts: "No posts yet — be the first!",
+    noPosts: "No posts yet. Write the first one.",
     allPosts: "All Posts",
     pinnedTitle: "Pinned",
     loadFailed: "Couldn't load posts",
@@ -168,13 +154,10 @@ const labels = {
     sortHot: "인기",
     sortLatest: "최신",
     sortTrending: "트렌딩",
-    pinned: "고정",
-    hot: "인기",
     trending: "트렌딩",
     teamBoards: "팀",
     noticeBoardLabel: "공지사항",
     noticeBoardDesc: "운영팀 공식 공지",
-    noticeViewAll: "공지 전체보기 →",
     rules: "커뮤니티 규칙",
     rulesItems: [
       "모든 회원을 존중해주세요",
@@ -183,10 +166,9 @@ const labels = {
       "혐오 발언 및 차별 금지",
       "뉴스 주장 시 출처 명시",
     ],
-    loginCta: "로그인하여 글쓰기",
-    noAuth: "커뮤니티에 참여하여 게시글을 작성하고 댓글을 달고 최고의 축구 토론에 투표하세요.",
+    loginCta: "로그인하고 글쓰기",
     allBoards: "전체 팀 보기",
-    noPosts: "아직 게시글이 없습니다 — 첫 번째로 작성해보세요!",
+    noPosts: "아직 게시글이 없습니다. 첫 글을 남겨보세요.",
     allPosts: "모든 게시글",
     pinnedTitle: "고정 게시글",
     loadFailed: "게시글을 불러오지 못했습니다",
@@ -202,26 +184,25 @@ const labels = {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function SectionHeader({ title, count }: { title: string; count?: number }) {
-  return (
-    <div className="flex items-center gap-2.5 mb-2">
-      <h2 className="text-sm font-bold text-gray-900">
-        {title}
-        {count !== undefined && (
-          <span className="text-gray-400 text-xs font-normal ml-1.5">({count})</span>
-        )}
-      </h2>
-    </div>
-  );
-}
+const moreLink = "tap inline-flex shrink-0 items-center gap-0.5 rounded text-xs font-semibold text-gray-500 hover:text-gray-900";
 
-function SidebarCard({ children, title }: { children: React.ReactNode; title: string }) {
+function PostRows({ posts, loc, adSlot }: { posts: PostListItem[]; loc: Locale; adSlot?: string }) {
+  const isKo = loc === "ko";
   return (
-    <div className="card overflow-hidden">
-      <div className="px-4 pt-4 pb-1">
-        <h3 className="text-[13px] font-bold text-gray-900">{title}</h3>
-      </div>
-      {children}
+    <div className="card divide-y divide-gray-100 overflow-hidden">
+      {posts.map((post, idx) => (
+        <Fragment key={post.id}>
+          <PostCard
+            post={post}
+            href={`/${loc}/community/post/${post.id}`}
+            timeAgo={timeAgo(post.createdAt, isKo)}
+            category={CATEGORY_META[post.category] ?? CATEGORY_META["general"]}
+            aiSummary={isNewsBotPost(post)}
+            isKo={isKo}
+          />
+          {adSlot && (idx === 3 || idx === 7) && posts.length > idx + 1 && <AdBanner slot={adSlot} className="px-4 sm:px-5" />}
+        </Fragment>
+      ))}
     </div>
   );
 }
@@ -305,54 +286,32 @@ export default async function CommunityPage({
 
   return (
     <main className="bg-gray-100 min-h-screen">
-      {/* ── Page hero ─────────────────────────────────────────────── */}
-      <div className="pt-8 pb-2">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-extrabold tracking-tight text-gray-900 mb-1">{tx.pageTitle}</h1>
-              <p className="text-sm text-gray-500">{tx.pageSubtitle}</p>
-            </div>
-            {isLoggedIn ? (
-              <a
-                href={`/${loc}/community/write`}
-                className="inline-flex w-full items-center justify-center gap-1.5 px-5 py-2.5 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 transition-colors sm:w-auto"
-              >
-                <PencilIcon />{tx.writePost}
-              </a>
-            ) : (
-              <a
-                href={`/${loc}/auth/login`}
-                className="inline-flex w-full items-center justify-center gap-1.5 px-5 py-2.5 bg-white text-gray-900 text-sm font-bold rounded-xl ring-1 ring-gray-200 hover:bg-gray-50 transition-colors sm:w-auto"
-              >
-                <PencilIcon />{tx.loginCta}
-              </a>
-            )}
+      <PageContainer className="pb-16">
+        <div className="flex items-center justify-between gap-4 pb-5 pt-6 sm:pt-8">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-extrabold tracking-tight text-gray-900">{tx.pageTitle}</h1>
+            <p className="mt-1 text-sm text-gray-500">{tx.pageSubtitle}</p>
           </div>
+          <a href={isLoggedIn ? `/${loc}/community/write` : `/${loc}/auth/login`} className={`${btnPrimary} h-11 shrink-0 rounded-xl`}>
+            <PencilIcon />{isLoggedIn ? tx.writePost : tx.loginCta}
+          </a>
         </div>
-      </div>
 
-      {/* ── Top ad ──────────────────────────────────────────────────── */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-        <AdBanner slot={BANNER_SLOT} />
-      </div>
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
           {/* ── Main content (2/3) ─────────────────────────────────── */}
-          <div className="lg:col-span-2 flex flex-col gap-6">
+          <div className="flex min-w-0 flex-col gap-6 lg:col-span-2">
 
             {/* Toolbar: categories (scroll sideways on mobile) + heading/count + sort */}
             <div className="flex flex-col gap-3" data-community-toolbar="">
-              <nav aria-label={isKo ? "카테고리" : "Categories"} className="flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+              <nav aria-label={isKo ? "카테고리" : "Categories"} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" style={{ scrollbarWidth: "none" }}>
                 <a
                   href={listHref(loc, { category: null, sort: activeSort, page: 1 })}
                   aria-current={!activeCategory ? "page" : undefined}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-semibold border transition-colors ${
+                  className={`tap shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${
                     !activeCategory
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:text-gray-900"
+                      ? "bg-brand-navy text-white"
+                      : "bg-white text-gray-600 ring-1 ring-inset ring-gray-200 hover:text-gray-900 hover:ring-gray-300"
                   }`}
                 >
                   {tx.allCategories}
@@ -365,10 +324,10 @@ export default async function CommunityPage({
                       key={cat}
                       href={listHref(loc, { category: cat, sort: activeSort, page: 1 })}
                       aria-current={isActive ? "page" : undefined}
-                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-[13px] font-semibold border transition-colors ${
+                      className={`tap shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${
                         isActive
-                          ? "bg-emerald-600 text-white border-emerald-600"
-                          : "bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:text-gray-900"
+                          ? "bg-brand-navy text-white"
+                          : "bg-white text-gray-600 ring-1 ring-inset ring-gray-200 hover:text-gray-900 hover:ring-gray-300"
                       }`}
                     >
                       {isKo ? meta.labelKo : meta.labelEn}
@@ -382,7 +341,7 @@ export default async function CommunityPage({
                   {activeCategory
                     ? (isKo ? (CATEGORY_META[activeCategory] ?? CATEGORY_META["general"]).labelKo : (CATEGORY_META[activeCategory] ?? CATEGORY_META["general"]).labelEn)
                     : tx.allPosts}
-                  {!loadFailed && <span className="ml-1.5 text-xs font-normal text-gray-400">({postCount})</span>}
+                  {!loadFailed && <span className="ml-1.5 text-xs font-medium tabular-nums text-gray-500">{postCount.toLocaleString()}</span>}
                 </h2>
                 <div role="group" aria-label={tx.sortLabel} className="flex shrink-0 rounded-xl bg-gray-200/70 p-0.5" data-community-sort={activeSort}>
                   {sortOptions.map((opt) => {
@@ -392,7 +351,7 @@ export default async function CommunityPage({
                         key={opt.key}
                         href={listHref(loc, { category: activeCategory, sort: opt.key, page: 1 })}
                         aria-current={isActive ? "page" : undefined}
-                        className={`whitespace-nowrap rounded-[10px] px-3 py-1 text-xs font-semibold transition-colors ${
+                        className={`whitespace-nowrap rounded-[10px] px-3 py-1.5 text-xs font-semibold transition-colors ${
                           isActive ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-900"
                         }`}
                       >
@@ -407,31 +366,19 @@ export default async function CommunityPage({
             {/* Pinned posts — page 1 only, loaded separately from the paged list */}
             {pinnedPosts.length > 0 && (
               <section data-community-pinned={pinnedPosts.length}>
-                <SectionHeader title={tx.pinnedTitle} />
-                <div className="card overflow-hidden divide-y divide-gray-100">
-                  {pinnedPosts.map((post) => (
-                    <Fragment key={post.id}>
-                      <PostCard
-                        href={`/${loc}/community/post/${post.id}`}
-                        title={post.title}
-                        preview={post.preview}
-                        timeAgo={timeAgo(post.createdAt, isKo)}
-                        category={CATEGORY_META[post.category] ?? CATEGORY_META["general"]}
-                        isPinned={post.isPinned}
-                        isHot={post.isHot}
-                        authorName={post.authorName}
-                        authorBadge={post.authorBadge}
-                        rankColor={post.rankColor}
-                        upvotes={post.likeCount}
-                        comments={post.commentCount}
-                        views={post.viewCount}
-                        isKo={isKo}
-                        imageUrl={post.imageUrl}
-                        aiSummary={isNewsBotPost(post)}
-                      />
-                    </Fragment>
+                <h2 className="sr-only">{tx.pinnedTitle}</h2>
+                <ul className="card divide-y divide-gray-100 overflow-hidden">
+                  {pinnedPosts.map((p) => (
+                    <li key={p.id}>
+                      <a href={`/${loc}/community/post/${p.id}`} className="flex min-h-11 items-center gap-2.5 px-4 py-2.5 text-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 sm:px-5">
+                        <PinIcon className="h-3.5 w-3.5 shrink-0 text-emerald-600" /><span className="sr-only">{isKo ? "고정" : "Pinned"}</span>
+                        <span className="min-w-0 flex-1 truncate font-semibold text-gray-900">{p.title}</span>
+                        {isNewsBotPost(p) && <span data-ai-summary="" className="shrink-0 text-xs font-semibold text-indigo-700">{isKo ? "AI 요약" : "AI summary"}</span>}
+                        <span className="shrink-0 text-xs text-gray-500">{timeAgo(p.createdAt, isKo)}</span>
+                      </a>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </section>
             )}
             {/* Pinned query failed: the list below then includes the pinned posts (nothing is hidden) */}
@@ -465,33 +412,7 @@ export default async function CommunityPage({
                   )}
                 </div>
               ) : (
-                <div className="card overflow-hidden divide-y divide-gray-100">
-                  {regularPosts.map((post, idx) => (
-                    <Fragment key={post.id}>
-                      <PostCard
-                        href={`/${loc}/community/post/${post.id}`}
-                        title={post.title}
-                        preview={post.preview}
-                        timeAgo={timeAgo(post.createdAt, isKo)}
-                        category={CATEGORY_META[post.category] ?? CATEGORY_META["general"]}
-                        isPinned={post.isPinned}
-                        isHot={post.isHot}
-                        authorName={post.authorName}
-                        authorBadge={post.authorBadge}
-                        rankColor={post.rankColor}
-                        upvotes={post.likeCount}
-                        comments={post.commentCount}
-                        views={post.viewCount}
-                        isKo={isKo}
-                        imageUrl={post.imageUrl}
-                        aiSummary={isNewsBotPost(post)}
-                      />
-                      {(idx === 3 || idx === 7) && regularPosts.length > idx + 1 && (
-                        <AdBanner slot={BANNER_SLOT} className="px-4 sm:px-5" />
-                      )}
-                    </Fragment>
-                  ))}
-                </div>
+                <PostRows posts={regularPosts} loc={loc} adSlot={BANNER_SLOT} />
               )}
             </section>
 
@@ -542,116 +463,74 @@ export default async function CommunityPage({
           </div>
 
           {/* ── Sidebar (1/3) ─────────────────────────────────────── */}
-          <div className="flex flex-col gap-4">
-
-            {/* Notice Board shortcut */}
-            <a
-              href={`/${loc}/notice`}
-              className="card flex items-center gap-3 px-4 py-3.5 hover:bg-gray-50 transition-colors no-underline"
-            >
-              <div className="flex-1 min-w-0">
-                <div className="text-sm font-bold text-gray-900">{tx.noticeBoardLabel}</div>
-                <div className="text-xs text-gray-500 mt-0.5">{tx.noticeBoardDesc}</div>
-              </div>
-              <span className="flex items-center gap-0.5 text-xs font-medium text-gray-500 shrink-0">{isKo ? "보기" : "View"}<ChevronRightIcon /></span>
+          <div className="flex min-w-0 flex-col gap-6">
+            <a href={`/${loc}/notice`} className={`card flex items-center gap-3 px-4 py-4 no-underline transition-colors hover:bg-gray-50 ${focusRing}`}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-gray-900">{tx.noticeBoardLabel}</span>
+                <span className="mt-0.5 block text-xs text-gray-500">{tx.noticeBoardDesc}</span>
+              </span>
+              <ChevronRightIcon className="h-4 w-4 text-gray-400" />
             </a>
 
-            {/* Trending */}
             {trendingFailed && !loadFailed && (
-              <SidebarCard title={tx.trending}>
-                <p data-posts-state="error" className="px-4 py-3 text-xs text-gray-500">{isKo ? "트렌딩 게시글을 불러오지 못했습니다." : "Trending posts couldn't be loaded."}</p>
-              </SidebarCard>
+              <p data-posts-state="error" className="card px-4 py-4 text-xs text-gray-500">{isKo ? "트렌딩 게시글을 불러오지 못했습니다." : "Trending posts couldn't be loaded."}</p>
             )}
             {!trendingFailed && trendingPosts.length > 0 && (
-              <SidebarCard title={tx.trending}>
-                <div>
+              <section aria-labelledby="community-trending">
+                <SectionTitle id="community-trending">{tx.trending}</SectionTitle>
+                <ol className="card overflow-hidden py-1.5">
                   {trendingPosts.map((p, idx) => {
                     const catMeta = CATEGORY_META[p.category] ?? CATEGORY_META["general"];
                     return (
-                      <a
-                        key={p.id}
-                        href={`/${loc}/community/post/${p.id}`}
-                        className="flex gap-3 items-start px-4 py-3 hover:bg-gray-50 transition-colors"
-                      >
-                        <span className={`text-sm font-bold tabular-nums shrink-0 mt-0.5 w-4 ${
-                          idx < 3 ? "text-emerald-600" : "text-gray-400"
-                        }`}>
-                          {idx + 1}
-                        </span>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[13px] font-medium text-gray-900 leading-snug line-clamp-2 mb-1">
-                            {p.title}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-medium text-gray-500">
+                      <li key={p.id}>
+                        <a href={`/${loc}/community/post/${p.id}`} className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600">
+                          <span className={`w-5 shrink-0 text-center font-score text-xl font-bold leading-tight tabular-nums ${idx < 3 ? "text-emerald-600" : "text-gray-400"}`}>{idx + 1}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-gray-900">{p.title}</span>
+                            <span className="mt-1 flex items-center gap-3 text-xs text-gray-500">
                               {isKo ? catMeta.labelKo : catMeta.labelEn}
+                              <span className="flex items-center gap-1 tabular-nums"><ThumbUpIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "추천 " : "likes "}</span>{p.likeCount}</span>
+                              <span className="flex items-center gap-1 tabular-nums"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{p.commentCount}</span>
                             </span>
-                            <span className="text-[11px] text-gray-400">{isKo ? "조회" : "Views"} {p.viewCount.toLocaleString()}</span>
-                            <span className="text-[11px] text-gray-400">▲ {p.likeCount}</span>
-                          </div>
-                        </div>
-                      </a>
+                          </span>
+                        </a>
+                      </li>
                     );
                   })}
-                </div>
-                <div className="px-4 py-2.5 border-t border-gray-100">
-                  <a href={`/${loc}/community`} className="tap flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900">
-                    {isKo ? "전체 인기글 보기" : "View all hot posts"}<ChevronRightIcon />
-                  </a>
-                </div>
-              </SidebarCard>
+                </ol>
+              </section>
             )}
 
-            {/* Team boards */}
-            <SidebarCard title={tx.teamBoards}>
-              <div className="flex flex-wrap gap-1.5 p-3">
-                {TEAM_BOARDS.map((team) => (
-                  <a
-                    key={team.slug}
-                    href={`/${loc}/team/${team.slug}`}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-gray-100 text-xs text-gray-700 font-medium hover:bg-gray-200 hover:text-gray-900 transition-colors"
-                  >
-                    <TeamLogo logo={undefined} name={isKo ? team.nameKo : team.nameEn} size={16} />
-                    {isKo ? team.nameKo : team.nameEn}
-                  </a>
-                ))}
-              </div>
-              <div className="px-4 py-2.5 border-t border-gray-100">
-                <a href={`/${loc}/team`} className="tap flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900">
-                  {tx.allBoards}<ChevronRightIcon />
-                </a>
-              </div>
-            </SidebarCard>
+            <section aria-labelledby="community-teams">
+              <SectionTitle id="community-teams" action={<a href={`/${loc}/team`} className={moreLink}>{tx.allBoards}<ChevronRightIcon /></a>}>{tx.teamBoards}</SectionTitle>
+              <ul className="card grid grid-cols-7 gap-1 p-3">
+                {TEAM_BOARDS.map((team) => {
+                  const name = isKo ? team.nameKo : team.nameEn;
+                  return (
+                    <li key={team.slug}>
+                      <a href={`/${loc}/team/${team.slug}`} aria-label={name} title={name} className={`flex aspect-square items-center justify-center rounded-xl transition-colors hover:bg-gray-100 ${focusRing}`}>
+                        <TeamLogo logo={getTeamLogoUrl(team)} name={name} size={28} />
+                      </a>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
 
-            {/* Community Rules */}
-            <SidebarCard title={tx.rules}>
-              <ol className="list-decimal list-inside flex flex-col gap-2 px-4 py-3">
-                {tx.rulesItems.map((rule, idx) => (
-                  <li key={idx} className="text-xs text-gray-500 leading-relaxed">
-                    {rule}
-                  </li>
-                ))}
+            <details className="card group px-4 py-3.5">
+              <summary className={`flex cursor-pointer list-none items-center justify-between rounded text-sm font-bold text-gray-900 [&::-webkit-details-marker]:hidden ${focusRing}`}>
+                {tx.rules}<ChevronRightIcon className="h-4 w-4 text-gray-400 transition-transform group-open:rotate-90" />
+              </summary>
+              <ol className="mt-3 flex list-inside list-decimal flex-col gap-2 text-xs leading-relaxed text-gray-600">
+                {tx.rulesItems.map((rule) => <li key={rule}>{rule}</li>)}
               </ol>
-            </SidebarCard>
-
-            {/* Login CTA */}
-            {!isLoggedIn && (
-              <div className="card p-5 text-center flex flex-col gap-3">
-                <p className="text-xs text-gray-500 leading-relaxed">{tx.noAuth}</p>
-                <a
-                  href={`/${loc}/auth/login`}
-                  className="inline-block px-5 py-2.5 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 transition-colors"
-                >
-                  {tx.loginCta}
-                </a>
-              </div>
-            )}
+            </details>
 
             {/* Sticky sidebar ad */}
             <AdSidebar slot={RECT_SLOT} />
           </div>
         </div>
-      </div>
+      </PageContainer>
     </main>
   );
 }

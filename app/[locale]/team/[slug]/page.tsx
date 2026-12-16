@@ -294,20 +294,11 @@ export default async function TeamPage({
                     return (
                       <PostCard
                         key={post.id}
+                        post={post}
                         href={`/${loc}/community/post/${post.id}`}
-                        aiSummary={isNewsBotPost(post)}
-                        title={post.title}
-                        preview={post.preview}
                         timeAgo={timeAgo(post.createdAt, isKo)}
                         category={meta}
-                        isPinned={post.isPinned}
-                        isHot={post.isHot}
-                        authorName={post.authorName}
-                        authorBadge={post.authorBadge}
-                        rankColor={post.rankColor}
-                        upvotes={post.likeCount}
-                        comments={post.commentCount}
-                        views={post.viewCount}
+                        aiSummary={isNewsBotPost(post)}
                         isKo={isKo}
                       />
                     );

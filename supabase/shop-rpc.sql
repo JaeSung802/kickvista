@@ -34,6 +34,9 @@ begin;
 
 do $$
 begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'profile_card') then
+    raise exception 'shop-cosmetics.sql is already applied and has the newer versions of these functions; run that file instead';
+  end if;
   if coalesce(obj_description((select oid from pg_namespace where nspname = 'kv_private'), 'pg_namespace'), '')
        not like 'kickvista:kv_private%' then
     raise exception 'apply attendance-checkin-rpc.sql first (kv_private missing or not managed by KickVista)';

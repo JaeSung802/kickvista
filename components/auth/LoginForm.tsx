@@ -3,23 +3,21 @@
 import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { ensureMyProfile } from "@/lib/auth-actions";
-import { BrandMark } from "@/components/ui/BrandMark";
+import { AuthShell, AuthField, AuthAlert, authLink, authSubmit } from "@/components/auth/AuthShell";
 
 export type LoginNotice = "link_invalid" | "server_error";
 
 const labels = {
   en: {
-    title: "Welcome back",
+    title: "Sign in",
     subtitle: "Sign in to your KickVista account",
     emailLabel: "Email address",
     emailPlaceholder: "you@example.com",
     passwordLabel: "Password",
     passwordPlaceholder: "Enter your password",
     forgotPassword: "Forgot password?",
-    signIn: "Sign In",
-    orContinueWith: "or continue with",
-    googleSignIn: "Continue with Google",
-    kakaoSignIn: "Continue with Kakao",
+    signIn: "Sign in",
+    working: "Signing in…",
     noAccount: "Don't have an account?",
     signUpLink: "Create account",
     terms: "By signing in, you agree to our",
@@ -40,17 +38,15 @@ const labels = {
     } satisfies Record<LoginNotice, string>,
   },
   ko: {
-    title: "다시 오셨군요",
-    subtitle: "킥비스타 계정으로 로그인하세요",
+    title: "로그인",
+    subtitle: "KickVista 계정으로 로그인하세요",
     emailLabel: "이메일 주소",
     emailPlaceholder: "example@email.com",
     passwordLabel: "비밀번호",
     passwordPlaceholder: "비밀번호를 입력하세요",
     forgotPassword: "비밀번호를 잊으셨나요?",
     signIn: "로그인",
-    orContinueWith: "또는 소셜 계정으로 계속하기",
-    googleSignIn: "Google로 계속하기",
-    kakaoSignIn: "카카오로 계속하기",
+    working: "로그인하는 중…",
     noAccount: "계정이 없으신가요?",
     signUpLink: "회원가입",
     terms: "로그인 시",
@@ -130,102 +126,28 @@ export default function LoginForm({ locale, notice }: { locale: "ko" | "en"; not
   }
 
   return (
-    <main className="bg-gray-50 min-h-dvh flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-110 flex flex-col gap-6">
+    <AuthShell locale={locale} title={t.title} subtitle={t.subtitle} footer={<>
+      <p>{t.noAccount} <a href={`/${locale}/auth/signup`} className={authLink}>{t.signUpLink}</a></p>
+      <p className="text-xs leading-relaxed text-gray-500">
+        {t.terms}{" "}
+        <a href={`/${locale}/terms`} className="underline hover:text-gray-800">{t.termsLink}</a>{" "}
+        {t.and}{" "}
+        <a href={`/${locale}/privacy`} className="underline hover:text-gray-800">{t.privacyLink}</a>
+        {locale === "ko" ? "에 동의하게 됩니다." : "."}
+      </p>
+    </>}>
+      {/* Notice from the confirmation-link callback */}
+      {notice && !error && <AuthAlert kind="notice">{t.notices[notice]}</AuthAlert>}
+      {error && <AuthAlert>{error}</AuthAlert>}
 
-        {/* Logo */}
-        <div className="text-center">
-          <a
-            href={`/${locale}`}
-            className="inline-flex items-center gap-2 mb-2 no-underline"
-          >
-            <BrandMark size={30} />
-            <span className="text-[22px] font-black" style={{ letterSpacing: "-0.025em" }}>
-              <span style={{ color: "#022C22" }}>Kick</span><span style={{ color: "#10B981" }}>Vista</span>
-            </span>
-          </a>
-          <h1 className="text-2xl font-extrabold text-gray-900 mt-2 mb-1">{t.title}</h1>
-          <p className="text-sm text-gray-500">{t.subtitle}</p>
-        </div>
-
-        {/* Card */}
-        <div className="bg-white border border-gray-100 rounded-3xl p-8 flex flex-col gap-5 shadow-xl">
-
-          {/* Notice from the confirmation-link callback */}
-          {notice && !error && (
-            <div role="status" className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 text-sm text-amber-700">
-              {t.notices[notice]}
-            </div>
-          )}
-
-          {/* Error */}
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-sm text-red-600">
-              {error}
-            </div>
-          )}
-
-          {/* Email form */}
-          <form className="flex flex-col gap-4" onSubmit={handleEmailSignIn}>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-gray-700">{t.emailLabel}</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t.emailPlaceholder}
-                required
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-colors"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-semibold text-gray-700">{t.passwordLabel}</label>
-                <a
-                  href={`/${locale}/auth/forgot-password`}
-                  className="text-xs text-emerald-600 hover:text-emerald-700 no-underline"
-                >
-                  {t.forgotPassword}
-                </a>
-              </div>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t.passwordPlaceholder}
-                required
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-colors"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60"
-            >
-              {loading ? "…" : t.signIn}
-            </button>
-          </form>
-
-          <p className="text-sm text-gray-500 text-center">
-            {t.noAccount}{" "}
-            <a
-              href={`/${locale}/auth/signup`}
-              className="text-emerald-600 font-semibold hover:text-emerald-700 no-underline"
-            >
-              {t.signUpLink}
-            </a>
-          </p>
-        </div>
-
-        {/* Footer */}
-        <p className="text-[11px] text-gray-400 text-center leading-relaxed">
-          {t.terms}{" "}
-          <a href={`/${locale}/terms`} className="text-gray-500 hover:underline">{t.termsLink}</a>{" "}
-          {t.and}{" "}
-          <a href={`/${locale}/privacy`} className="text-gray-500 hover:underline">{t.privacyLink}</a>
-          {locale === "ko" ? "에 동의하게 됩니다." : "."}
-        </p>
-      </div>
-    </main>
+      <form className="flex flex-col gap-5" onSubmit={handleEmailSignIn}>
+        <AuthField locale={locale} label={t.emailLabel} type="email" name="email" autoComplete="email" required
+          value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t.emailPlaceholder} />
+        <AuthField locale={locale} label={t.passwordLabel} type="password" name="password" autoComplete="current-password" required
+          value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t.passwordPlaceholder}
+          action={<a href={`/${locale}/auth/forgot-password`} className={`text-xs ${authLink}`}>{t.forgotPassword}</a>} />
+        <button type="submit" disabled={loading} aria-busy={loading} className={authSubmit}>{loading ? t.working : t.signIn}</button>
+      </form>
+    </AuthShell>
   );
 }

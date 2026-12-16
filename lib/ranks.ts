@@ -52,6 +52,12 @@ export const RANKS: RankInfo[] = [
   },
 ];
 
+/**
+ * Points a member has collected: the balance plus what the point shop took. Ranks use this, so buying an item never
+ * lowers a rank. (points_spent is kept by kv_shop_purchase(), supabase/shop-cosmetics.sql.)
+ */
+export const collectedPoints = (p: { total_points: number; points_spent?: number | null }) => p.total_points + (p.points_spent ?? 0);
+
 export function getRank(points: number): RankInfo {
   for (let i = RANKS.length - 1; i >= 0; i--) {
     if (points >= RANKS[i].min) return RANKS[i];

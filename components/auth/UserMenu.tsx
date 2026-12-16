@@ -3,16 +3,16 @@
 import { useState, useRef, useEffect } from "react";
 import LoginButton from "./LoginButton";
 import { createClient } from "@/lib/supabase/client";
-import { CoinIcon } from "@/components/ui/icons";
+import { MemberName, UserAvatar, TitleBadge } from "@/components/ui/UserAvatar";
+import type { AvatarLook } from "@/lib/cosmetics";
 
 interface UserMenuProps {
   user: {
     nickname: string;
-    points: number | null;
-    rankBadge: string;
-    avatarUrl?: string;
     avatarBorderColor?: string;
     titleBadge?: string;
+    nameStyle?: string;
+    avatar?: AvatarLook;
   } | null;
   locale: "ko" | "en";
 }
@@ -50,56 +50,14 @@ export default function UserMenu({ user, locale }: UserMenuProps) {
     <div ref={ref} className="relative inline-block">
       {/* Trigger */}
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen((p) => !p)}
         className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 bg-white border border-gray-200 rounded-full hover:border-gray-300 hover:bg-gray-50 transition-colors cursor-pointer"
       >
-        {/* Avatar with optional border */}
-        <div
-          className="shrink-0"
-          style={
-            user.avatarBorderColor
-              ? {
-                  borderRadius: "50%",
-                  padding: 2,
-                  background: `linear-gradient(135deg, ${user.avatarBorderColor}, ${user.avatarBorderColor}99)`,
-                }
-              : undefined
-          }
-        >
-          {user.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt={user.nickname}
-              className="w-7 h-7 rounded-full object-cover block"
-            />
-          ) : (
-            <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center text-xs font-bold text-white">
-              {user.nickname[0]?.toUpperCase()}
-            </div>
-          )}
-        </div>
-
-        <div className="text-left">
-          <div className="text-sm font-semibold text-gray-900 leading-tight flex items-center gap-1">
-            {user.rankBadge} {user.nickname}
-            {user.titleBadge && user.titleBadge !== "Rookie" && (
-              <span
-                className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                style={{
-                  background: user.titleBadge === "Champion"
-                    ? "linear-gradient(135deg, #b45309, #eab308)"
-                    : "linear-gradient(135deg, #7c3aed, #34d399)",
-                  color: "#fff",
-                }}
-              >
-                {user.titleBadge}
-              </span>
-            )}
-          </div>
-          <div className="text-xs text-gray-400 leading-tight">
-            {user.points === null ? "—" : user.points.toLocaleString()} pts
-          </div>
-        </div>
+        <UserAvatar name={user.nickname} avatar={user.avatar} border={user.avatarBorderColor} size={28} />
+        <span className="max-w-32 truncate text-sm font-semibold text-gray-900"><MemberName name={user.nickname} look={user.nameStyle} /></span>
+        <TitleBadge title={user.titleBadge} isKo={locale === "ko"} />
 
         {/* Chevron */}
         <svg
@@ -120,34 +78,19 @@ export default function UserMenu({ user, locale }: UserMenuProps) {
         <div className="card absolute top-[calc(100%+6px)] right-0 min-w-44 p-1.5 z-100 shadow-lg">
           {[
             { label: tx.myPage,   href: `/${locale}/mypage` },
+            { label: tx.shop,     href: `/${locale}/shop` },
             { label: tx.settings, href: `/${locale}/settings` },
           ].map((item) => (
-            <a
-              key={item.href}
-              href={item.href}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition-colors no-underline"
-            >
+            <a key={item.href} href={item.href} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 no-underline transition-colors hover:bg-gray-100 hover:text-gray-900">
               {item.label}
             </a>
           ))}
-
-          {/* Point Shop — highlighted entry */}
-          <a
-            href={`/${locale}/settings#point-shop`}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold no-underline transition-colors"
-            style={{ color: "#b45309", backgroundColor: "#fffbeb" }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#fef3c7"; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.backgroundColor = "#fffbeb"; }}
-          >
-            <CoinIcon className="h-3.5 w-3.5" />
-            {tx.shop}
-          </a>
 
           <div className="h-px bg-gray-100 my-1" />
 
           <button
             onClick={handleSignOut}
-            className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-red-500 hover:bg-red-50 transition-colors"
+            className="w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
           >
             {tx.signOut}
           </button>

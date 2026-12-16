@@ -94,7 +94,7 @@ function PostRow({ post, locale }: { post: PostListItem; locale: Locale }) {
           {post.isHot && <span className="shrink-0 text-[10px] font-bold text-red-500">HOT</span>}
         </div>
         <div className="flex items-center gap-3 mt-0.5 text-xs text-gray-400">
-          <span>{post.authorBadge} {post.authorName}</span>
+          <span>{post.authorName}</span>
           <span className="flex items-center gap-1"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{post.commentCount}</span>
           <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{post.viewCount.toLocaleString()}</span>
           <span className="ml-auto">{timeAgo(post.createdAt, isKo)}</span>

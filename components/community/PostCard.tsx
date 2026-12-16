@@ -1,111 +1,64 @@
 "use client";
 
-import { CommentIcon, EyeIcon, PinIcon } from "@/components/ui/icons";
-
-/** Only the labels are used: categories render as one neutral chip (colour per category was dropped in the restyle). */
-interface Category {
-  labelEn: string;
-  labelKo: string;
-}
+import { CommentIcon, EyeIcon, PinIcon, ThumbUpIcon } from "@/components/ui/icons";
+import { MemberName, UserAvatar, TeamTag, TitleBadge } from "@/components/ui/UserAvatar";
+import type { PostListItem } from "@/lib/community/actions";
 
 export interface PostCardProps {
+  post: PostListItem;
   href: string;
-  title: string;
-  preview: string;
+  /** Computed on the server (a clock read here would differ between server and browser). */
   timeAgo: string;
-  category: Category;
-  isPinned?: boolean;
-  isHot?: boolean;
-  authorName: string;
-  authorBadge: string;
-  rankColor: string;
-  upvotes: number;
-  comments: number;
-  views: number;
+  category: { labelEn: string; labelKo: string };
   isKo: boolean;
-  imageUrl?: string | null;
   /** News-bot post (see lib/community/newsbot.ts) — shows an "AI summary" badge. */
   aiSummary?: boolean;
 }
 
-export default function PostCard({
-  href, title, preview, timeAgo, category,
-  isPinned, isHot, authorName, authorBadge,
-  rankColor, upvotes, comments, views, isKo, imageUrl, aiSummary,
-}: PostCardProps) {
+/** One post in a list card (the parent draws the card and the dividers): title first, then who and how active it is. */
+export default function PostCard({ post, href, timeAgo, category, isKo, aiSummary }: PostCardProps) {
   return (
     <a
       href={href}
-      // A row inside a list card (the parent draws the card and the dividers)
-      className="block px-4 sm:px-5 py-4 hover:bg-gray-50 transition-colors no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600"
+      className="group flex gap-4 px-4 py-4 no-underline transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 sm:px-5"
     >
-
-      <div className="flex gap-3">
-        {/* Text content */}
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {isPinned && (
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 rounded-md px-1.5 py-0.5">
-                  <PinIcon className="h-3 w-3" />{isKo ? "고정" : "Pinned"}
-                </span>
-              )}
-              {isHot && (
-                <span className="text-[11px] font-bold text-red-600 bg-red-50 rounded-md px-1.5 py-0.5">
-                  {isKo ? "인기" : "HOT"}
-                </span>
-              )}
-              {aiSummary && (
-                <span data-ai-summary="" className="text-[11px] font-bold text-indigo-700 bg-indigo-50 rounded-md px-1.5 py-0.5">
-                  {isKo ? "AI 요약" : "AI summary"}
-                </span>
-              )}
-              <span className="text-[11px] font-semibold rounded-md px-1.5 py-0.5 bg-gray-100 text-gray-600">
-                {isKo ? category.labelKo : category.labelEn}
-              </span>
-            </div>
-            <span className="text-xs text-gray-400">{timeAgo}</span>
-          </div>
-
-          <h3 className="text-[15px] font-semibold text-gray-900 leading-snug mb-1">
-            {title}
-          </h3>
-
-          <p className="text-[13px] text-gray-500 leading-relaxed mb-3 line-clamp-2">
-            {preview}
-          </p>
-
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-1.5">
-              <span
-                className="w-5 h-5 rounded-full bg-gray-100 inline-flex items-center justify-center text-xs shrink-0"
-                style={{ border: `1.5px solid ${rankColor}` }}
-              >
-                {authorBadge}
-              </span>
-              <span className="text-xs font-medium text-gray-700">{authorName}</span>
-            </div>
-            <div className="flex gap-3 text-xs text-gray-400 tabular-nums">
-              <span><span aria-hidden="true">▲ </span><span className="sr-only">{isKo ? "추천 " : "upvotes "}</span>{upvotes}</span>
-              <span className="flex items-center gap-1"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{comments}</span>
-              <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{views.toLocaleString()}</span>
-            </div>
-          </div>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
+          {post.isPinned && <span className="inline-flex items-center gap-0.5 text-emerald-700"><PinIcon className="h-3 w-3" />{isKo ? "고정" : "Pinned"}</span>}
+          {post.isHot && <span className="text-red-600">{isKo ? "인기" : "Hot"}</span>}
+          {aiSummary && <span data-ai-summary="" className="text-indigo-700">{isKo ? "AI 요약" : "AI summary"}</span>}
+          <span className="text-gray-500">{isKo ? category.labelKo : category.labelEn}</span>
         </div>
 
-        {/* Thumbnail */}
-        {imageUrl && (
-          <div className="shrink-0 self-start mt-1">
-            <img
-              src={imageUrl}
-              alt=""
-              className="w-20 h-16 object-cover rounded-xl"
-              loading="lazy"
-              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
-            />
-          </div>
-        )}
+        <h3 className="line-clamp-2 break-words text-base font-bold leading-snug tracking-tight text-gray-900 group-hover:text-emerald-700">{post.title}</h3>
+        <p className="mt-1 line-clamp-1 text-[13px] leading-relaxed text-gray-500 sm:line-clamp-2">{post.preview}</p>
+
+        <div className="mt-3 flex items-center justify-between gap-3 text-xs text-gray-500">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5">
+            <UserAvatar name={post.authorName} avatar={post.authorAvatar} border={post.authorBorder} size={22} />
+            <span className="truncate font-semibold text-gray-700"><MemberName name={post.authorName} look={post.authorNameStyle} /></span>
+            <TeamTag team={post.authorTeam} isKo={isKo} />
+            <TitleBadge title={post.authorTitle} isKo={isKo} />
+            <span className="shrink-0">{timeAgo}</span>
+          </span>
+          <span className="flex shrink-0 gap-3 tabular-nums">
+            <span className="flex items-center gap-1"><ThumbUpIcon /><span className="sr-only">{isKo ? "추천 " : "likes "}</span>{post.likeCount}</span>
+            <span className="flex items-center gap-1"><CommentIcon /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{post.commentCount}</span>
+            <span className="hidden items-center gap-1 sm:flex"><EyeIcon /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{post.viewCount.toLocaleString()}</span>
+          </span>
+        </div>
       </div>
+
+      {post.imageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={post.imageUrl}
+          alt=""
+          className="h-[72px] w-[72px] shrink-0 self-start rounded-xl object-cover sm:h-[88px] sm:w-[120px]"
+          loading="lazy"
+          onError={(e) => { e.currentTarget.style.display = "none"; }}
+        />
+      )}
     </a>
   );
 }

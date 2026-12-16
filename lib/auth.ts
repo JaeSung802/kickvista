@@ -1,5 +1,6 @@
 import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
+import type { AvatarLook } from "@/lib/cosmetics";
 
 export interface Profile {
   id: string;
@@ -10,6 +11,12 @@ export interface Profile {
   favorite_league: string | null;
   avatar_border_color: string | null;
   title_badge: string;
+  name_style: string | null;
+  profile_card: string | null;
+  avatar: AvatarLook | null;
+  points_spent: number;
+  /** team slug of lib/football/teamRegistry.ts, shown next to the nickname (supabase/favorite-team.sql) */
+  favorite_team: string | null;
   role: string;
   is_banned: boolean;
   created_at: string;

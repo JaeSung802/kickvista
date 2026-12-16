@@ -4,12 +4,14 @@
  * kv_shop_purchase(item) takes the price from the server-side catalog,
  * locks the profile row and records ownership, ledger entry and the balance
  * change in one transaction; an owned item is never charged again.
- * kv_shop_equip(item) applies an owned item (or removes the border) and is
+ * kv_shop_equip(item) applies an owned item (or takes one off: remove_*) and is
  * not affected by the sales switch. kv_shop_catalog() returns the active
  * items with prices and only the caller's own ownership. The caller is
  * auth.uid(); the app sends only the item id.
  */
-export type ShopItem = { type: "border" | "badge"; value: string | null };
+import type { CosmeticKind } from "@/lib/cosmetics";
+
+export type ShopItem = { type: CosmeticKind; value: string | null };
 
 export type ShopResult =
   | { status: "purchased" | "equipped"; item: ShopItem; totalPoints: number }
@@ -55,7 +57,7 @@ export async function buyOrEquip(itemId: string): Promise<ShopResult> {
   }
 }
 
-/** Apply an owned item, or "remove_border". */
+/** Apply an owned item, or one of the remove_* ids. */
 export async function equip(itemId: string): Promise<ShopResult> {
   const { body, result } = await call("kv_shop_equip", itemId);
   if (result) return result;
@@ -72,11 +74,12 @@ export async function equip(itemId: string): Promise<ShopResult> {
 }
 
 export type ShopCatalog = {
-  items: { id: string; type: "border" | "badge"; value: string; price: number }[];
+  items: { id: string; type: CosmeticKind; value: string; price: number }[];
   owned: string[];
   salesEnabled: boolean;
   totalPoints: number;
-  equipped: { border: string | null; badge: string | null };
+  /** all but `border` and `badge` are missing while supabase/shop-cosmetics.sql is not applied. */
+  equipped: Partial<Record<CosmeticKind, string | null>>;
 };
 
 /** Catalog for the shop UI: public item data plus the caller's own ownership. */

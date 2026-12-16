@@ -2,8 +2,8 @@ import { notFound, redirect } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { StateBox, btnPrimary, cardCls, focusRing } from "@/components/ui/kv";
-import { AdminListHeader, AdminLoadError, AdminPager, ModForm, ResultBanner, adminInput, adminSelect } from "@/components/admin/AdminUi";
+import { StateBox, btnPrimary, cardCls, focusRing, selectCls } from "@/components/ui/kv";
+import { AdminListHeader, AdminLoadError, AdminPager, ModForm, ResultBanner, adminBadge, adminBtn, adminHead, adminInput, adminRow } from "@/components/admin/AdminUi";
 import { logSupabaseFailure } from "@/lib/supabase/errors";
 import { matchVerified, scanAuthAccounts, scanProfileIds, type AuthInfo, type ListUsersApi, type ScanFailure } from "@/lib/admin/verifiedScan";
 import { getServerUser } from "@/lib/auth";
@@ -192,12 +192,12 @@ export default async function AdminUsersPage({
     { value: "unconfirmed", label: isKo ? "미인증" : "Unverified" },
   ];
   const ROLE = {
-    admin: { cls: "border-red-200 bg-red-50 text-red-600", ko: "관리자", en: "Admin" },
-    moderator: { cls: "border-blue-200 bg-blue-50 text-blue-700", ko: "모더레이터", en: "Mod" },
-    user: { cls: "border-gray-200 bg-gray-50 text-gray-600", ko: "사용자", en: "User" },
+    admin: { cls: "bg-red-50 text-red-700", ko: "관리자", en: "Admin" },
+    moderator: { cls: "bg-blue-50 text-blue-700", ko: "모더레이터", en: "Mod" },
+    user: { cls: "bg-gray-100 text-gray-600", ko: "사용자", en: "User" },
   } as Record<string, { cls: string; ko: string; en: string }>;
-  const badge = (cls: string, text: string) => <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold ${cls}`}>{text}</span>;
-  const COLS = "md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_96px_90px_70px_90px_270px] md:items-center md:gap-3";
+  const badge = (cls: string, text: string) => <span className={`${adminBadge} ${cls}`}>{text}</span>;
+  const COLS = "md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_72px_80px_60px_90px_290px] md:items-center md:gap-3";
 
   return (
     <main className="min-h-screen bg-gray-50 pb-16">
@@ -206,11 +206,11 @@ export default async function AdminUsersPage({
           <label htmlFor="admin-users-q" className="sr-only">{isKo ? "닉네임 검색" : "Search nicknames"}</label>
           <input id="admin-users-q" name="q" defaultValue={q} maxLength={40} placeholder={isKo ? "닉네임 검색..." : "Search by nickname..."} className={adminInput} />
           <label htmlFor="admin-users-role" className="sr-only">{isKo ? "역할" : "Role"}</label>
-          <select id="admin-users-role" name="role" defaultValue={roleFilter} className={adminSelect}>
+          <select id="admin-users-role" name="role" defaultValue={roleFilter} className={selectCls}>
             {roleOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           <label htmlFor="admin-users-verified" className="sr-only">{isKo ? "인증 상태" : "Verification"}</label>
-          <select id="admin-users-verified" name="verified" defaultValue={verifiedFilter} className={adminSelect}>
+          <select id="admin-users-verified" name="verified" defaultValue={verifiedFilter} className={selectCls}>
             {verifiedOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           <button type="submit" className={btnPrimary}>{isKo ? "검색" : "Search"}</button>
@@ -243,7 +243,7 @@ export default async function AdminUsersPage({
               </div>
             )}
             <div className={`${cardCls} overflow-hidden`} data-admin-list="users">
-              <div aria-hidden="true" className={`hidden border-b border-gray-100 bg-gray-50 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 ${COLS}`}>
+              <div aria-hidden="true" className={`${adminHead} ${COLS}`}>
                 <span>{isKo ? "닉네임" : "Nickname"}</span><span>{isKo ? "이메일" : "Email"}</span><span>{isKo ? "인증" : "Verified"}</span>
                 <span>{isKo ? "역할" : "Role"}</span><span>{isKo ? "차단" : "Ban"}</span><span>{isKo ? "가입일" : "Joined"}</span><span>{isKo ? "관리" : "Manage"}</span>
               </div>
@@ -252,39 +252,39 @@ export default async function AdminUsersPage({
                   const isSelf = u.id === currentUser.id;
                   const r = ROLE[u.role] ?? ROLE.user;
                   return (
-                    <li key={u.id} data-admin-row={u.id} className={`flex flex-col gap-2 px-4 py-3 ${COLS} ${u.isBanned ? "opacity-60" : ""}`}>
-                      <div className="min-w-0 text-sm font-semibold text-gray-900">
+                    <li key={u.id} data-admin-row={u.id} className={`${adminRow} ${COLS}`}>
+                      <div className="w-full min-w-0 text-sm font-semibold text-gray-900">
                         <span className="break-words">{u.nickname}</span>
                         {isSelf && <span className="ml-1.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">{isKo ? "나" : "You"}</span>}
                       </div>
-                      <div className="min-w-0 truncate text-xs text-gray-500">{u.email ?? (isKo ? "확인 불가" : "unknown")}</div>
+                      <div className="w-full min-w-0 truncate text-xs text-gray-500">{u.email ?? (isKo ? "확인 불가" : "unknown")}</div>
                       <div data-verified={u.emailVerified === null ? "unknown" : String(u.emailVerified)}>
-                        {u.emailVerified === null ? badge("border-amber-200 bg-amber-50 text-amber-700", isKo ? "확인 불가" : "Unknown")
-                          : u.emailVerified ? badge("border-emerald-200 bg-emerald-50 text-emerald-700", isKo ? "인증됨" : "Verified")
-                          : badge("border-gray-200 bg-gray-50 text-gray-500", isKo ? "미인증" : "Unverified")}
+                        {u.emailVerified === null ? badge("bg-amber-50 text-amber-800", isKo ? "확인 불가" : "Unknown")
+                          : u.emailVerified ? badge("bg-emerald-50 text-emerald-700", isKo ? "인증됨" : "Verified")
+                          : badge("bg-gray-100 text-gray-600", isKo ? "미인증" : "Unverified")}
                       </div>
                       <div>{badge(r.cls, isKo ? r.ko : r.en)}</div>
-                      <div>{u.isBanned ? badge("border-red-200 bg-red-50 text-red-600", isKo ? "차단됨" : "Banned") : <span className="text-xs text-gray-400">—</span>}</div>
+                      <div className={u.isBanned ? "" : "hidden md:block"}>{u.isBanned ? badge("bg-red-50 text-red-700", isKo ? "차단됨" : "Banned") : <span className="text-xs text-gray-500">—</span>}</div>
                       <div className="text-xs text-gray-500">{new Date(u.createdAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}</div>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex w-full flex-wrap items-center gap-1.5">
                         {isSelf ? (
                           <span className="text-xs text-gray-500">{isKo ? "본인 계정" : "Your account"}</span>
                         ) : (
                           <>
                             {u.emailVerified === false && (
-                              <ModForm action={resendVerificationEmail.bind(null, u.id)} back={back} label={isKo ? "인증 메일 재발송" : "Resend"} tone="ok" isKo={isKo} />
+                              <ModForm back={back} isKo={isKo} actions={[{ action: resendVerificationEmail.bind(null, u.id), label: isKo ? "인증 메일 재발송" : "Resend", tone: "ok" }]} />
                             )}
                             <form action={updateUserRole.bind(null, u.id)} className="flex gap-1.5">
                               <input type="hidden" name="back" value={back} />
                               <label htmlFor={`role-${u.id}`} className="sr-only">{isKo ? `${u.nickname} 역할` : `${u.nickname} role`}</label>
-                              <select id={`role-${u.id}`} name="role" defaultValue={u.role} className="rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200">
+                              <select id={`role-${u.id}`} name="role" defaultValue={u.role} className={selectCls}>
                                 <option value="user">{isKo ? "사용자" : "User"}</option>
                                 <option value="moderator">{isKo ? "모더레이터" : "Moderator"}</option>
                                 <option value="admin">{isKo ? "관리자" : "Admin"}</option>
                               </select>
-                              <button type="submit" className={`rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 ${focusRing}`}>{isKo ? "저장" : "Save"}</button>
+                              <button type="submit" className={`${adminBtn} text-gray-700`}>{isKo ? "저장" : "Save"}</button>
                             </form>
-                            <ModForm action={toggleUserBan.bind(null, u.id, u.isBanned)} back={back} label={u.isBanned ? (isKo ? "차단 해제" : "Unban") : (isKo ? "차단" : "Ban")} tone={u.isBanned ? "ok" : "danger"} isKo={isKo} />
+                            <ModForm back={back} isKo={isKo} actions={[{ action: toggleUserBan.bind(null, u.id, u.isBanned), label: u.isBanned ? (isKo ? "차단 해제" : "Unban") : (isKo ? "차단" : "Ban"), tone: u.isBanned ? "ok" : "danger" }]} />
                           </>
                         )}
                       </div>

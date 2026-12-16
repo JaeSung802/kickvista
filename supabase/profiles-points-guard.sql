@@ -26,6 +26,9 @@ do $$
 declare
   v_fn oid := to_regprocedure('public.profiles_guard_points()');
 begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'profiles' and column_name = 'profile_card') then
+    raise exception 'shop-cosmetics.sql is already applied and has the newer versions of these functions; run that file instead';
+  end if;
   if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'profiles'
         and column_name in ('total_points', 'current_streak', 'title_badge', 'avatar_border_color')) <> 4 then
     raise exception 'public.profiles is missing one of total_points / current_streak / title_badge / avatar_border_color';

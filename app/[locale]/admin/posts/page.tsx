@@ -7,7 +7,7 @@ import {
   restorePostAsAdmin,
 } from "@/lib/admin/actions";
 import type { Metadata } from "next";
-import { AdminListHeader, AdminLoadError, AdminPager, ModForm, ResultBanner, StatusBadge, adminInput, adminSelect } from "@/components/admin/AdminUi";
+import { AdminChips, AdminListHeader, AdminLoadError, AdminPager, ModForm, ResultBanner, StatusBadge, adminHead, adminInput, adminRow } from "@/components/admin/AdminUi";
 import { StateBox, btnPrimary, cardCls, focusRing } from "@/components/ui/kv";
 import { logSupabaseFailure } from "@/lib/supabase/errors";
 
@@ -119,10 +119,10 @@ export default async function AdminPostsPage({
 
   const totalPages = loadFailed ? 0 : Math.ceil(total / PAGE_SIZE);
   const baseUrl = `/${loc}/admin/posts`;
-  const listHref = (p: number) => {
+  const listHref = (p: number, st: PostStatus = statusFilter) => {
     const sp = new URLSearchParams();
     if (q) sp.set("q", q);
-    if (statusFilter !== "all") sp.set("status", statusFilter);
+    if (st !== "all") sp.set("status", st);
     if (p > 1) sp.set("page", String(p));
     const qs = sp.toString();
     return qs ? `${baseUrl}?${qs}` : baseUrl;
@@ -135,21 +135,20 @@ export default async function AdminPostsPage({
     { value: "hidden", label: isKo ? "숨김" : "Hidden" },
     { value: "deleted", label: isKo ? "삭제됨" : "Deleted" },
   ];
-  const COLS = "md:grid md:grid-cols-[minmax(0,1fr)_110px_90px_56px_56px_80px_230px] md:items-start md:gap-3";
+  const COLS = "md:grid md:grid-cols-[minmax(0,1fr)_110px_110px_56px_56px_64px_280px] md:items-center md:gap-3";
 
   return (
     <main className="min-h-screen bg-gray-50 pb-16">
       <AdminListHeader title={isKo ? "게시글 관리" : "Post moderation"} count={loadFailed ? null : total}>
-        <form method="GET" action={baseUrl} role="search" className="flex flex-wrap items-center gap-2">
-          <label htmlFor="admin-posts-q" className="sr-only">{isKo ? "제목 검색" : "Search titles"}</label>
-          <input id="admin-posts-q" name="q" defaultValue={q} maxLength={80} placeholder={isKo ? "제목 검색..." : "Search by title..."} className={adminInput} />
-          <label htmlFor="admin-posts-status" className="sr-only">{isKo ? "상태" : "Status"}</label>
-          <select id="admin-posts-status" name="status" defaultValue={statusFilter} className={adminSelect}>
-            {statusOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-          <button type="submit" className={btnPrimary}>{isKo ? "검색" : "Search"}</button>
-          {(q || statusFilter !== "all") && <a href={baseUrl} className={`rounded text-sm text-gray-500 hover:text-gray-800 ${focusRing}`}>{isKo ? "초기화" : "Reset"}</a>}
-        </form>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <AdminChips label={isKo ? "상태" : "Status"} items={statusOptions.map((o) => ({ href: listHref(1, o.value), label: o.label, active: o.value === statusFilter }))} />
+          <form method="GET" action={baseUrl} role="search" className="flex items-center gap-2">
+            {statusFilter !== "all" && <input type="hidden" name="status" value={statusFilter} />}
+            <label htmlFor="admin-posts-q" className="sr-only">{isKo ? "제목 검색" : "Search titles"}</label>
+            <input id="admin-posts-q" type="search" name="q" defaultValue={q} maxLength={80} placeholder={isKo ? "제목 검색" : "Search titles"} className={adminInput} />
+            <button type="submit" className={`${btnPrimary} shrink-0`}>{isKo ? "검색" : "Search"}</button>
+          </form>
+        </div>
       </AdminListHeader>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -160,7 +159,7 @@ export default async function AdminPostsPage({
           <StateBox kind="empty" title={q || statusFilter !== "all" ? (isKo ? "조건에 맞는 게시글이 없습니다" : "No posts match") : (isKo ? "게시글이 없습니다" : "No posts")} />
         ) : (
           <div className={`${cardCls} overflow-hidden`} data-admin-list="posts">
-            <div aria-hidden="true" className={`hidden border-b border-gray-100 bg-gray-50 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wide text-gray-500 ${COLS}`}>
+            <div aria-hidden="true" className={`${adminHead} ${COLS}`}>
               <span>{isKo ? "제목" : "Title"}</span><span>{isKo ? "작성자" : "Author"}</span><span>{isKo ? "카테고리" : "Category"}</span>
               <span>{isKo ? "좋아요" : "Likes"}</span><span>{isKo ? "댓글" : "Comments"}</span><span>{isKo ? "상태" : "Status"}</span><span>{isKo ? "처리" : "Actions"}</span>
             </div>
@@ -168,27 +167,25 @@ export default async function AdminPostsPage({
               {posts.map((post) => {
                 const isModerated = post.deletedAt !== null || post.isHidden;
                 return (
-                  <li key={post.id} data-admin-row={post.id} className={`flex flex-col gap-2 px-4 py-3 ${COLS} ${post.deletedAt ? "opacity-60" : ""}`}>
-                    <div className="min-w-0">
+                  <li key={post.id} data-admin-row={post.id} className={`${adminRow} ${COLS}`}>
+                    <div className="w-full min-w-0">
                       <a href={`/${loc}/community/post/${post.id}`} target="_blank" rel="noopener noreferrer"
                         className={`block truncate rounded text-sm font-semibold text-gray-900 hover:text-emerald-700 ${focusRing}`}>{post.title}</a>
                       {post.deleteReason && <span className="text-[11px] text-gray-500">{isKo ? "사유: " : "Reason: "}{post.deleteReason}</span>}
-                      <div className="text-[11px] text-gray-400">{new Date(post.createdAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}</div>
+                      <div className="mt-0.5 text-xs text-gray-500">{new Date(post.createdAt).toLocaleDateString(isKo ? "ko-KR" : "en-GB")}</div>
                     </div>
-                    <div className="text-xs text-gray-500"><span className="md:hidden">{isKo ? "작성자 " : "Author "}</span>{post.authorName}</div>
-                    <div><span className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[11px] text-gray-500">{post.category}</span></div>
+                    <div className="min-w-0 break-words text-xs font-medium text-gray-700"><span className="sr-only md:hidden">{isKo ? "작성자 " : "Author "}</span>{post.authorName}</div>
+                    <div className="text-xs text-gray-500">{post.category}</div>
                     <div className="text-xs text-gray-500 tabular-nums"><span className="md:hidden">{isKo ? "좋아요 " : "Likes "}</span>{post.likeCount}</div>
                     <div className="text-xs text-gray-500 tabular-nums"><span className="md:hidden">{isKo ? "댓글 " : "Comments "}</span>{post.commentCount}</div>
                     <div><StatusBadge kind={post.deletedAt ? "deleted" : post.isHidden ? "hidden" : "visible"} isKo={isKo} /></div>
-                    <div className="flex flex-col gap-1.5">
-                      {isModerated ? (
-                        <ModForm action={restorePostAsAdmin.bind(null, post.id)} back={back} label={isKo ? "복원" : "Restore"} tone="ok" isKo={isKo} />
-                      ) : (
-                        <>
-                          <ModForm action={hidePostAsAdmin.bind(null, post.id)} back={back} label={isKo ? "숨김" : "Hide"} tone="warn" reason isKo={isKo} />
-                          <ModForm action={deletePostAsAdmin.bind(null, post.id)} back={back} label={isKo ? "삭제" : "Delete"} tone="danger" reason isKo={isKo} />
-                        </>
-                      )}
+                    <div className="w-full">
+                      <ModForm back={back} isKo={isKo} reason={!isModerated} actions={isModerated
+                        ? [{ action: restorePostAsAdmin.bind(null, post.id), label: isKo ? "복원" : "Restore", tone: "ok" }]
+                        : [
+                            { action: hidePostAsAdmin.bind(null, post.id), label: isKo ? "숨김" : "Hide", tone: "warn" },
+                            { action: deletePostAsAdmin.bind(null, post.id), label: isKo ? "삭제" : "Delete", tone: "danger" },
+                          ]} />
                     </div>
                   </li>
                 );

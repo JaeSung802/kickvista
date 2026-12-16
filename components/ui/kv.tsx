@@ -22,6 +22,9 @@ export const btnPrimary = `inline-flex items-center justify-center gap-1.5 round
 export const btnSecondary = `inline-flex items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-4 py-2 text-sm font-semibold text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 export const btnDanger = `inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 export const inputCls = "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:bg-gray-50";
+/** Select box: the browser's own arrow and height are replaced so it lines up with the inputs and buttons next to it. */
+const SELECT_ARROW = "appearance-none bg-[url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2020%2020%27%20fill=%27none%27%20stroke=%27%236b7280%27%20stroke-width=%272%27%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%3E%3Cpath%20d=%27m6%208%204%204%204-4%27/%3E%3C/svg%3E)] bg-[length:16px_16px] bg-[position:right_10px_center] bg-no-repeat";
+export const selectCls = `${SELECT_ARROW} max-w-full truncate rounded-lg border border-gray-300 bg-white py-2 pl-3 pr-8 text-sm leading-5 font-normal text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:bg-gray-50 disabled:text-gray-500`;
 export const cardCls = "card";
 
 export function PageContainer({ width = "wide", className = "", children }: { width?: Width; className?: string; children: ReactNode }) {

@@ -46,7 +46,7 @@ export default async function EditPostPage({
       <WritePostForm
         locale={loc}
         userNickname={profile?.nickname ?? user.email?.split("@")[0] ?? "fan"}
-        userBadge="🥉"
+        userBorder={profile?.avatar_border_color} userAvatar={profile?.avatar}
         backHref={postHref}
         isAdmin={checkIsAdmin(role)}
         editPost={editable.post}

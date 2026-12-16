@@ -6,28 +6,9 @@ import { getServerUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { getServerRole, isAdmin, canModerate } from "@/lib/admin/roles";
 import { USER_POST_CATEGORIES, type PostCategory } from "./types";
-
-// ─── Rank helpers ─────────────────────────────────────────────────
-
-const RANK_COLORS: Record<string, string> = {
-  bronze: "#cd7f32", silver: "#c0c0c0", gold: "#ffd700",
-  diamond: "#a8d8f0", legend: "#059669",
-};
-
-function getRankTier(totalPoints: number): string {
-  if (totalPoints >= 5000) return "legend";
-  if (totalPoints >= 2000) return "diamond";
-  if (totalPoints >= 1000) return "gold";
-  if (totalPoints >= 300)  return "silver";
-  return "bronze";
-}
-
-function getRankBadge(tier: string): string {
-  const badges: Record<string, string> = {
-    legend: "👑", diamond: "💎", gold: "🥇", silver: "🥈", bronze: "🥉",
-  };
-  return badges[tier] ?? "🥉";
-}
+import type { AvatarLook } from "@/lib/cosmetics";
+import { collectedPoints } from "@/lib/ranks";
+import { teamTag, type TeamTagData } from "@/lib/football/teamTag";
 
 // ─── Shared row types for query results ───────────────────────────
 
@@ -35,7 +16,18 @@ interface AuthorJoin {
   id: string;
   nickname: string;
   total_points: number;
+  avatar_border_color?: string | null;
+  title_badge?: string | null;
+  name_style?: string | null;
+  profile_card?: string | null;
+  avatar?: AvatarLook | null;
+  points_spent?: number | null;
+  favorite_team?: string | null;
 }
+
+/** The author columns every community read asks for (LOOK_COLUMNS: what the point shop sells, and the points spent there, which still count for the rank; shop-cosmetics.sql). */
+const LOOK_COLUMNS = "avatar_border_color, title_badge, name_style, profile_card, avatar, points_spent, favorite_team";
+const AUTHOR_SELECT = `author:profiles!author_id(id, nickname, total_points, ${LOOK_COLUMNS})`;
 
 function extractAuthor(raw: AuthorJoin | AuthorJoin[] | null): AuthorJoin {
   const a = Array.isArray(raw) ? raw[0] : raw;
@@ -65,9 +57,12 @@ export interface PostListItem {
   tags: string[];
   authorId: string;
   authorName: string;
-  authorBadge: string;
-  rankTier: string;
-  rankColor: string;
+  authorPoints: number;
+  authorBorder: string | null;
+  authorTitle: string | null;
+  authorNameStyle: string | null;
+  authorAvatar: AvatarLook | null;
+  authorTeam: TeamTagData | null;
   likeCount: number;
   commentCount: number;
   viewCount: number;
@@ -109,7 +104,7 @@ export async function listPosts({
     .select(
       `id, category, title, content, tags, image_url,
        view_count, like_count, comment_count, is_pinned, is_hot, created_at,
-       author:profiles!author_id(id, nickname, total_points)`,
+       ${AUTHOR_SELECT}`,
       { count: "exact" }
     );
 
@@ -153,7 +148,6 @@ export async function listPosts({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const posts: PostListItem[] = (data as any[]).map((row) => {
     const author = extractAuthor(row.author);
-    const tier   = getRankTier(author.total_points);
     return {
       id:           row.id,
       category:     row.category as PostCategory,
@@ -162,9 +156,12 @@ export async function listPosts({
       tags:         (row.tags as string[]) ?? [],
       authorId:     author.id,
       authorName:   author.nickname,
-      authorBadge:  getRankBadge(tier),
-      rankTier:     tier,
-      rankColor:    RANK_COLORS[tier] ?? "#8b949e",
+      authorPoints: collectedPoints(author),
+      authorBorder: author.avatar_border_color ?? null,
+      authorTitle:  author.title_badge ?? null,
+      authorNameStyle: author.name_style ?? null,
+      authorAvatar: author.avatar ?? null,
+      authorTeam: teamTag(author.favorite_team),
       likeCount:    row.like_count    ?? 0,
       commentCount: row.comment_count ?? 0,
       viewCount:    row.view_count    ?? 0,
@@ -241,9 +238,13 @@ export interface PostDetail {
   tags: string[];
   authorId: string;
   authorName: string;
-  authorBadge: string;
-  rankTier: string;
-  rankColor: string;
+  authorPoints: number;
+  authorBorder: string | null;
+  authorTitle: string | null;
+  authorNameStyle: string | null;
+  authorAvatar: AvatarLook | null;
+  authorTeam: TeamTagData | null;
+  authorCard: string | null;
   likeCount: number;
   commentCount: number;
   viewCount: number;
@@ -266,7 +267,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
       `id, category, title, content, tags, image_url,
        view_count, like_count, comment_count, is_pinned, is_hot, created_at,
        deleted_at, is_hidden,
-       author:profiles!author_id(id, nickname, total_points)`
+       ${AUTHOR_SELECT}`
     )
     .eq("id", id)
     .single();
@@ -292,7 +293,6 @@ export async function getPost(id: string): Promise<PostDetail | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const row    = data as any;
   const author = extractAuthor(row.author);
-  const tier   = getRankTier(author.total_points);
 
   return {
     id:           row.id,
@@ -302,9 +302,13 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     tags:         row.tags ?? [],
     authorId:     author.id,
     authorName:   author.nickname,
-    authorBadge:  getRankBadge(tier),
-    rankTier:     tier,
-    rankColor:    RANK_COLORS[tier] ?? "#8b949e",
+    authorPoints: collectedPoints(author),
+    authorBorder: author.avatar_border_color ?? null,
+    authorTitle:  author.title_badge ?? null,
+    authorNameStyle: author.name_style ?? null,
+    authorAvatar: author.avatar ?? null,
+      authorTeam: teamTag(author.favorite_team),
+    authorCard:   author.profile_card ?? null,
     likeCount:    row.like_count    ?? 0,
     commentCount: row.comment_count ?? 0,
     viewCount:    row.view_count    ?? 0,
@@ -536,9 +540,12 @@ export async function deletePost(postId: string): Promise<OwnPostResult> {
 export interface CommentAuthorData {
   id: string;
   nickname: string;
-  rankBadge: string;
-  rankTier: string;
-  rankColor: string;
+  points: number;
+  border: string | null;
+  title: string | null;
+  nameStyle: string | null;
+  avatar: AvatarLook | null;
+  team: TeamTagData | null;
 }
 
 /** "deleted" (by its author or a moderator) or "hidden" (by a moderator): shown as a placeholder, no text. */
@@ -564,15 +571,8 @@ export interface CommentData {
 }
 
 function buildCommentAuthor(rawAuthor: AuthorJoin | AuthorJoin[] | null): CommentAuthorData {
-  const a    = extractAuthor(rawAuthor);
-  const tier = getRankTier(a.total_points);
-  return {
-    id:        a.id,
-    nickname:  a.nickname,
-    rankTier:  tier,
-    rankBadge: getRankBadge(tier),
-    rankColor: RANK_COLORS[tier] ?? "#8b949e",
-  };
+  const a = extractAuthor(rawAuthor);
+  return { id: a.id, nickname: a.nickname, points: collectedPoints(a), border: a.avatar_border_color ?? null, title: a.title_badge ?? null, nameStyle: a.name_style ?? null, avatar: a.avatar ?? null, team: teamTag(a.favorite_team) };
 }
 
 interface ThreadRow {
@@ -587,13 +587,15 @@ interface ThreadRow {
   author_points: number | null;
 }
 
-const REMOVED_AUTHOR: CommentAuthorData = { id: "", nickname: "", rankBadge: "", rankTier: "", rankColor: "#d1d5db" };
+const REMOVED_AUTHOR: CommentAuthorData = { id: "", nickname: "", points: 0, border: null, title: null, nameStyle: null, avatar: null, team: null };
 
-function threadToComments(rows: ThreadRow[]): CommentData[] {
+type AuthorLook = Pick<AuthorJoin, "avatar_border_color" | "title_badge" | "name_style" | "avatar" | "points_spent" | "favorite_team">;
+
+function threadToComments(rows: ThreadRow[], looks: Map<string, AuthorLook>): CommentData[] {
   const toItem = (r: ThreadRow) => ({
     id:        r.id,
     author:    r.removed ? REMOVED_AUTHOR
-               : buildCommentAuthor({ id: r.author_id ?? "", nickname: r.author_nickname ?? "unknown", total_points: r.author_points ?? 0 }),
+               : buildCommentAuthor({ id: r.author_id ?? "", nickname: r.author_nickname ?? "unknown", total_points: r.author_points ?? 0, ...looks.get(r.author_id ?? "") }),
     content:   r.removed ? "" : r.content ?? "",
     likeCount: r.removed ? 0 : r.like_count ?? 0,
     createdAt: r.created_at,
@@ -615,7 +617,15 @@ export async function listComments(postId: string, opts?: { strict?: boolean }):
   const supabase = await createClient();
 
   const { data: thread, error: threadError } = await supabase.rpc("kv_list_post_comments", { p_post_id: postId });
-  if (!threadError) return threadToComments((thread ?? []) as ThreadRow[]);
+  if (!threadError) {
+    const rows = (thread ?? []) as ThreadRow[];
+    // The function returns id, nickname and points only; the looks are read separately, and a failed read just leaves them out.
+    const ids = [...new Set(rows.flatMap((r) => (r.author_id && !r.removed ? [r.author_id] : [])))];
+    const { data: looks } = ids.length
+      ? await supabase.from("profiles").select("id, avatar_border_color, title_badge, name_style, avatar, points_spent, favorite_team").in("id", ids)
+      : { data: [] };
+    return threadToComments(rows, new Map((looks ?? []).map(({ id, ...look }) => [id as string, look])));
+  }
   if (threadError.code !== "PGRST202" && threadError.code !== "42883") {
     if (opts?.strict) throw readFailure("listComments", threadError);
     logSupabaseFailure("listComments", threadError);
@@ -626,7 +636,7 @@ export async function listComments(postId: string, opts?: { strict?: boolean }):
     .from("community_comments")
     .select(
       `id, post_id, parent_id, content, like_count, is_deleted, created_at,
-       author:profiles!author_id(id, nickname, total_points)`
+       ${AUTHOR_SELECT}`
     )
     .eq("post_id", postId)
     .eq("is_deleted", false)
@@ -717,7 +727,7 @@ export async function createComment(
     .insert({ post_id: postId, author_id: user.id, content: content.trim() })
     .select(
       `id, content, like_count, created_at,
-       author:profiles!author_id(id, nickname, total_points)`
+       ${AUTHOR_SELECT}`
     )
     .single();
 
@@ -761,7 +771,7 @@ export async function createReply(
     .insert({ post_id: postId, parent_id: parentId, author_id: user.id, content: content.trim() })
     .select(
       `id, content, like_count, created_at,
-       author:profiles!author_id(id, nickname, total_points)`
+       ${AUTHOR_SELECT}`
     )
     .single();
 

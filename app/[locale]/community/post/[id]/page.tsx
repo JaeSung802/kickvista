@@ -6,7 +6,9 @@ import { PageContainer, SectionTitle, StateBox, btnPrimary, btnSecondary, cardCl
 import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
-import { getServerUser } from "@/lib/auth";
+import { getServerUser, getServerProfile } from "@/lib/auth";
+import { MemberName, UserAvatar, TeamTag, TitleBadge, RankLabel } from "@/components/ui/UserAvatar";
+import { cardStyle } from "@/lib/cosmetics";
 import AdBanner from "@/components/ads/AdBanner";
 import AdInContent from "@/components/ads/AdInContent";
 import PostActions from "@/components/community/PostActions";
@@ -114,10 +116,12 @@ export default async function CommunityPostPage({
   const isAuthor = !!user && user.id === post.authorId && !post.isRemoved;
   const canManage = isAuthor && (post.category !== "notice" || isAdmin(await getServerRole()));
 
-  const [commentsR, relatedR] = await Promise.allSettled([
+  const [commentsR, relatedR, profileR] = await Promise.allSettled([
     listComments(id, { strict: true }),
     listPosts({ category: post.category, limit: 3, excludeId: id }),
+    user ? getServerProfile(user.id) : null,
   ]);
+  const profile = profileR.status === "fulfilled" ? profileR.value : null;
   // The post itself loaded; a failed comments / related read is reported in that block only (never as "0").
   const initialComments = commentsR.status === "fulfilled" ? commentsR.value : [];
   // Identified read failures only; any other rejection is a code error and goes to the error boundary.
@@ -139,6 +143,8 @@ export default async function CommunityPostPage({
   const showInContentAds = post.category !== "notice";
 
   const chip = "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold";
+  const authorCard = cardStyle(post.authorCard);
+
   return (
     <main className="min-h-screen bg-gray-100 pb-16">
       <PostViewTracker key={post.id} postId={post.id} />
@@ -168,16 +174,18 @@ export default async function CommunityPostPage({
               )}
             </div>
 
-            <h1 className="mb-5 break-words text-[22px] font-bold tracking-tight leading-snug text-gray-900">{post.title}</h1>
+            <h1 className="mb-5 break-words text-[22px] font-extrabold leading-snug tracking-tight text-gray-900 sm:text-[28px]">{post.title}</h1>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
-              <div className="flex items-center gap-2.5">
-                <div aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gray-50 text-xl" style={{ border: `2px solid ${post.rankColor}` }}>
-                  {post.authorBadge}
-                </div>
+              <div className={`flex min-w-0 items-center gap-3 ${authorCard ? "rounded-2xl py-3 pl-4 pr-6" : ""}`} style={authorCard} data-author-card={post.authorCard ?? ""}>
+                <UserAvatar name={post.authorName} avatar={post.authorAvatar} border={post.authorBorder} size={40} />
                 <div className="min-w-0">
-                  <div className="truncate text-[13px] font-bold text-gray-900">{post.authorName}</div>
-                  <div className="text-[10px] font-bold uppercase tracking-wide" style={{ color: post.rankColor }}>{post.rankTier}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className={`max-w-full truncate text-sm font-bold ${authorCard ? "text-white" : "text-gray-900"}`}><MemberName name={post.authorName} look={post.authorNameStyle} onDark={!!authorCard} /></span>
+                    <TeamTag team={post.authorTeam} isKo={isKo} />
+                    <TitleBadge title={post.authorTitle} isKo={isKo} />
+                  </div>
+                  <RankLabel points={post.authorPoints} isKo={isKo} className={authorCard ? "text-white/85" : undefined} />
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3.5 text-xs text-gray-500">
@@ -225,7 +233,7 @@ export default async function CommunityPostPage({
               )}
               {paragraphs.map((para, idx) => (
                 <Fragment key={idx}>
-                  <p className="m-0 whitespace-pre-line break-words text-[15px] leading-[1.85] text-gray-700">{para}</p>
+                  <p className="m-0 whitespace-pre-line break-words text-base leading-[1.8] text-gray-800">{para}</p>
                   {/* In-content ads: after paragraph 1 / 3, only for long posts (never in notices) */}
                   {showInContentAds && idx === 0 && paragraphs.length > 2 && (
                     <AdInContent slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT ?? "2222222222"} />
@@ -311,7 +319,7 @@ export default async function CommunityPostPage({
               commentCount={post.commentCount}
               locale={loc}
               isLoggedIn={isLoggedIn}
-              userBadge={isLoggedIn ? "🥉" : undefined}
+              me={profile && { nickname: profile.nickname, border: profile.avatar_border_color ?? null, avatar: profile.avatar ?? null }}
               initialComments={initialComments}
               currentUserId={user?.id ?? null}
             />

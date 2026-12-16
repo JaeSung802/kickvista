@@ -85,3 +85,11 @@ export function UserIcon({ className = "h-5 w-5" }: P) {
     </svg>
   );
 }
+
+export function ThumbUpIcon({ className = "h-3.5 w-3.5" }: P) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M6.5 9 9.6 2.9a1.6 1.6 0 0 1 2.2 1.5V7.5h3.6a1.7 1.7 0 0 1 1.7 2l-1 5.6a1.7 1.7 0 0 1-1.7 1.4H6.5M6.5 9v7.5M6.5 9H3.2v7.5h3.3" />
+    </svg>
+  );
+}

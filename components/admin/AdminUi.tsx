@@ -7,22 +7,37 @@ import { StateBox, focusRing, inputCls } from "@/components/ui/kv";
 
 export function AdminListHeader({ title, count, children }: { title: string; count: number | null; children?: ReactNode }) {
   return (
-    <div data-admin-header="" className="border-b border-gray-200 bg-white py-6">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-4 flex items-center gap-2.5">
-          <span aria-hidden="true" className="h-6 w-1 shrink-0 rounded-full bg-emerald-600" />
-          <h1 className="text-2xl font-extrabold tracking-tight text-gray-900">{title}</h1>
-          {/* No count when the list could not be read: a failure is not "0". */}
-          {count !== null && <span className="text-sm text-gray-500" data-admin-count="">({count.toLocaleString()})</span>}
-        </div>
-        {children}
-      </div>
+    <div data-admin-header="" className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 sm:pt-8 lg:px-8">
+      <h1 className="mb-4 text-2xl font-extrabold tracking-tight text-gray-900">
+        {title}
+        {/* No count when the list could not be read: a failure is not "0". */}
+        {count !== null && <span className="ml-2 text-base font-semibold tabular-nums text-gray-500" data-admin-count="">{count.toLocaleString()}</span>}
+      </h1>
+      {children}
     </div>
   );
 }
 
+/** Filter chips (each one is a URL, same look as the community categories). */
+export function AdminChips({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+  return (
+    <nav aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0" style={{ scrollbarWidth: "none" }}>
+      {items.map((i) => (
+        <a key={i.href} href={i.href} aria-current={i.active ? "page" : undefined}
+          className={`tap shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${focusRing} ${
+            i.active ? "bg-brand-navy text-white" : "bg-white text-gray-600 ring-1 ring-inset ring-gray-200 hover:text-gray-900 hover:ring-gray-300"}`}>{i.label}</a>
+      ))}
+    </nav>
+  );
+}
+
+/** List row: one wrapped line of details under the title on phones, a grid from md up. Title and actions take `w-full`. */
+export const adminRow = "flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5";
+export const adminHead = "hidden border-b border-gray-100 px-4 py-3 text-xs font-semibold text-gray-500 sm:px-5";
+export const adminBadge = "inline-flex whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-bold leading-none";
+export const adminBtn = `inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold transition-colors hover:border-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+
 export const adminInput = `${inputCls} sm:w-60`;
-export const adminSelect = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200";
 
 const RESULT_TEXT: Record<string, { ko: string; en: string }> = {
   "delete-ok": { ko: "삭제했습니다.", en: "Deleted." },
@@ -57,26 +72,31 @@ export function ResultBanner({ result, isKo }: { result: string | undefined; isK
 
 export function StatusBadge({ kind, isKo }: { kind: "deleted" | "hidden" | "visible"; isKo: boolean }) {
   const m = {
-    deleted: { cls: "border-red-200 bg-red-50 text-red-600", ko: "삭제됨", en: "Deleted" },
-    hidden: { cls: "border-amber-200 bg-amber-50 text-amber-700", ko: "숨김", en: "Hidden" },
-    visible: { cls: "border-emerald-200 bg-emerald-50 text-emerald-700", ko: "공개", en: "Visible" },
+    deleted: { cls: "bg-red-50 text-red-700", ko: "삭제됨", en: "Deleted" },
+    hidden: { cls: "bg-amber-50 text-amber-800", ko: "숨김", en: "Hidden" },
+    visible: { cls: "bg-emerald-50 text-emerald-700", ko: "공개", en: "Visible" },
   }[kind];
-  return <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-bold ${m.cls}`}>{isKo ? m.ko : m.en}</span>;
+  return <span className={`${adminBadge} ${m.cls}`}>{isKo ? m.ko : m.en}</span>;
 }
 
-/** One moderation form. `back` = the current list URL (validated again on the server). */
-export function ModForm({ action, back, label, tone, reason, isKo }: {
-  action: (formData: FormData) => void | Promise<void>; back: string; label: string; tone: "ok" | "warn" | "danger"; reason?: boolean; isKo: boolean;
+type FormAction = (formData: FormData) => void | Promise<void>;
+const TONE = { ok: "text-emerald-700", warn: "text-amber-800", danger: "text-red-600" };
+
+/**
+ * One moderation form: one button per action, and one optional reason shared by them. Enter in the reason field uses
+ * the first button, so the mildest action goes first. `back` = the current list URL (validated again on the server).
+ */
+export function ModForm({ actions, back, reason, isKo }: {
+  actions: { action: FormAction; label: string; tone: keyof typeof TONE }[]; back: string; reason?: boolean; isKo: boolean;
 }) {
-  const btn = { ok: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100", warn: "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100", danger: "border-red-200 bg-red-50 text-red-600 hover:bg-red-100" }[tone];
   return (
-    <form action={action} className="flex gap-1.5">
+    <form className={`flex gap-1.5 ${reason ? "w-full" : ""}`}>
       <input type="hidden" name="back" value={back} />
       {reason && (
-        <input name="reason" maxLength={200} aria-label={isKo ? `${label} 사유(선택)` : `${label} reason (optional)`} placeholder={isKo ? "사유 (선택)" : "Reason (opt.)"}
-          className="min-w-0 flex-1 rounded-md border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200" />
+        <input name="reason" maxLength={200} aria-label={isKo ? "처리 사유(선택)" : "Reason (optional)"} placeholder={isKo ? "사유 (선택)" : "Reason (opt.)"}
+          className="w-0 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-2.5 h-[38px] text-xs text-gray-900 placeholder:text-gray-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200" />
       )}
-      <button type="submit" className={`shrink-0 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-semibold ${btn} ${focusRing}`}>{label}</button>
+      {actions.map((a) => <button key={a.label} type="submit" formAction={a.action} className={`${adminBtn} ${TONE[a.tone]}`}>{a.label}</button>)}
     </form>
   );
 }

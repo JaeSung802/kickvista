@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getServerUser, loadServerProfile, ensureProfile, type ProfileLoad } from "@/lib/auth";
-import { getRank } from "@/lib/ranks";
 import type { NavUser } from "@/components/layout/Navbar";
 
 export const dynamic = "force-dynamic";
@@ -29,10 +28,10 @@ export async function GET() {
     user = {
       nickname: profile.nickname,
       points: profile.total_points,
-      rankBadge: getRank(profile.total_points).badge,
-      avatarUrl: profile.avatar_url ?? undefined,
       avatarBorderColor: profile.avatar_border_color ?? undefined,
       titleBadge: profile.title_badge ?? undefined,
+      nameStyle: profile.name_style ?? undefined,
+      avatar: profile.avatar ?? undefined,
       isAdmin: profile.role === "admin",
     };
   } else {
@@ -41,7 +40,6 @@ export async function GET() {
     user = {
       nickname: typeof meta === "string" && meta.trim() ? meta.trim() : (supabaseUser.email?.split("@")[0] ?? "—"),
       points: null,
-      rankBadge: getRank(0).badge,
     };
   }
   return NextResponse.json({ user }, { headers: NO_STORE });

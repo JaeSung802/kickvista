@@ -3,12 +3,16 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPost, updatePost, type EditablePost, type OwnPostError } from "@/lib/community/actions";
+import { UserAvatar } from "@/components/ui/UserAvatar";
+import type { AvatarLook } from "@/lib/cosmetics";
+import { btnPrimary, btnSecondary, inputCls, focusRing } from "@/components/ui/kv";
 import { USER_POST_CATEGORIES, type PostCategory } from "@/lib/community/types";
 
 interface WritePostFormProps {
   locale: "ko" | "en";
   userNickname: string;
-  userBadge: string;
+  userBorder?: string | null;
+  userAvatar?: AvatarLook | null;
   teamSlug?: string | null;
   leagueSlug?: string | null;
   backHref?: string;
@@ -18,17 +22,14 @@ interface WritePostFormProps {
   editPost?: EditablePost;
 }
 
-const CATEGORY_META: Record<
-  PostCategory,
-  { labelEn: string; labelKo: string; color: string; bg: string; border: string }
-> = {
-  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",   color: "var(--accent)", bg: "#ecfdf5", border: "#a7f3d0" },
-  "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스",   color: "var(--warn)", bg: "#fffbeb", border: "#fde68a" },
-  "tactics":          { labelEn: "Tactics",          labelKo: "전술 분석",   color: "#7c3aed", bg: "#f5f3ff", border: "#ddd6fe" },
-  "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트",  color: "var(--error)", bg: "#fef2f2", border: "#fecaca" },
-  "predictions":      { labelEn: "Predictions",      labelKo: "예측",        color: "#0891b2", bg: "#ecfeff", border: "#a5f3fc" },
-  "general":          { labelEn: "General",          labelKo: "일반",        color: "var(--text-secondary)", bg: "#f9fafb", border: "var(--card-border)" },
-  "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "#b45309", bg: "#fefce8", border: "#fde68a" },
+const CATEGORY_META: Record<PostCategory, { labelEn: string; labelKo: string }> = {
+  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론" },
+  "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스" },
+  "tactics":          { labelEn: "Tactics",          labelKo: "전술 분석" },
+  "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트" },
+  "predictions":      { labelEn: "Predictions",      labelKo: "예측" },
+  "general":          { labelEn: "General",          labelKo: "일반" },
+  "notice":           { labelEn: "Notice",           labelKo: "공지사항" },
 };
 
 const BASE_CATEGORIES = USER_POST_CATEGORIES;
@@ -42,11 +43,11 @@ const labels = {
     contentPlaceholder: "Share your analysis, opinion, or news...",
     tagsLabel: "Tags",
     tagsPlaceholder: "e.g. Arsenal, Premier League (comma-separated)",
-    submit: "Publish Post",
+    submit: "Publish",
     cancel: "Cancel",
     charCount: "characters",
     required: "This field is required",
-    successTitle: "Post published!",
+    successTitle: "Published",
     successBody: "Your post is now live in the community.",
     viewPost: "View Post",
     backToCommunity: "Back to Community",
@@ -61,7 +62,6 @@ const labels = {
     serverError: "Failed to publish. Please try again.",
     editSubmit: "Save Changes",
     editSaving: "Saving...",
-    editing: "Editing your post",
     editErrors: {
       unauthenticated: "Please sign in again.",
       forbidden: "You can't edit this post.",
@@ -79,12 +79,12 @@ const labels = {
     contentPlaceholder: "분석, 의견 또는 뉴스를 공유하세요...",
     tagsLabel: "태그",
     tagsPlaceholder: "예: 아스날, 프리미어리그 (쉼표로 구분)",
-    submit: "게시글 발행",
+    submit: "게시하기",
     cancel: "취소",
     charCount: "자",
     required: "필수 항목입니다",
-    successTitle: "게시글이 발행되었습니다!",
-    successBody: "게시글이 커뮤니티에 게시되었습니다.",
+    successTitle: "게시되었습니다",
+    successBody: "커뮤니티에서 바로 볼 수 있습니다.",
     viewPost: "게시글 보기",
     backToCommunity: "커뮤니티로 돌아가기",
     guidelines: "작성 가이드",
@@ -98,7 +98,6 @@ const labels = {
     serverError: "게시에 실패했습니다. 다시 시도해 주세요.",
     editSubmit: "수정 저장",
     editSaving: "저장 중...",
-    editing: "게시글 수정 중",
     editErrors: {
       unauthenticated: "로그인이 필요합니다. 다시 로그인해 주세요.",
       forbidden: "이 게시글을 수정할 권한이 없습니다.",
@@ -110,10 +109,9 @@ const labels = {
   },
 };
 
-const inputCls = "w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 transition-colors";
-const labelCls = "text-xs font-bold uppercase tracking-wider text-gray-500";
+const labelCls = "text-sm font-bold text-gray-900";
 
-export default function WritePostForm({ locale, userNickname, userBadge, teamSlug, leagueSlug, backHref, isAdmin, initialCategory, editPost }: WritePostFormProps) {
+export default function WritePostForm({ locale, userNickname, userBorder, userAvatar, teamSlug, leagueSlug, backHref, isAdmin, initialCategory, editPost }: WritePostFormProps) {
   const tx = labels[locale];
   const router = useRouter();
   const busyRef = useRef(false);
@@ -216,13 +214,13 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
         <div className="flex gap-3 justify-center flex-wrap">
           <a
             href={`/${locale}/community/post/${newPostId}`}
-            className="inline-block px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-lg no-underline transition-colors"
+            className={btnPrimary}
           >
             {tx.viewPost}
           </a>
           <a
             href={`/${locale}/community`}
-            className="inline-block px-6 py-2.5 bg-white text-gray-600 border border-gray-200 hover:bg-gray-50 text-sm font-semibold rounded-lg no-underline transition-colors"
+            className={btnSecondary}
           >
             {tx.backToCommunity}
           </a>
@@ -238,58 +236,46 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
       {/* Main form — 2/3 */}
       <div className="lg:col-span-2 flex flex-col gap-6">
 
-        {/* Author info */}
-        <div className="card flex items-center gap-3 px-4 py-3">
-          <div className="w-9 h-9 rounded-full bg-gray-50 border-2 border-emerald-500 flex items-center justify-center text-lg shrink-0">
-            {userBadge}
-          </div>
-          <div>
-            <div className="text-sm font-bold text-gray-900">{userNickname}</div>
-            <div className="text-xs text-gray-400">
-              {editPost ? tx.editing : locale === "ko" ? "게시글 작성 중" : "Writing a post"}
-            </div>
-          </div>
-        </div>
-
         {/* Form card */}
         <div className="card overflow-hidden">
           {/* Edit / Preview tabs */}
-          <div className="flex border-b border-gray-200 bg-gray-50">
-            {(["edit", "preview"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`px-5 py-3 text-sm font-semibold border-b-2 transition-colors ${
-                  mode === m
-                    ? "bg-white text-gray-900 border-emerald-600"
-                    : "text-gray-500 border-transparent hover:text-gray-700"
-                }`}
-              >
-                {m === "edit"
-                  ? (locale === "ko" ? "작성" : "Write")
-                  : (locale === "ko" ? "미리보기" : "Preview")}
-              </button>
-            ))}
+          <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 sm:px-6">
+            <div role="group" aria-label={locale === "ko" ? "보기" : "View"} className="flex gap-4">
+              {(["edit", "preview"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={mode === m}
+                  onClick={() => setMode(m)}
+                  className={`-mb-px border-b-2 py-3.5 text-sm font-semibold transition-colors ${focusRing} ${
+                    mode === m ? "border-emerald-600 text-gray-900" : "border-transparent text-gray-500 hover:text-gray-800"
+                  }`}
+                >
+                  {m === "edit" ? (locale === "ko" ? "작성" : "Write") : (locale === "ko" ? "미리보기" : "Preview")}
+                </button>
+              ))}
+            </div>
+            <span className="flex min-w-0 items-center gap-2 text-sm font-semibold text-gray-700">
+              <UserAvatar name={userNickname} avatar={userAvatar} border={userBorder} size={24} />
+              <span className="truncate">{userNickname}</span>
+            </span>
           </div>
 
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             {mode === "preview" ? (
               /* Preview mode */
               <div className="flex flex-col gap-4">
                 {selectedMeta && (
-                  <span
-                    className="inline-block text-xs font-semibold rounded-md px-2.5 py-1"
-                    style={{ color: selectedMeta.color, backgroundColor: selectedMeta.bg, border: `1px solid ${selectedMeta.border}` }}
-                  >
+                  <span className="self-start text-xs font-semibold text-gray-500">
                     {locale === "ko" ? CATEGORY_META[category!].labelKo : CATEGORY_META[category!].labelEn}
                   </span>
                 )}
-                <h1 className="text-xl font-extrabold text-gray-900 leading-snug">
+                <h1 className="break-words text-[22px] font-extrabold leading-snug tracking-tight text-gray-900">
                   {titleText || (locale === "ko" ? "(제목 없음)" : "(No title)")}
                 </h1>
                 <div className="flex flex-col gap-4">
                   {(content || "").split("\n\n").filter(Boolean).map((para, idx) => (
-                    <p key={idx} className="text-sm text-gray-700 leading-relaxed">
+                    <p key={idx} className="whitespace-pre-line break-words text-base leading-[1.8] text-gray-800">
                       {para}
                     </p>
                   ))}
@@ -310,76 +296,72 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
 
                 {/* Category */}
                 <div>
-                  <label className={`${labelCls} block mb-2.5`}>
-                    {tx.categoryLabel} <span className="text-red-500">*</span>
-                  </label>
-                  <div className="flex flex-wrap gap-2">
+                  <p id="post-category" className={`${labelCls} mb-2.5`}>{tx.categoryLabel}</p>
+                  <div role="group" aria-labelledby="post-category" className="flex flex-wrap gap-2">
                     {ALL_CATEGORIES.map((cat) => {
                       const m        = CATEGORY_META[cat];
                       const selected = category === cat;
                       return (
                         <button
                           key={cat}
+                          type="button"
+                          aria-pressed={selected}
                           onClick={() => { setCategory(cat); setErrors((e) => ({ ...e, category: false })); }}
-                          className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all border"
-                          style={{
-                            backgroundColor: selected ? m.bg : "transparent",
-                            color: selected ? m.color : "var(--text-secondary)",
-                            borderColor: selected ? m.border : "var(--card-border)",
-                          }}
+                          className={`tap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${focusRing} ${
+                            selected ? "bg-brand-navy text-white" : "bg-white text-gray-600 ring-1 ring-inset ring-gray-200 hover:text-gray-900 hover:ring-gray-300"
+                          }`}
                         >
                           {locale === "ko" ? m.labelKo : m.labelEn}
                         </button>
                       );
                     })}
                   </div>
-                  {errors.category && <p className="text-xs text-red-500 mt-1.5">{tx.required}</p>}
+                  {errors.category && <p className="text-xs text-red-600 mt-1.5">{tx.required}</p>}
                 </div>
 
                 {/* Title */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className={labelCls}>
-                      {tx.titleLabel} <span className="text-red-500">*</span>
-                    </label>
-                    <span className={`text-xs ${titleLen > 100 ? "text-red-500" : "text-gray-400"}`}>
-                      {titleLen}/120 {tx.charCount}
+                    <label htmlFor="post-title" className={labelCls}>{tx.titleLabel}</label>
+                    <span className={`text-xs ${titleLen > 100 ? "text-red-600" : "text-gray-500"}`}>
+                      {titleLen}/120
                     </span>
                   </div>
                   <input
+                    id="post-title"
                     type="text"
                     value={titleText}
                     onChange={(e) => { setTitle(e.target.value.slice(0, 120)); setErrors((er) => ({ ...er, title: false })); }}
                     placeholder={tx.titlePlaceholder}
                     className={`${inputCls} ${errors.title ? "border-red-400 focus:border-red-400 focus:ring-red-100" : ""}`}
                   />
-                  {errors.title && <p className="text-xs text-red-500 mt-1.5">{tx.required}</p>}
+                  {errors.title && <p className="text-xs text-red-600 mt-1.5">{tx.required}</p>}
                 </div>
 
                 {/* Content */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className={labelCls}>
-                      {tx.contentLabel} <span className="text-red-500">*</span>
-                    </label>
-                    <span className={`text-xs ${contentLen > 4500 ? "text-amber-500" : "text-gray-400"}`}>
-                      {contentLen} {tx.charCount}
+                    <label htmlFor="post-content" className={labelCls}>{tx.contentLabel}</label>
+                    <span className={`text-xs ${contentLen > 4500 ? "text-amber-700" : "text-gray-500"}`}>
+                      {contentLen.toLocaleString()} {tx.charCount}
                     </span>
                   </div>
                   <textarea
+                    id="post-content"
                     value={content}
                     onChange={(e) => { setContent(e.target.value); setErrors((er) => ({ ...er, content: false })); }}
                     placeholder={tx.contentPlaceholder}
                     rows={12}
-                    className={`${inputCls} resize-vertical leading-relaxed ${errors.content ? "border-red-400 focus:border-red-400 focus:ring-red-100" : ""}`}
+                    className={`${inputCls} resize-y leading-relaxed ${errors.content ? "border-red-400 focus:border-red-400 focus:ring-red-100" : ""}`}
                   />
-                  {errors.content && <p className="text-xs text-red-500 mt-1.5">{tx.required}</p>}
+                  {errors.content && <p className="text-xs text-red-600 mt-1.5">{tx.required}</p>}
                 </div>
 
                 {/* Tags */}
                 <div>
-                  <label className={`${labelCls} block mb-2`}>{tx.tagsLabel}</label>
+                  <label htmlFor="post-tags" className={`${labelCls} mb-2 block`}>{tx.tagsLabel} <span className="font-normal text-gray-500">{locale === "ko" ? "(선택)" : "(optional)"}</span></label>
                   <input
+                    id="post-tags"
                     type="text"
                     value={tags}
                     onChange={(e) => setTags(e.target.value)}
@@ -397,23 +379,19 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
                 <div className="flex items-center justify-between flex-wrap gap-3 pt-1">
                   <a
                     href={backHref ?? `/${locale}/community`}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-500 border border-gray-200 rounded-lg px-4 py-2.5 hover:bg-gray-50 transition-colors no-underline"
+                    className={btnSecondary}
                   >
-                    ← {tx.cancel}
+                    {tx.cancel}
                   </a>
                   <button
                     onClick={handleSubmit}
                     disabled={!canSubmit}
-                    className={`px-6 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                      canSubmit
-                        ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
-                        : "bg-gray-100 text-gray-400 cursor-not-allowed"
-                    }`}
+                    className={btnPrimary}
                   >
                     {editPost
                       ? (loading ? tx.editSaving : tx.editSubmit)
                       : loading
-                        ? (locale === "ko" ? "발행 중..." : "Publishing...")
+                        ? (locale === "ko" ? "게시 중..." : "Publishing...")
                         : tx.submit}
                   </button>
                 </div>
@@ -428,45 +406,17 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
         {/* Guidelines */}
         <div className="card overflow-hidden">
           <div className="px-4 pt-4 pb-1">
-            <h3 className="text-[13px] font-bold text-gray-900">
+            <h3 className="text-sm font-bold text-gray-900">
               {tx.guidelines}
             </h3>
           </div>
           <div className="px-4 py-3.5">
             <ol className="flex flex-col gap-2 pl-4 list-decimal">
               {tx.guidelineItems.map((item, idx) => (
-                <li key={idx} className="text-xs text-gray-500 leading-relaxed">{item}</li>
+                <li key={idx} className="text-[13px] leading-relaxed text-gray-600">{item}</li>
               ))}
             </ol>
           </div>
-        </div>
-
-        {/* Tag preview */}
-        {tags && (
-          <div className="card px-4 py-3.5">
-            <p className="text-[13px] font-bold text-gray-900 mb-2.5">
-              {locale === "ko" ? "태그 미리보기" : "Tag Preview"}
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {tags.split(",").map((t) => t.trim()).filter(Boolean).map((tag) => (
-                <span
-                  key={tag}
-                  className="text-xs text-gray-600 bg-gray-100 rounded-md px-2 py-0.5"
-                >
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Moderation notice */}
-        <div className="rounded-2xl bg-gray-200/60 px-4 py-3.5">
-          <p className="text-xs text-gray-600 leading-relaxed">
-            {locale === "ko"
-              ? "게시글은 커뮤니티 가이드라인 준수 여부를 검토한 후 게시됩니다."
-              : "Posts are reviewed for compliance with community guidelines before publishing."}
-          </p>
         </div>
       </div>
     </div>

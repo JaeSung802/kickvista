@@ -2,7 +2,7 @@ import { RANKS, getRank } from "@/lib/ranks";
 
 interface RankTierListProps {
   locale: "ko" | "en";
-  /** the signed-in user's current balance; null = not signed in / unknown (no position shown) */
+  /** points the signed-in user has collected; null = not signed in / unknown (no position shown) */
   currentPoints: number | null;
 }
 
@@ -18,27 +18,27 @@ const TEXT_COLOR: Record<string, string> = {
 const t = {
   en: {
     current: "Current",
-    mine: (p: string, tier: string) => `You hold ${p} P · ${tier}`,
+    mine: (p: string, tier: string) => `${p} P collected · ${tier}`,
     toNext: (p: string, tier: string) => `${p} P to ${tier}`,
     top: "Highest rank",
     guest: "Sign in to see your rank.",
     range5000: "5,000 P +",
     notes: [
-      "Your rank is set by the points you currently hold, not by points earned in the past.",
-      "Spending points in the shop lowers your balance and can lower your rank.",
+      "Your rank is set by all the points you have collected so far.",
+      "Spending points in the shop never lowers your rank.",
       "Rank icons are separate from the title badges you can buy in the points shop.",
     ],
   },
   ko: {
     current: "현재 등급",
-    mine: (p: string, tier: string) => `내 보유 포인트 ${p} P · ${tier}`,
+    mine: (p: string, tier: string) => `모은 포인트 ${p} P · ${tier}`,
     toNext: (p: string, tier: string) => `${tier}까지 ${p} P`,
     top: "최고 등급",
     guest: "로그인하면 내 등급을 표시합니다.",
     range5000: "5,000 P 이상",
     notes: [
-      "등급은 지금 보유한 포인트로 정해집니다. 지금까지 모은 누적 포인트 기준이 아닙니다.",
-      "상점에서 포인트를 사용하면 보유 포인트가 줄어 등급이 내려갈 수 있습니다.",
+      "등급은 지금까지 모은 누적 포인트로 정해집니다.",
+      "상점에서 포인트를 써도 등급은 내려가지 않습니다.",
       "등급 아이콘은 포인트 상점에서 구매하는 칭호 배지와 별개입니다.",
     ],
   },

@@ -10,7 +10,7 @@ import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
 import { getServerUser, loadServerProfile, type ProfileLoad } from "@/lib/auth";
 import { getAttendanceHistory, getMyCheckInStatus } from "@/lib/attendance";
-import { getRank, getProgressToNextRank } from "@/lib/ranks";
+import { collectedPoints, getRank, getProgressToNextRank } from "@/lib/ranks";
 import PointRankingWidget from "@/components/ranking/PointRankingWidget";
 import RankTierList from "@/components/attendance/RankTierList";
 import { FlameIcon } from "@/components/ui/icons";
@@ -56,9 +56,9 @@ const labels = {
     streak30: "Streak day 30+: +100 pts",
     pointsNote: "One bonus applies per day (e.g. day 7 = 10 + 15 = 25 pts). Same for every rank.",
     ranksTitle: "Rank Tiers",
-    ranksSubtitle: "Your rank follows the points you currently hold.",
+    ranksSubtitle: "Your rank follows all the points you have collected. Spending them never lowers it.",
     leaderboardTitle: "Points Ranking",
-    leaderboardSubtitle: "Ranked by points currently held — all time, not monthly.",
+    leaderboardSubtitle: "Ranked by all the points collected so far.",
     rank: "Rank",
     user: "User",
     tier: "Tier",
@@ -86,9 +86,9 @@ const labels = {
     streak30: "연속 30일차 이상: +100 포인트",
     pointsNote: "보너스는 하루에 한 구간만 적용됩니다 (예: 7일차 = 10 + 15 = 25 포인트). 등급과 관계없이 같습니다.",
     ranksTitle: "등급 시스템",
-    ranksSubtitle: "등급은 현재 보유 포인트에 따라 정해집니다.",
-    leaderboardTitle: "보유 포인트 랭킹",
-    leaderboardSubtitle: "현재 보유 포인트가 많은 순서입니다. 월간 집계가 아닙니다.",
+    ranksSubtitle: "등급은 지금까지 모은 포인트로 정해집니다. 상점에서 써도 내려가지 않습니다.",
+    leaderboardTitle: "포인트 랭킹",
+    leaderboardSubtitle: "지금까지 모은 포인트가 많은 순서입니다.",
     rank: "순위",
     user: "유저",
     tier: "등급",
@@ -124,10 +124,8 @@ export default async function AttendancePage({
     totalDays: null as number | null,
     currentStreak: null as number | null,
     totalPoints: 0,
-    rankTier: BRONZE.tier as import("@/lib/ranks").RankTier,
     rankLabel: BRONZE.label[loc],
     rankColor: BRONZE.color,
-    rankBadge: BRONZE.badge,
     hasCheckedInToday: null as boolean | null,
     progressToNextRank: 0,
     locale: loc,
@@ -147,25 +145,23 @@ export default async function AttendancePage({
     const status   = statusR.status   === "fulfilled" && statusR.value.ok ? statusR.value : null;
 
     if (profile) {
-      const rank = getRank(profile.total_points);
+      const rank = getRank(collectedPoints(profile));
       widgetProps = {
         totalDays: history ? history.filter((h) => h.checkedIn).length : null,
         currentStreak: status ? status.streak : null,
         totalPoints: profile.total_points,
-        rankTier: rank.tier,
         rankLabel: rank.label[loc],
         rankColor: rank.color,
-        rankBadge: rank.badge,
         hasCheckedInToday: status ? status.checkedInToday : null,
-        progressToNextRank: getProgressToNextRank(profile.total_points),
+        progressToNextRank: getProgressToNextRank(collectedPoints(profile)),
         locale: loc,
       };
     }
   }
 
-  // Balance for the rank ladder's current position; null when signed out or
+  // Collected points for the rank ladder's current position; null when signed out or
   // the profile could not be read (no position is shown then).
-  const currentPoints: number | null = profileLoad?.status === "ok" ? profileLoad.profile.total_points : null;
+  const currentPoints: number | null = profileLoad?.status === "ok" ? collectedPoints(profileLoad.profile) : null;
 
   return (
     <main className="bg-gray-100 min-h-screen">
@@ -243,16 +239,16 @@ export default async function AttendancePage({
                 {/* Reward preview pills */}
                 <div className="flex flex-wrap justify-center gap-2">
                   {[
-                    { icon: "🥉", label: isKo ? "브론즈" : "Bronze" },
-                    { icon: "🥈", label: isKo ? "실버" : "Silver" },
-                    { icon: "🥇", label: isKo ? "골드" : "Gold" },
-                    { icon: "👑", label: isKo ? "레전드" : "Legend" },
+                    isKo ? "브론즈" : "Bronze",
+                    isKo ? "실버" : "Silver",
+                    isKo ? "골드" : "Gold",
+                    isKo ? "레전드" : "Legend",
                   ].map((tier) => (
                     <span
-                      key={tier.label}
+                      key={tier}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-gray-700 bg-gray-100 rounded-full px-3 py-1"
                     >
-                      {tier.icon} {tier.label}
+                      {tier}
                     </span>
                   ))}
                 </div>
@@ -305,7 +301,7 @@ export default async function AttendancePage({
           </div>
         </div>
 
-        {/* ── Rank tiers (current balance) ─────────────────────────────── */}
+        {/* ── Rank tiers (collected points) ─────────────────────────────── */}
         <section className="mb-12 max-w-3xl">
           <div className="mb-4">
             <h2 className="text-[17px] font-bold tracking-tight text-gray-900 mb-1">{t.ranksTitle}</h2>
@@ -314,7 +310,7 @@ export default async function AttendancePage({
           <RankTierList locale={loc} currentPoints={currentPoints} />
         </section>
 
-        {/* ── Points ranking (top 10 by current balance) ──────────────── */}
+        {/* ── Points ranking (top 10 by collected points) ──────────────── */}
         {/* Auth gating, live fetch, loading/empty/error states are all handled
             inside PointRankingWidget (client component with onAuthStateChange). */}
         <section className="mb-12 max-w-3xl">

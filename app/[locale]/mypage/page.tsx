@@ -1,5 +1,10 @@
 import { notFound, redirect } from "next/navigation";
-import { EyeIcon, FlameIcon, UserIcon } from "@/components/ui/icons";
+import { ChevronRightIcon, CoinIcon, EyeIcon, ThumbUpIcon } from "@/components/ui/icons";
+import { LinkTabs, PageContainer, PageHeader, SectionTitle, StateBox, btnPrimary, btnSecondary, focusRing } from "@/components/ui/kv";
+import { PitchLines } from "@/components/ui/PitchLines";
+import { Character, bodyPanel } from "@/components/ui/Character";
+import { MemberName, UserAvatar, TeamTag, TitleBadge, RankLabel } from "@/components/ui/UserAvatar";
+import { cardStyle } from "@/lib/cosmetics";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import AdSidebar from "@/components/ads/AdSidebar";
@@ -8,7 +13,8 @@ import { ATTENDANCE_CHECKIN_PAUSED, ATTENDANCE_RESUME_NOTICE } from "@/lib/atten
 import type { Metadata } from "next";
 import { getServerUser, getServerProfile } from "@/lib/auth";
 import { getMyCheckInStatus } from "@/lib/attendance";
-import { getRank, getProgressToNextRank } from "@/lib/ranks";
+import { teamTag } from "@/lib/football/teamTag";
+import { RANKS, collectedPoints, getRank, getProgressToNextRank } from "@/lib/ranks";
 import { createClient } from "@/lib/supabase/server";
 import { SUPPORTED_LEAGUES } from "@/lib/football/constants";
 
@@ -38,17 +44,19 @@ export async function generateMetadata({
 }
 
 // ─── Real data helpers ────────────────────────────────────────────────────────
+// Each one throws on a failed read: the page then says so instead of showing "0" or "nothing yet".
 
 async function fetchMyPosts(userId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("community_posts")
     .select("id, title, view_count, like_count, created_at")
     .eq("author_id", userId)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(10);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data as any[] ?? []).map((r) => ({
+  if (error || !data) throw error ?? new Error("no data");
+  return data.map((r) => ({
     id: r.id as string,
     title: r.title as string,
     views: (r.view_count as number) ?? 0,
@@ -59,19 +67,20 @@ async function fetchMyPosts(userId: string) {
 
 async function fetchMyComments(userId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("community_comments")
     .select("id, content, post_id, created_at, post:community_posts!post_id(id, title)")
     .eq("author_id", userId)
+    .eq("is_deleted", false)
     .order("created_at", { ascending: false })
     .limit(10);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data as any[] ?? []).map((r) => {
-    const post = Array.isArray(r.post) ? r.post[0] : r.post;
+  if (error || !data) throw error ?? new Error("no data");
+  return data.map((r) => {
+    const post = (Array.isArray(r.post) ? r.post[0] : r.post) as { id: string; title: string } | null;
     return {
       id: r.id as string,
       postId: (post?.id ?? r.post_id) as string,
-      postTitle: (post?.title ?? "") as string,
+      postTitle: post?.title ?? "",
       excerpt: (r.content as string).slice(0, 80),
       date: (r.created_at as string).split("T")[0],
     };
@@ -80,59 +89,71 @@ async function fetchMyComments(userId: string) {
 
 async function fetchPointsHistory(userId: string) {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("attendance_logs")
     .select("attendance_date, points_earned")
     .eq("user_id", userId)
     .order("attendance_date", { ascending: false })
     .limit(10);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data as any[] ?? []).map((r) => ({
-    date: r.attendance_date as string,
-    points: (r.points_earned as number) ?? 10,
-  }));
+  if (error || !data) throw error ?? new Error("no data");
+  return data.map((r) => ({ date: (r.attendance_date as string).slice(0, 10), points: (r.points_earned as number) ?? 10 }));
 }
 
 async function fetchThisMonthPoints(userId: string) {
   const supabase = await createClient();
   const now = new Date();
   const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("attendance_logs")
     .select("points_earned")
     .eq("user_id", userId)
     .gte("attendance_date", monthStart);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data as any[] ?? []).reduce((sum: number, r: any) => sum + (r.points_earned ?? 10), 0);
+  if (error || !data) throw error ?? new Error("no data");
+  return data.reduce((sum, r) => sum + ((r.points_earned as number) ?? 10), 0);
 }
 
 async function fetchCounts(userId: string) {
   const supabase = await createClient();
-  const [{ count: postCount }, { count: commentCount }] = await Promise.all([
-    supabase.from("community_posts").select("id", { count: "exact", head: true }).eq("author_id", userId),
-    supabase.from("community_comments").select("id", { count: "exact", head: true }).eq("author_id", userId),
+  const [posts, comments] = await Promise.all([
+    supabase.from("community_posts").select("id", { count: "exact", head: true }).eq("author_id", userId).is("deleted_at", null),
+    supabase.from("community_comments").select("id", { count: "exact", head: true }).eq("author_id", userId).eq("is_deleted", false),
   ]);
-  return { postCount: postCount ?? 0, commentCount: commentCount ?? 0 };
+  if (posts.count === null || comments.count === null) throw posts.error ?? comments.error ?? new Error("no count");
+  return { posts: posts.count, comments: comments.count };
 }
+
+const okOrNull = <T,>(r: PromiseSettledResult<T>): T | null => (r.status === "fulfilled" ? r.value : null);
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function StatCard({
-  label,
-  value,
-  accent = false,
-}: {
-  label: string;
-  value: React.ReactNode;
-  accent?: boolean;
-}) {
+type MyPost = Awaited<ReturnType<typeof fetchMyPosts>>[number];
+
+const moreLink = "tap inline-flex shrink-0 items-center gap-0.5 rounded text-xs font-semibold text-gray-500 hover:text-gray-900";
+const rowLink = "block px-4 py-3.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 sm:px-5";
+
+/** List card body for "loaded / nothing yet / could not be read". */
+function ListCard<T>({ items, empty, isKo, children }: { items: T[] | null; empty: string; isKo: boolean; children: (item: T, i: number) => React.ReactNode }) {
+  if (!items?.length) {
+    return (
+      <p role={items ? undefined : "alert"} data-list-state={items ? "empty" : "error"} className="card px-4 py-8 text-center text-sm text-gray-500">
+        {items ? empty : isKo ? "불러오지 못했습니다. 잠시 후 새로고침해 주세요." : "Could not be loaded. Please refresh in a moment."}
+      </p>
+    );
+  }
+  return <ul className="card divide-y divide-gray-100 overflow-hidden">{items.map((item, i) => <li key={i}>{children(item, i)}</li>)}</ul>;
+}
+
+function PostRow({ p, loc }: { p: MyPost; loc: Locale }) {
+  const isKo = loc === "ko";
   return (
-    <div className="flex flex-col gap-1 flex-1 min-w-24 bg-gray-50 rounded-xl px-4 py-3">
-      <span className={`text-xl font-extrabold leading-none tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}>
-        {typeof value === "number" ? value.toLocaleString() : value}
+    <a href={`/${loc}/community/post/${p.id}`} className={rowLink}>
+      <span className="block truncate text-[15px] font-semibold text-gray-900">{p.title}</span>
+      <span className="mt-1 flex items-center gap-3 text-xs tabular-nums text-gray-500">
+        {p.date}
+        <span className="flex items-center gap-1"><ThumbUpIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "추천 " : "likes "}</span>{p.likes}</span>
+        <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
       </span>
-      <span className="text-xs text-gray-400">{label}</span>
-    </div>
+    </a>
   );
 }
 
@@ -143,69 +164,37 @@ export default async function MyPage({
   searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ tab?: string; saved?: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   const { locale } = await params;
-  const { tab: tabParam } = await searchParams;
+  const { tab } = await searchParams;
   if (!isValidLocale(locale)) notFound();
   const loc = locale as Locale;
   const isKo = loc === "ko";
-  // The old "settings" tab duplicated /settings (nickname); its links now go there.
-  if (tabParam === "settings") redirect(`/${loc}/settings`);
-  const activeTab = tabParam === "activity" || tabParam === "stats" ? tabParam : "overview";
+  // Old tabs: "settings" duplicated /settings, "stats" repeated the overview.
+  if (tab === "settings") redirect(`/${loc}/settings`);
+  if (tab === "stats") redirect(`/${loc}/mypage`);
+  const isActivity = tab === "activity";
 
-  // Auth gate — must be authenticated to view MyPage
   const supabaseUser = await getServerUser();
 
   if (!supabaseUser) {
     return (
-      <main className="bg-gray-100 min-h-screen flex items-center justify-center px-4">
-        <div className="card w-full max-w-md p-10 flex flex-col items-center gap-6 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <UserIcon className="h-8 w-8" />
-          </div>
-          <div className="flex flex-col gap-2">
-            <h1 className="text-xl font-extrabold text-gray-900">
-              {isKo ? "마이페이지" : "My Page"}
-            </h1>
-            <p className="text-sm text-gray-500 leading-relaxed">
-              {isKo
-                ? "로그인 후 출석 포인트, 랭킹, 작성한 게시글을 확인할 수 있습니다."
-                : "Sign in to view your attendance points, rank, and community activity."}
-            </p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            {[
-              { label: isKo ? "포인트 & 랭킹" : "Points & Rank" },
-              { label: isKo ? "출석 기록" : "Attendance Log" },
-              { label: isKo ? "내 게시글" : "My Posts" },
-            ].map((f) => (
-              <span
-                key={f.label}
-                className="inline-flex items-center text-xs font-semibold text-gray-600 bg-gray-100 rounded-full px-3 py-1"
-              >
-                {f.label}
-              </span>
-            ))}
-          </div>
-          <a
-            href={`/${loc}/auth/login`}
-            className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-6 py-3 rounded-xl transition-colors"
-          >
-            {isKo ? "로그인하기" : "Sign In"}
-          </a>
-          <p className="text-xs text-gray-400">
-            {isKo ? "계정이 없으신가요?" : "No account yet?"}{" "}
-            <a href={`/${loc}/auth/signup`} className="text-emerald-600 font-semibold hover:underline">
-              {isKo ? "무료로 가입" : "Create one free"}
-            </a>
-          </p>
-        </div>
+      <main className="min-h-[70vh] bg-gray-50 pb-16">
+        <PageContainer width="auth">
+          <PageHeader title={isKo ? "마이페이지" : "My Page"} />
+          <StateBox kind="login" title={isKo ? "로그인이 필요합니다" : "Sign in to see your page"}
+            action={<>
+              <a href={`/${loc}/auth/login`} className={btnPrimary}>{isKo ? "로그인" : "Sign in"}</a>
+              <a href={`/${loc}/auth/signup`} className={btnSecondary}>{isKo ? "회원가입" : "Create account"}</a>
+            </>}>
+            {isKo ? "출석 포인트와 등급, 내가 쓴 글을 한곳에서 볼 수 있습니다." : "Your points, rank and posts in one place."}
+          </StateBox>
+        </PageContainer>
       </main>
     );
   }
 
-  // Authenticated — fetch all real data in parallel
   const [profileR, myPostsR, myCommentsR, pointsHistoryR, thisMonthPointsR, countsR, checkInStatusR] = await Promise.allSettled([
     getServerProfile(supabaseUser.id),
     fetchMyPosts(supabaseUser.id),
@@ -215,450 +204,187 @@ export default async function MyPage({
     fetchCounts(supabaseUser.id),
     getMyCheckInStatus(),
   ]);
-  const profile         = profileR.status         === "fulfilled" ? profileR.value         : null;
-  const myPosts         = myPostsR.status         === "fulfilled" ? myPostsR.value         : [];
-  const myComments      = myCommentsR.status      === "fulfilled" ? myCommentsR.value      : [];
-  const pointsHistory   = pointsHistoryR.status   === "fulfilled" ? pointsHistoryR.value   : [];
-  const thisMonthPoints = thisMonthPointsR.status === "fulfilled" ? thisMonthPointsR.value : 0;
-  const counts          = countsR.status          === "fulfilled" ? countsR.value          : { postCount: 0, commentCount: 0 };
+  const profile = okOrNull(profileR);
+  const myPosts = okOrNull(myPostsR);
+  const counts  = okOrNull(countsR);
+  const monthPoints = okOrNull(thisMonthPointsR);
   // Streak and "checked in today" come only from the trusted status RPC;
   // when it fails they stay unknown (null) instead of using legacy values.
-  const checkInStatus   = checkInStatusR.status   === "fulfilled" && checkInStatusR.value.ok ? checkInStatusR.value : null;
+  const checkInStatus = checkInStatusR.status === "fulfilled" && checkInStatusR.value.ok ? checkInStatusR.value : null;
 
-  const rank = profile ? getRank(profile.total_points) : null;
+  const nickname = profile?.nickname ?? supabaseUser.email?.split("@")[0] ?? "fan";
+  const points   = profile?.total_points ?? null;
+  const collected = profile ? collectedPoints(profile) : null; // ranks do not drop when points are spent
+  const rank     = collected === null ? null : getRank(collected);
+  const nextRank = rank ? RANKS[RANKS.indexOf(rank) + 1] ?? null : null;
+  const progress = collected === null ? 0 : getProgressToNextRank(collected);
   const favLeague = profile?.favorite_league ? SUPPORTED_LEAGUES.find((l) => l.slug === profile.favorite_league) ?? null : null;
+  const joined = profile ? new Date(profile.created_at).toLocaleDateString(isKo ? "ko-KR" : "en-GB", { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Seoul" }) : "—";
 
-  const u = {
-    nickname: profile?.nickname ?? supabaseUser.email?.split("@")[0] ?? "fan",
-    rankBadge: rank?.badge ?? "🥉",
-    rankTier: rank?.tier ?? "bronze",
-    rankColor: rank?.color ?? "#cd7f32",
-    rankLabel: rank ? rank.label[loc] : (isKo ? "브론즈" : "Bronze"),
-    totalPoints: profile?.total_points ?? 0,
-    postCount: counts.postCount,
-    commentCount: counts.commentCount,
-    streak: checkInStatus ? checkInStatus.streak : null,
-    joinDate: profile?.created_at.split("T")[0] ?? "",
-    email: supabaseUser.email ?? "",
-    provider: (supabaseUser.app_metadata?.provider as string) ?? "email",
-  };
-
-  const attendanceWidgetProps = {
-    totalDays: null, // this page does not load the 30-day history; "—" instead of a wrong 0
-    currentStreak: checkInStatus ? checkInStatus.streak : null,
-    totalPoints: profile?.total_points ?? 0,
-    rankTier: (rank?.tier ?? "bronze") as import("@/lib/ranks").RankTier,
-    rankLabel: rank ? rank.label[loc] : isKo ? "브론즈" : "Bronze",
-    rankColor: rank?.color ?? "#cd7f32",
-    rankBadge: rank?.badge ?? "🥉",
-    hasCheckedInToday: checkInStatus ? checkInStatus.checkedInToday : null,
-    progressToNextRank: profile ? getProgressToNextRank(profile.total_points) : 0,
-    locale: loc,
-  };
-
-  const t = {
-    en: {
-      editProfile: "Edit Profile",
-      posts: "Posts",
-      comments: "Comments",
-      liked: "Liked",
-      streak: "Streak",
-      overview: "Overview",
-      activity: "Activity",
-      stats: "Stats",
-      settings: "Settings",
-      attendance: "Attendance",
-      pointsSummary: "Points Summary",
-      totalPoints: "Total Points",
-      thisMonth: "This Month",
-      rank: "Rank",
-      pointsHistory: "Points History",
-      date: "Date",
-      activityLabel: "Activity",
-      pointsLabel: "Points",
-      recentActivity: "Recent Activity",
-      myPosts: "My Posts",
-      myComments: "My Comments",
-      views: "views",
-      favoriteLeague: "Favourite League",
-      accountInfo: "Account Info",
-      email: "Email",
-      memberSince: "Member Since",
-      provider: "Provider",
-      nickname: "Nickname",
-      save: "Save",
-      saved: "Saved!",
-      profileSettings: "Profile Settings",
-    },
-    ko: {
-      editProfile: "프로필 편집",
-      posts: "게시글",
-      comments: "댓글",
-      liked: "좋아요",
-      streak: "연속 출석",
-      overview: "개요",
-      activity: "활동",
-      stats: "통계",
-      settings: "설정",
-      attendance: "출석 체크",
-      pointsSummary: "포인트 요약",
-      totalPoints: "총 포인트",
-      thisMonth: "이번 달",
-      rank: "등급",
-      pointsHistory: "포인트 내역",
-      date: "날짜",
-      activityLabel: "활동",
-      pointsLabel: "포인트",
-      recentActivity: "최근 활동",
-      myPosts: "내 게시글",
-      myComments: "내 댓글",
-      views: "조회",
-      favoriteLeague: "관심 리그",
-      accountInfo: "계정 정보",
-      email: "이메일",
-      memberSince: "가입일",
-      provider: "로그인 방식",
-      nickname: "닉네임",
-      save: "저장",
-      saved: "저장됨!",
-      profileSettings: "프로필 설정",
-    },
-  };
-
-  const tx = t[loc];
-
-  const tabs = [
-    { key: "overview",  label: tx.overview },
-    { key: "activity",  label: tx.activity },
-    { key: "stats",     label: tx.stats },
+  const statList = [
+    { label: isKo ? "연속 출석" : "Streak", value: checkInStatus?.streak },
+    { label: isKo ? "이번 달 포인트" : "This month", value: monthPoints },
+    { label: isKo ? "게시글" : "Posts", value: counts?.posts },
+    { label: isKo ? "댓글" : "Comments", value: counts?.comments },
   ];
 
   return (
-    <main className="bg-gray-100 min-h-screen">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col gap-6">
+    <main className="min-h-screen bg-gray-50 pb-16">
+      <PageContainer className="flex flex-col gap-6 pt-6">
 
-        {/* 1. Profile header card */}
-        <div className="card overflow-hidden">
-
-          <div className="p-5 sm:p-7">
-            <div className="flex items-start gap-4">
-              {/* Avatar */}
-              <div
-                className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gray-100 text-3xl sm:h-20 sm:w-20 sm:text-4xl"
-                aria-hidden="true"
-              >
-                {u.rankBadge}
-              </div>
-              <div className="min-w-0 flex-1">
-                <h1 className="break-words text-xl font-bold tracking-tight text-gray-900">{u.nickname}</h1>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-bold text-gray-700"
-                  >
-                    {u.rankBadge} {u.rankLabel}
-                  </span>
+        {/* Profile — the page's one bold surface, same as the player page and the match header */}
+        <section className="scoreboard rounded-3xl px-5 py-6 sm:px-8 sm:py-8" style={cardStyle(profile?.profile_card)} data-my-profile={profile?.profile_card ?? ""}>
+          {!profile?.profile_card && <PitchLines className="text-white/[0.06]" />}
+          <div className="relative grid gap-6 md:grid-cols-[1fr_20rem] md:items-end md:gap-10">
+            <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+              <Character name={nickname} look={profile?.avatar} view="body" className={`${bodyPanel} h-44 sm:h-52`} />
+              <div className="min-w-0">
+                <div className="mb-3"><UserAvatar name={nickname} avatar={profile?.avatar} border={profile?.avatar_border_color} size={48} /></div>
+                <h1 className="text-2xl font-black leading-tight text-white wrap-break-word sm:text-4xl"><MemberName name={nickname} look={profile?.name_style} onDark /></h1>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {collected !== null && <RankLabel points={collected} isKo={isKo} className="text-white/90" />}
+                  <TeamTag team={teamTag(profile?.favorite_team)} isKo={isKo} />
+                  <TitleBadge title={profile?.title_badge} isKo={isKo} />
+                </div>
+                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+                  <a href={`/${loc}/shop`} className="tap rounded text-sm font-semibold text-emerald-300 hover:text-emerald-200">{isKo ? "캐릭터 꾸미기" : "Dress up"}</a>
+                  <a href={`/${loc}/settings`} className="tap rounded text-sm font-semibold text-emerald-300 hover:text-emerald-200">{isKo ? "프로필 수정" : "Edit profile"}</a>
                 </div>
               </div>
-              <a
-                href={`/${loc}/settings`}
-                className="shrink-0 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 no-underline transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-              >
-                {tx.editProfile}
-              </a>
             </div>
-            <dl className="mt-5 grid grid-cols-4 gap-2 border-t border-gray-100 pt-4 text-center">
-              {[
-                { value: u.totalPoints.toLocaleString(), label: tx.totalPoints, accent: true },
-                { value: u.postCount, label: tx.posts, accent: false },
-                { value: u.commentCount, label: tx.comments, accent: false },
-                { value: u.streak ?? "—", label: tx.streak, accent: false },
-              ].map((st) => (
-                <div key={st.label} className="flex min-w-0 flex-col-reverse gap-0.5">
-                  <dt className="truncate text-[11px] text-gray-400">{st.label}</dt>
-                  <dd className={`text-lg font-extrabold tabular-nums ${st.accent ? "text-emerald-600" : "text-gray-900"}`}>{st.value}</dd>
-                </div>
-              ))}
-            </dl>
+
+            <div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-sm text-white/70">{isKo ? "보유 포인트" : "Points"}</span>
+                <span className="font-score text-5xl font-bold leading-none tabular-nums text-white" data-my-points={points ?? ""}>{points === null ? "—" : points.toLocaleString()}</span>
+              </div>
+              {collected !== null && (
+                <>
+                  <div role="progressbar" aria-label={isKo ? "다음 등급까지" : "Progress to next rank"} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}
+                    className="mt-3 h-2 overflow-hidden rounded-full bg-white/15">
+                    <div className="h-full rounded-full bg-emerald-400" style={{ width: `${progress}%` }} />
+                  </div>
+                  <p className="mt-2 text-xs text-white/70">
+                    {nextRank
+                      ? (isKo ? `지금까지 ${collected.toLocaleString()}포인트를 모았습니다. ${nextRank.label.ko}까지 ${(nextRank.min - collected).toLocaleString()}포인트` : `${collected.toLocaleString()} points collected so far, ${(nextRank.min - collected).toLocaleString()} more to ${nextRank.label.en}`)
+                      : (isKo ? "가장 높은 등급입니다" : "You have the highest rank")}
+                  </p>
+                </>
+              )}
+            </div>
           </div>
 
-          {/* 2. Tabs row */}
-          <nav aria-label={isKo ? "마이페이지 메뉴" : "My page sections"} className="flex border-t border-gray-100 pl-2 sm:pl-4 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-            {tabs.map((tab) => (
-              <a
-                key={tab.key}
-                href={tab.key === "overview" ? `/${loc}/mypage` : `/${loc}/mypage?tab=${tab.key}`}
-                aria-current={activeTab === tab.key ? "page" : undefined}
-                className={`px-4 sm:px-5 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors ${
-                  activeTab === tab.key
-                    ? "text-gray-900 border-emerald-600"
-                    : "text-gray-500 border-transparent hover:text-gray-800"
-                }`}
-              >
-                {tab.label}
-              </a>
+          <dl className="relative mt-6 grid grid-cols-2 gap-x-4 gap-y-4 border-t border-white/10 pt-5 sm:grid-cols-4">
+            {statList.map((s) => (
+              <div key={s.label}>
+                <dt className="text-xs text-white/60">{s.label}</dt>
+                <dd className="mt-1 font-score text-2xl font-bold leading-none tabular-nums text-white">{s.value?.toLocaleString() ?? "—"}</dd>
+              </div>
             ))}
-          </nav>
-        </div>
+          </dl>
+        </section>
 
-        {/* Main content grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left / main column */}
-          <div className="lg:col-span-2 flex flex-col gap-6">
+        <LinkTabs label={isKo ? "마이페이지 메뉴" : "My page sections"} items={[
+          { href: `/${loc}/mypage`, label: isKo ? "개요" : "Overview", active: !isActivity },
+          { href: `/${loc}/mypage?tab=activity`, label: isKo ? "내 활동" : "Activity", active: isActivity },
+        ]} />
 
-            {/* ── Overview tab ── */}
-            {activeTab === "overview" && (
-              <>
-                {/* 3. Attendance widget */}
-                <section>
-                  <h2 className="text-sm font-bold text-gray-900 mb-3">{tx.attendance}</h2>
-                  <AttendanceWidget
-                    {...attendanceWidgetProps}
-                    checkInPaused={ATTENDANCE_CHECKIN_PAUSED}
-                    resumeNotice={ATTENDANCE_RESUME_NOTICE}
-                  />
-                </section>
-
-                {/* 4. Points summary */}
-                <section className="card overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.pointsSummary}</h2>
-                  </div>
-                  <div className="p-5">
-                    <div className="flex flex-wrap gap-2.5 mb-5">
-                      <StatCard label={tx.totalPoints} value={u.totalPoints} accent />
-                      <StatCard label={tx.thisMonth} value={thisMonthPoints} />
-                      <StatCard label={tx.rank} value={u.rankLabel} />
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2.5">
-                        {tx.pointsHistory}
-                      </h3>
-                      <div className="bg-gray-50 border border-gray-100 rounded-lg overflow-hidden">
-                        <div className="grid gap-0 border-b border-gray-200" style={{ gridTemplateColumns: "110px 1fr 60px", padding: "8px 14px" }}>
-                          <span className="text-xs font-semibold text-gray-400">{tx.date}</span>
-                          <span className="text-xs font-semibold text-gray-400">{tx.activityLabel}</span>
-                          <span className="text-xs font-semibold text-gray-400 text-right">{tx.pointsLabel}</span>
-                        </div>
-                        {pointsHistory.length === 0 ? (
-                          <div className="py-6 text-center text-xs text-gray-400">
-                            {isKo ? "출석 기록이 없습니다." : "No attendance records yet."}
-                          </div>
-                        ) : pointsHistory.map((h, idx) => (
-                          <div
-                            key={idx}
-                            className={`grid items-center${idx < pointsHistory.length - 1 ? " border-b border-gray-100" : ""}`}
-                            style={{ gridTemplateColumns: "110px 1fr 60px", padding: "9px 14px" }}
-                          >
-                            <span className="text-xs text-gray-500">{h.date}</span>
-                            <span className="text-xs text-gray-800">
-                              {isKo ? "일일 출석" : "Daily Check-in"}
-                            </span>
-                            <span className="text-xs font-bold text-emerald-600 text-right">+{h.points}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </section>
-
-                {/* 5. Recent activity preview */}
-                <section className="card overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.recentActivity}</h2>
-                    <a href={`/${loc}/mypage?tab=activity`} className="text-xs text-emerald-600 font-semibold hover:underline no-underline">
-                      {isKo ? "전체 보기" : "View all"}
-                    </a>
-                  </div>
-                  <div className="p-5 flex flex-col gap-5">
-                    <div>
-                      <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2.5">{tx.myPosts}</h3>
-                      <div className="flex flex-col gap-1.5">
-                        {myPosts.slice(0, 3).length === 0 ? (
-                          <p className="text-xs text-gray-400 py-3 text-center">
-                            {isKo ? "작성한 게시글이 없습니다." : "No posts yet."}
-                          </p>
-                        ) : myPosts.slice(0, 3).map((p) => (
-                          <a
-                            key={p.id}
-                            href={`/${loc}/community/post/${p.id}`}
-                            className="flex items-center justify-between bg-gray-50 rounded-xl px-3.5 py-2.5 hover:bg-gray-100 transition-colors gap-3 no-underline"
-                          >
-                            <span className="text-sm text-gray-800 truncate flex-1">{p.title}</span>
-                            <div className="flex gap-2.5 shrink-0">
-                              <span className="flex items-center gap-1 text-xs text-gray-400"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
-                              <span className="text-xs text-gray-400">▲ {p.likes}</span>
-                            </div>
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              </>
-            )}
-
-            {/* ── Activity tab ── */}
-            {activeTab === "activity" && (
-              <>
-                <section className="card overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.myPosts}</h2>
-                  </div>
-                  <div className="p-5">
-                    <div className="flex flex-col gap-1.5">
-                      {myPosts.length === 0 ? (
-                        <p className="text-xs text-gray-400 py-6 text-center">
-                          {isKo ? "작성한 게시글이 없습니다." : "No posts yet."}
-                        </p>
-                      ) : myPosts.map((p) => (
-                        <a
-                          key={p.id}
-                          href={`/${loc}/community/post/${p.id}`}
-                          className="flex items-center justify-between bg-gray-50 rounded-xl px-3.5 py-2.5 hover:bg-gray-100 transition-colors gap-3 no-underline"
-                        >
-                          <div className="flex flex-col gap-0.5 flex-1 min-w-0">
-                            <span className="text-sm text-gray-800 truncate">{p.title}</span>
-                            <span className="text-xs text-gray-400">{p.date}</span>
-                          </div>
-                          <div className="flex gap-2.5 shrink-0">
-                            <span className="flex items-center gap-1 text-xs text-gray-400"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{p.views.toLocaleString()}</span>
-                            <span className="text-xs text-gray-400">▲ {p.likes}</span>
-                          </div>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-
-                <section className="card overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.myComments}</h2>
-                  </div>
-                  <div className="p-5">
-                    <div className="flex flex-col gap-1.5">
-                      {myComments.length === 0 ? (
-                        <p className="text-xs text-gray-400 py-6 text-center">
-                          {isKo ? "작성한 댓글이 없습니다." : "No comments yet."}
-                        </p>
-                      ) : myComments.map((c) => (
-                        <a
-                          key={c.id}
-                          href={`/${loc}/community/post/${c.postId}`}
-                          className="block bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 hover:border-gray-200 hover:bg-white transition-colors no-underline"
-                        >
-                          <div className="flex items-center justify-between mb-1">
-                            <div className="text-xs text-gray-400 truncate">{isKo ? "원글 · " : "On · "}{c.postTitle}</div>
-                            <span className="text-xs text-gray-400 shrink-0 ml-2">{c.date}</span>
-                          </div>
-                          <div className="text-sm text-gray-800 truncate">&ldquo;{c.excerpt}&rdquo;</div>
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-              </>
-            )}
-
-            {/* ── Stats tab ── */}
-            {activeTab === "stats" && (
-              <>
-                <section className="card overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-gray-100">
-                    <h2 className="text-sm font-bold text-gray-900">{tx.pointsSummary}</h2>
-                  </div>
-                  <div className="p-5">
-                    <div className="flex flex-wrap gap-2.5 mb-6">
-                      <StatCard label={tx.totalPoints} value={u.totalPoints} accent />
-                      <StatCard label={tx.thisMonth} value={thisMonthPoints} />
-                      <StatCard label={tx.rank} value={u.rankLabel} />
-                      <StatCard label={tx.streak} value={<span className="inline-flex items-center gap-1"><FlameIcon className="h-4 w-4 text-orange-500" />{u.streak ?? "—"}</span>} />
-                      <StatCard label={tx.posts} value={u.postCount} />
-                      <StatCard label={tx.comments} value={u.commentCount} />
-                    </div>
-
-                    <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2.5">
-                      {tx.pointsHistory}
-                    </h3>
-                    <div className="bg-gray-50 border border-gray-100 rounded-lg overflow-hidden">
-                      <div className="grid gap-0 border-b border-gray-200" style={{ gridTemplateColumns: "110px 1fr 60px", padding: "8px 14px" }}>
-                        <span className="text-xs font-semibold text-gray-400">{tx.date}</span>
-                        <span className="text-xs font-semibold text-gray-400">{tx.activityLabel}</span>
-                        <span className="text-xs font-semibold text-gray-400 text-right">{tx.pointsLabel}</span>
-                      </div>
-                      {pointsHistory.length === 0 ? (
-                        <div className="py-6 text-center text-xs text-gray-400">
-                          {isKo ? "출석 기록이 없습니다." : "No attendance records yet."}
-                        </div>
-                      ) : pointsHistory.map((h, idx) => (
-                        <div
-                          key={idx}
-                          className={`grid items-center${idx < pointsHistory.length - 1 ? " border-b border-gray-100" : ""}`}
-                          style={{ gridTemplateColumns: "110px 1fr 60px", padding: "9px 14px" }}
-                        >
-                          <span className="text-xs text-gray-500">{h.date}</span>
-                          <span className="text-xs text-gray-800">
-                            {isKo ? "일일 출석" : "Daily Check-in"}
-                          </span>
-                          <span className="text-xs font-bold text-emerald-600 text-right">+{h.points}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-              </>
-            )}
-
-          </div>
-
-          {/* Right sidebar */}
-          <div className="flex flex-col gap-6">
-
-            {/* Favourites: the account's own favourite league if set (profiles.favorite_league), plus the
-                browser-only favourites page. No made-up default league. */}
-            <section className="card overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100">
-                <h2 className="text-xs font-bold text-gray-900">{tx.favoriteLeague}</h2>
-              </div>
-              <div className="px-4 py-3 text-sm">
-                {favLeague ? (
-                  <a href={`/${loc}/league/${favLeague.slug}`} className="font-semibold text-gray-900 hover:text-emerald-700">
-                    {favLeague.flag} {isKo ? favLeague.nameKo : favLeague.name}
+        {isActivity ? (
+          <div className="grid gap-8 lg:grid-cols-2">
+            <section aria-labelledby="my-posts" className="min-w-0">
+              <SectionTitle id="my-posts">{isKo ? "최근 게시글" : "Recent posts"}</SectionTitle>
+              <ListCard items={myPosts} isKo={isKo} empty={isKo ? "아직 쓴 글이 없습니다." : "You have not posted yet."}>{(p) => <PostRow p={p} loc={loc} />}</ListCard>
+            </section>
+            <section aria-labelledby="my-comments" className="min-w-0">
+              <SectionTitle id="my-comments">{isKo ? "최근 댓글" : "Recent comments"}</SectionTitle>
+              <ListCard items={okOrNull(myCommentsR)} isKo={isKo} empty={isKo ? "아직 쓴 댓글이 없습니다." : "You have not commented yet."}>
+                {(c) => (
+                  <a href={`/${loc}/community/post/${c.postId}`} className={rowLink}>
+                    <span className="block truncate text-[15px] text-gray-900">{c.excerpt}</span>
+                    <span className="mt-1 flex items-center gap-3 text-xs text-gray-500">
+                      <span className="shrink-0 tabular-nums">{c.date}</span>
+                      <span className="truncate">{c.postTitle}</span>
+                    </span>
                   </a>
-                ) : (
-                  <p className="text-xs text-gray-500">{isKo ? "계정에 저장된 관심 리그가 없습니다." : "No favourite league saved on the account."}</p>
                 )}
-                <a href={`/${loc}/favorites`} className="mt-2 inline-block text-xs font-semibold text-emerald-700 hover:text-emerald-800">
-                  {isKo ? "이 브라우저의 즐겨찾기 보기 →" : "Favourites in this browser →"}
-                </a>
-              </div>
+              </ListCard>
             </section>
-
-            <section className="card overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-100">
-                <h2 className="text-xs font-bold text-gray-900">{tx.accountInfo}</h2>
-              </div>
-              <div className="px-4 py-1">
-                {[
-                  { label: tx.email, value: u.email },
-                  {
-                    label: tx.memberSince,
-                    value: u.joinDate ? new Date(u.joinDate).toLocaleDateString(isKo ? "ko-KR" : "en-GB", { year: "numeric", month: "long", day: "numeric" }) : "—",
-                  },
-                  { label: tx.provider, value: u.provider },
-                ].map((row, idx, arr) => (
-                  <div key={row.label} className={`flex justify-between items-center gap-2 py-2.5${idx < arr.length - 1 ? " border-b border-gray-100" : ""}`}>
-                    <span className="text-xs text-gray-500">{row.label}</span>
-                    <span className="text-xs font-semibold text-gray-800 truncate max-w-[60%]">{row.value}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Ad slot */}
-            <AdSidebar slot="mypage-sidebar" />
           </div>
-        </div>
-      </div>
+        ) : (
+          <div className="grid gap-8 lg:grid-cols-3">
+            <div className="flex min-w-0 flex-col gap-8 lg:col-span-2">
+              <AttendanceWidget
+                showStats={false}
+                totalDays={null}
+                currentStreak={checkInStatus ? checkInStatus.streak : null}
+                totalPoints={points ?? 0}
+                rankLabel={rank ? rank.label[loc] : ""}
+                rankColor={rank?.color ?? ""}
+                hasCheckedInToday={checkInStatus ? checkInStatus.checkedInToday : null}
+                progressToNextRank={progress}
+                locale={loc}
+                checkInPaused={ATTENDANCE_CHECKIN_PAUSED}
+                resumeNotice={ATTENDANCE_RESUME_NOTICE}
+              />
+
+              <section aria-labelledby="my-recent">
+                <SectionTitle id="my-recent" action={<a href={`/${loc}/mypage?tab=activity`} className={moreLink}>{isKo ? "전체 보기" : "View all"}<ChevronRightIcon /></a>}>{isKo ? "최근 게시글" : "Recent posts"}</SectionTitle>
+                <ListCard items={myPosts && myPosts.slice(0, 3)} isKo={isKo} empty={isKo ? "아직 쓴 글이 없습니다." : "You have not posted yet."}>{(p) => <PostRow p={p} loc={loc} />}</ListCard>
+              </section>
+
+              <section aria-labelledby="my-points">
+                <SectionTitle id="my-points" action={<a href={`/${loc}/attendance`} className={moreLink}>{isKo ? "출석 페이지" : "Attendance"}<ChevronRightIcon /></a>}>{isKo ? "출석 포인트 내역" : "Check-in points"}</SectionTitle>
+                <ListCard items={okOrNull(pointsHistoryR)} isKo={isKo} empty={isKo ? "아직 출석 기록이 없습니다." : "No check-ins yet."}>
+                  {(h) => (
+                    <div className="flex items-center justify-between px-4 py-3 text-sm sm:px-5">
+                      <span className="tabular-nums text-gray-700">{h.date}</span>
+                      <span className="font-bold tabular-nums text-emerald-700">+{h.points}</span>
+                    </div>
+                  )}
+                </ListCard>
+              </section>
+            </div>
+
+            <div className="flex min-w-0 flex-col gap-8">
+              <a href={`/${loc}/shop`} className={`card flex items-center gap-3 px-4 py-4 transition-colors hover:bg-gray-50 sm:px-5 ${focusRing}`}>
+                <CoinIcon className="h-9 w-9 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-gray-900">{isKo ? "포인트 상점" : "Point Shop"}</span>
+                  <span className="mt-0.5 block text-xs text-gray-500">{isKo ? "캐릭터, 프레임, 카드, 칭호로 꾸미기" : "Character, frames, cards and titles"}</span>
+                </span>
+                <ChevronRightIcon className="h-4 w-4 text-gray-400" />
+              </a>
+
+              <section aria-labelledby="my-account">
+                <SectionTitle id="my-account" action={<a href={`/${loc}/settings`} className={moreLink}>{isKo ? "설정" : "Settings"}<ChevronRightIcon /></a>}>{isKo ? "계정" : "Account"}</SectionTitle>
+                <dl className="card divide-y divide-gray-100 px-4 sm:px-5">
+                  {[
+                    { label: isKo ? "이메일" : "Email", value: supabaseUser.email ?? "—" },
+                    { label: isKo ? "가입일" : "Joined", value: joined },
+                    {
+                      label: isKo ? "관심 리그" : "Favourite league",
+                      value: favLeague
+                        ? <a href={`/${loc}/league/${favLeague.slug}`} className="tap text-emerald-700 hover:text-emerald-800">{isKo ? favLeague.nameKo : favLeague.name}</a>
+                        : (isKo ? "없음" : "None"),
+                    },
+                    {
+                      label: isKo ? "즐겨찾기" : "Favourites",
+                      value: <a href={`/${loc}/favorites`} className="tap text-emerald-700 hover:text-emerald-800">{isKo ? "이 브라우저에 저장한 목록" : "Saved in this browser"}</a>,
+                    },
+                  ].map((row) => (
+                    <div key={row.label} className="flex items-center justify-between gap-4 py-3.5 text-sm">
+                      <dt className="shrink-0 text-gray-500">{row.label}</dt>
+                      <dd className="min-w-0 truncate font-semibold text-gray-900">{row.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              <AdSidebar slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111"} />
+            </div>
+          </div>
+        )}
+      </PageContainer>
     </main>
   );
 }

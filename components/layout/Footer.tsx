@@ -1,146 +1,29 @@
-"use client";
-
-import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 import { BrandMark } from "@/components/ui/BrandMark";
 
-interface FooterProps {
-  locale: "ko" | "en";
-}
-
-interface FooterLink {
-  label: string;
-  href: string;
-}
-
-const buildContent = (locale: string) => ({
-  en: {
-    tagline:
-      "Your daily football dashboard. Live scores, transfers, and fan discussion for every major league.",
-    sections: {
-      Leagues: [
-        { label: "Premier League",     href: `/${locale}/league/epl` },
-        { label: "La Liga",            href: `/${locale}/league/la-liga` },
-        { label: "Bundesliga",         href: `/${locale}/league/bundesliga` },
-        { label: "Serie A",            href: `/${locale}/league/serie-a` },
-        { label: "Ligue 1",            href: `/${locale}/league/ligue-1` },
-        { label: "Champions League",   href: `/${locale}/league/champions-league` },
-      ] as FooterLink[],
-      Features: [
-        { label: "Live Scores",        href: `/${locale}/#matches` },
-        ...(AI_ANALYSIS_LISTED ? [{ label: "AI Match Analysis",  href: `/${locale}/analysis` }] : []),
-        { label: "Standings",          href: `/${locale}/league/epl/standings` },
-        { label: "Community",          href: `/${locale}/community` },
-        { label: "Attendance",         href: `/${locale}/attendance` },
-      ] as FooterLink[],
-      Company: [
-        { label: "Contact",            href: "mailto:hanjs802@gmail.com" },
-        { label: "Privacy Policy",     href: `/${locale}/privacy` },
-        { label: "Terms of Service",   href: `/${locale}/terms` },
-        { label: "Advertise",          href: "mailto:hanjs802@gmail.com" },
-      ] as FooterLink[],
-    },
-    copyright:
-      "© 2026 KickVista. All rights reserved. Football data is provided for entertainment purposes only.",
-    policy: [
-      { label: "Privacy", href: `/${locale}/privacy` },
-      { label: "Terms",   href: `/${locale}/terms` },
-      { label: "Cookies", href: `/${locale}/privacy#cookies` },
-    ] as FooterLink[],
-  },
-  ko: {
-    tagline:
-      "매일 완성되는 축구 허브. 라이브 스코어, 이적 소식, 주요 리그 팬 커뮤니티를 한 곳에서.",
-    sections: {
-      리그: [
-        { label: "프리미어리그",         href: `/${locale}/league/epl` },
-        { label: "라리가",               href: `/${locale}/league/la-liga` },
-        { label: "분데스리가",            href: `/${locale}/league/bundesliga` },
-        { label: "세리에 A",             href: `/${locale}/league/serie-a` },
-        { label: "리그 1",               href: `/${locale}/league/ligue-1` },
-        { label: "UEFA 챔피언스리그",     href: `/${locale}/league/champions-league` },
-      ] as FooterLink[],
-      기능: [
-        { label: "라이브 스코어",         href: `/${locale}/#matches` },
-        ...(AI_ANALYSIS_LISTED ? [{ label: "AI 경기 분석",          href: `/${locale}/analysis` }] : []),
-        { label: "순위표",               href: `/${locale}/league/epl/standings` },
-        { label: "커뮤니티",             href: `/${locale}/community` },
-        { label: "출석 체크",             href: `/${locale}/attendance` },
-      ] as FooterLink[],
-      회사: [
-        { label: "문의하기",             href: "mailto:hanjs802@gmail.com" },
-        { label: "개인정보처리방침",       href: `/${locale}/privacy` },
-        { label: "이용약관",             href: `/${locale}/terms` },
-        { label: "광고 문의",             href: "mailto:hanjs802@gmail.com" },
-      ] as FooterLink[],
-    },
-    copyright:
-      "© 2026 KickVista. All rights reserved. 축구 데이터는 오락 목적으로 제공됩니다.",
-    policy: [
-      { label: "개인정보",  href: `/${locale}/privacy` },
-      { label: "이용약관",  href: `/${locale}/terms` },
-      { label: "쿠키",      href: `/${locale}/privacy#cookies` },
-    ] as FooterLink[],
-  },
-});
-
-export default function Footer({ locale }: FooterProps) {
-  const all = buildContent(locale);
-  const c = all[locale];
-
+/** One line only: the site's sections are in the header and the bottom tab bar. Privacy / terms / contact stay reachable from every page. */
+export default function Footer({ locale }: { locale: "ko" | "en" }) {
+  const isKo = locale === "ko";
+  const links = [
+    { label: isKo ? "개인정보처리방침" : "Privacy Policy", href: `/${locale}/privacy` },
+    { label: isKo ? "이용약관" : "Terms of Service", href: `/${locale}/terms` },
+    { label: isKo ? "문의하기" : "Contact", href: "mailto:hanjs802@gmail.com" },
+  ];
   return (
-    <footer className="bg-white border-t border-gray-200">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
-
-          {/* Brand column */}
-          <div className="col-span-2 md:col-span-1">
-            <a href={`/${locale}`} className="flex items-center gap-2 mb-4 no-underline">
-              {/* Data Prism symbol — muted monochrome for footer */}
-              <BrandMark size={24} />
-              <span className="text-lg font-black" style={{ letterSpacing: "-0.025em" }}>
-                <span style={{ color: "#022C22" }}>Kick</span><span style={{ color: "#10B981" }}>Vista</span>
-              </span>
-            </a>
-            <p className="text-xs text-gray-400 leading-relaxed">{c.tagline}</p>
-          </div>
-
-          {/* Link columns */}
-          {Object.entries(c.sections).map(([category, links]) => (
-            <div key={category}>
-              <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-4">
-                {category}
-              </h4>
-              <ul className="flex flex-col gap-2.5">
-                {(links as FooterLink[]).map((link) => (
-                  <li key={link.label}>
-                    <a
-                      href={link.href}
-                      className="text-sm text-gray-400 hover:text-gray-700 transition-colors no-underline"
-                    >
-                      {link.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+    <footer className="border-t border-gray-200 bg-white">
+      <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+        <div className="flex items-center gap-3">
+          <a href={`/${locale}`} aria-label="KickVista" className="tap shrink-0"><BrandMark size={24} /></a>
+          <p className="text-xs leading-relaxed text-gray-500">
+            © 2026 KickVista. {isKo ? "축구 데이터는 오락 목적으로 제공됩니다." : "Football data is provided for entertainment purposes only."}
+          </p>
         </div>
-
-        {/* Bottom bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-6 border-t border-gray-100">
-          <p className="text-xs text-gray-400">{c.copyright}</p>
-          <div className="flex items-center gap-4">
-            {(c.policy as FooterLink[]).map((item) => (
-              <a
-                key={item.label}
-                href={item.href}
-                className="text-xs text-gray-400 hover:text-gray-600 transition-colors no-underline"
-              >
-                {item.label}
-              </a>
+        <nav aria-label={isKo ? "사이트 정보" : "Site information"}>
+          <ul className="flex flex-wrap gap-x-5 gap-y-2">
+            {links.map((l) => (
+              <li key={l.label}><a href={l.href} className="tap text-xs font-medium text-gray-600 hover:text-gray-900">{l.label}</a></li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </nav>
       </div>
     </footer>
   );

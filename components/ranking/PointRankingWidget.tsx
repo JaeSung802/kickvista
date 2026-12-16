@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * PointRankingWidget — points ranking by CURRENT balance.
+ * PointRankingWidget — points ranking by collected points (balance + spent in the shop).
  *
  * Data: only the kv_points_leaderboard() RPC (supabase/points-leaderboard-rpc.sql),
  * which must be applied before an app version using it is deployed. It returns
- * the top 10 by profiles.total_points with competition ranking (1, 1, 3), every
+ * the top 10 by profiles.total_points + points_spent (as `total_points`) with competition ranking (1, 1, 3), every
  * profile tied at the 10th place (at most 30 rows, `tied_hidden` for the rest),
  * streaks from the trusted check-in records (UTC date) and the caller's own
  * position. No period filter.
@@ -61,11 +61,11 @@ export interface PointRankingWidgetProps {
 
 const labels = {
   en: {
-    rank: "Rank", user: "Nickname", points: "Points held",
+    rank: "Rank", user: "Nickname", points: "Points",
     days: (n: number) => `${n}-day streak`, pts: "P",
     loading: "Loading rankings…",
     loginTitle: "Sign in to view the ranking",
-    loginSubtitle: "The ranking shows nicknames and the points each fan currently holds.",
+    loginSubtitle: "The ranking shows nicknames and the points each fan has collected.",
     loginBtn: "Sign In to See Rankings",
     empty: "Nobody is on the ranking yet.",
     emptySubtitle: "Fans with a nickname and more than 0 points appear here.",
@@ -73,34 +73,34 @@ const labels = {
     retry: "Try again",
     you: "YOU",
     myRank: "My position",
-    notRankedZero: "You're not on the ranking yet: it lists balances above 0 points.",
+    notRankedZero: "You're not on the ranking yet: it starts with your first points.",
     notRankedNick: "Set a nickname to appear on the ranking.",
     notRankedOther: "This account is not shown on the ranking.",
     tiedHidden: (n: number) => `${n} more ${n === 1 ? "fan is" : "fans are"} tied at the last rank shown.`,
     notes: [
-      "Top 10 by points currently held. Equal points share a rank (1, 1, 3); everyone tied at 10th is listed, up to 30 rows.",
+      "Top 10 by points collected so far, including points spent in the shop. Equal points share a rank (1, 1, 3); everyone tied at 10th is listed, up to 30 rows.",
       "Streaks come from check-in records; a new day starts at 9:00 AM KST.",
     ],
   },
   ko: {
-    rank: "순위", user: "닉네임", points: "보유 포인트",
+    rank: "순위", user: "닉네임", points: "모은 포인트",
     days: (n: number) => `연속 ${n}일`, pts: "P",
     loading: "랭킹 불러오는 중…",
     loginTitle: "로그인하여 랭킹을 확인하세요",
-    loginSubtitle: "랭킹에는 닉네임과 현재 보유 포인트가 표시됩니다.",
+    loginSubtitle: "랭킹에는 닉네임과 지금까지 모은 포인트가 표시됩니다.",
     loginBtn: "로그인하고 랭킹 보기",
     empty: "아직 랭킹에 오른 사용자가 없습니다.",
-    emptySubtitle: "닉네임이 있고 보유 포인트가 0보다 많은 사용자가 표시됩니다.",
+    emptySubtitle: "닉네임이 있고 포인트를 모은 사용자가 표시됩니다.",
     error: "랭킹을 불러오지 못했습니다.",
     retry: "다시 시도",
     you: "나",
     myRank: "내 순위",
-    notRankedZero: "보유 포인트가 0보다 많아야 랭킹에 표시됩니다.",
+    notRankedZero: "포인트를 모으면 랭킹에 표시됩니다.",
     notRankedNick: "닉네임을 설정하면 랭킹에 표시됩니다.",
     notRankedOther: "현재 이 계정은 랭킹에 표시되지 않습니다.",
     tiedHidden: (n: number) => `마지막 순위 동점자 ${n}명이 더 있습니다.`,
     notes: [
-      "현재 보유 포인트 기준 TOP 10입니다. 같은 점수는 같은 순위(1, 1, 3)이며, 10위 동점자는 최대 30명까지 모두 표시합니다.",
+      "지금까지 모은 포인트 기준 TOP 10입니다(상점에서 쓴 포인트 포함). 같은 점수는 같은 순위(1, 1, 3)이며, 10위 동점자는 최대 30명까지 모두 표시합니다.",
       "연속 출석은 출석 기록 기준이며 매일 오전 9시(KST)에 날짜가 바뀝니다.",
     ],
   },

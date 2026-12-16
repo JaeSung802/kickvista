@@ -2,6 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { AuthShell, AuthField, AuthAlert, PasswordStrength, authSubmit } from "@/components/auth/AuthShell";
 
 const labels = {
   ko: {
@@ -12,8 +13,7 @@ const labels = {
     confirmLabel: "비밀번호 확인",
     confirmPlaceholder: "비밀번호를 다시 입력하세요",
     submit: "비밀번호 변경",
-    passwordStrength: "비밀번호 강도",
-    weak: "약함", fair: "보통", strong: "강함",
+    working: "변경하는 중…",
     errorShort: "비밀번호는 8자 이상이어야 합니다.",
     errorMatch: "비밀번호가 일치하지 않습니다.",
     errorSession: "세션이 만료되었습니다. 비밀번호 재설정을 다시 요청해주세요.",
@@ -22,7 +22,7 @@ const labels = {
     noSessionTitle: "재설정 링크가 필요합니다",
     noSessionBody: "이메일로 받은 재설정 링크로 들어오거나, 링크가 만료됐다면 다시 요청해 주세요.",
     requestAgain: "재설정 메일 다시 받기",
-    successTitle: "비밀번호가 변경되었습니다!",
+    successTitle: "비밀번호를 변경했습니다",
     successNote: "새 비밀번호로 로그인해주세요.",
     toLogin: "로그인하기",
     backToReset: "비밀번호 재설정 페이지로",
@@ -35,8 +35,7 @@ const labels = {
     confirmLabel: "Confirm password",
     confirmPlaceholder: "Re-enter your new password",
     submit: "Update password",
-    passwordStrength: "Password strength",
-    weak: "Weak", fair: "Fair", strong: "Strong",
+    working: "Updating…",
     errorShort: "Password must be at least 8 characters.",
     errorMatch: "Passwords do not match.",
     errorSession: "Session expired. Please request a new password reset link.",
@@ -45,29 +44,11 @@ const labels = {
     noSessionTitle: "A reset link is needed",
     noSessionBody: "Open the reset link from your email, or request a new one if it has expired.",
     requestAgain: "Send a new reset link",
-    successTitle: "Password updated!",
+    successTitle: "Password updated",
     successNote: "You can now sign in with your new password.",
     toLogin: "Sign in",
     backToReset: "Request new reset link",
   },
-};
-
-function getPasswordStrength(pw: string): 0 | 1 | 2 | 3 {
-  if (pw.length === 0) return 0;
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
-  if (/[0-9]/.test(pw)) score++;
-  if (/[^A-Za-z0-9]/.test(pw)) score++;
-  if (score <= 1) return 1;
-  if (score === 2) return 2;
-  return 3;
-}
-
-const STRENGTH_META = {
-  1: { bars: 1, color: "bg-red-400",     textColor: "text-red-500",     labelKey: "weak"   as const },
-  2: { bars: 2, color: "bg-amber-400",   textColor: "text-amber-500",   labelKey: "fair"   as const },
-  3: { bars: 4, color: "bg-emerald-500", textColor: "text-emerald-600", labelKey: "strong" as const },
 };
 
 export default function UpdatePasswordPage({
@@ -98,9 +79,6 @@ export default function UpdatePasswordPage({
     );
     return () => { alive = false; };
   }, []);
-
-  const strength = getPasswordStrength(password);
-  const meta = strength > 0 ? STRENGTH_META[strength as 1 | 2 | 3] : null;
 
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -136,136 +114,38 @@ export default function UpdatePasswordPage({
   // No recovery session → explain and link to a new reset email (no form that can only fail).
   if (!success && hasSession === false) {
     return (
-      <main className="min-h-dvh flex items-center justify-center px-4 py-10 bg-gray-50">
-        <div role="status" data-state="no-session" className="card w-full max-w-md p-8 flex flex-col items-center gap-3 text-center">
-          <h1 className="text-lg font-extrabold text-gray-900">{t.noSessionTitle}</h1>
-          <p className="text-sm text-gray-500">{t.noSessionBody}</p>
-          <a href={`/${locale}/auth/forgot-password`} className="mt-2 inline-flex items-center justify-center rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2">{t.requestAgain}</a>
-        </div>
-      </main>
+      <div role="status" data-state="no-session">
+        <AuthShell locale={locale} title={t.noSessionTitle} subtitle={t.noSessionBody}>
+          <a href={`/${locale}/auth/forgot-password`} className={authSubmit}>{t.requestAgain}</a>
+        </AuthShell>
+      </div>
     );
   }
 
-  // Success screen
   if (success) {
     return (
-      <main className="min-h-dvh flex items-center justify-center px-4 py-10" style={{ backgroundColor: "#F9FAFB" }}>
-        <div className="w-full max-w-md">
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-10 flex flex-col items-center gap-5 text-center">
-            <div className="w-14 h-14 rounded-full bg-red-50 flex items-center justify-center">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ef4444" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6 9 17l-5-5"/>
-              </svg>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <h1 className="text-xl font-bold text-gray-900">{t.successTitle}</h1>
-              <p className="text-xs text-gray-400">{t.successNote}</p>
-            </div>
-            <a href={`/${locale}/auth/login`} className="text-sm text-emerald-600 font-semibold hover:text-emerald-700 no-underline">
-              {t.toLogin} →
-            </a>
-          </div>
-        </div>
-      </main>
+      <AuthShell locale={locale} title={t.successTitle} subtitle={t.successNote}>
+        <a href={`/${locale}/auth/login`} className={authSubmit}>{t.toLogin}</a>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="min-h-dvh flex items-center justify-center px-4 py-10" style={{ backgroundColor: "#F9FAFB" }}>
-      <div className="w-full max-w-md flex flex-col gap-6">
-
-        {/* Logo + Title */}
-        <div className="text-center">
-          <a href={`/${locale}`} className="inline-flex items-center gap-2 mb-4 no-underline">
-            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-hidden>
-              <defs>
-                <linearGradient id="up-grad" x1="0" y1="1" x2="1" y2="0">
-                  <stop offset="0%" stopColor="#022C22"/>
-                  <stop offset="100%" stopColor="#10B981"/>
-                </linearGradient>
-              </defs>
-              <circle cx="16" cy="16" r="15.5" fill="url(#up-grad)"/>
-              <polygon points="16,9 22.66,13.84 20.11,21.66 11.89,21.66 9.34,13.84"
-                       fill="none" stroke="rgba(255,255,255,0.9)" strokeWidth="1.2"/>
-              <circle cx="16"    cy="9"     r="1.4" fill="#F59E0B"/>
-              <circle cx="22.66" cy="13.84" r="1.4" fill="#F59E0B"/>
-              <circle cx="20.11" cy="21.66" r="1.4" fill="#F59E0B"/>
-              <circle cx="11.89" cy="21.66" r="1.4" fill="#F59E0B"/>
-              <circle cx="9.34"  cy="13.84" r="1.4" fill="#F59E0B"/>
-            </svg>
-            <span className="text-xl font-black" style={{ letterSpacing: "-0.025em" }}>
-              <span style={{ color: "#022C22" }}>Kick</span><span style={{ color: "#10B981" }}>Vista</span>
-            </span>
-          </a>
-          <h1 className="text-2xl font-extrabold text-gray-900">{t.title}</h1>
-          <p className="text-sm text-gray-500 mt-1">{t.subtitle}</p>
-        </div>
-
-        {/* Card */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8 flex flex-col gap-5">
-
-          {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-2.5 text-sm text-red-600">
-              {error}
-              {error === t.errorSession && (
-                <span> <a href={`/${locale}/auth/forgot-password`} className="font-semibold underline">{t.backToReset}</a></span>
-              )}
-            </div>
-          )}
-
-          <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-
-            {/* New password */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-gray-700">{t.passwordLabel}</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t.passwordPlaceholder}
-                required
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-colors"
-              />
-              {password.length > 0 && meta && (
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] text-gray-400">{t.passwordStrength}</span>
-                    <span className={`text-[11px] font-semibold ${meta.textColor}`}>{t[meta.labelKey]}</span>
-                  </div>
-                  <div className="flex gap-1">
-                    {[1, 2, 3, 4].map((b) => (
-                      <div key={b}
-                        className={`flex-1 h-1 rounded-full transition-colors ${b <= meta.bars ? meta.color : "bg-gray-200"}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Confirm password */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-gray-700">{t.confirmLabel}</label>
-              <input
-                type="password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                placeholder={t.confirmPlaceholder}
-                required
-                className="w-full px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-colors"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || hasSession !== true}
-              className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
-            >
-              {loading ? "…" : t.submit}
-            </button>
-          </form>
-        </div>
-      </div>
-    </main>
+    <AuthShell locale={locale} title={t.title} subtitle={t.subtitle}>
+      {error && (
+        <AuthAlert>
+          {error}
+          {error === t.errorSession && <> <a href={`/${locale}/auth/forgot-password`} className="font-semibold underline">{t.backToReset}</a></>}
+        </AuthAlert>
+      )}
+      <form className="flex flex-col gap-5" onSubmit={handleSubmit}>
+        <AuthField locale={locale} label={t.passwordLabel} type="password" name="password" autoComplete="new-password" required
+          value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t.passwordPlaceholder}
+          hint={password && <PasswordStrength password={password} locale={locale} />} />
+        <AuthField locale={locale} label={t.confirmLabel} type="password" name="confirm" autoComplete="new-password" required
+          value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={t.confirmPlaceholder} />
+        <button type="submit" disabled={loading || hasSession !== true} aria-busy={loading} className={authSubmit}>{loading ? t.working : t.submit}</button>
+      </form>
+    </AuthShell>
   );
 }

@@ -22,7 +22,7 @@ interface PostActionsProps {
   locale: "ko" | "en";
 }
 
-const btn = "inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600";
+const btn = "inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600";
 
 export default function PostActions({ postId, title = "", likeCount, isLikedByUser = false, isLoggedIn, isAuthor = false, locale }: PostActionsProps) {
   const isKo = locale === "ko";
