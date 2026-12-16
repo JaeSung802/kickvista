@@ -73,6 +73,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // ── Legal pages — priority 0.4 ────────────────────────────────────────────
   for (const locale of LOCALES) {
+    entries.push({ url: `${BASE_URL}/${locale}/about`,   lastModified: now, changeFrequency: "monthly", priority: 0.5 });
     entries.push({ url: `${BASE_URL}/${locale}/privacy`, lastModified: now, changeFrequency: "monthly", priority: 0.4 });
     entries.push({ url: `${BASE_URL}/${locale}/terms`,   lastModified: now, changeFrequency: "monthly", priority: 0.4 });
   }

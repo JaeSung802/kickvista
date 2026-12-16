@@ -4,6 +4,7 @@ import { BrandMark } from "@/components/ui/BrandMark";
 export default function Footer({ locale }: { locale: "ko" | "en" }) {
   const isKo = locale === "ko";
   const links = [
+    { label: isKo ? "소개" : "About", href: `/${locale}/about` },
     { label: isKo ? "개인정보처리방침" : "Privacy Policy", href: `/${locale}/privacy` },
     { label: isKo ? "이용약관" : "Terms of Service", href: `/${locale}/terms` },
     { label: isKo ? "문의하기" : "Contact", href: "mailto:hanjs802@gmail.com" },
