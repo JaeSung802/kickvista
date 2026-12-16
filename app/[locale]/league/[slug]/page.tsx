@@ -31,6 +31,8 @@ import { finishLabel } from "@/lib/match/finish";
 import PostsLoadError from "@/components/community/PostsLoadError";
 import { isSupabaseReadError } from "@/lib/supabase/errors";
 import { StateBox, btnSecondary } from "@/components/ui/kv";
+import { timeAgo } from "@/lib/community/time-ago";
+import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 
 export const revalidate = 3600; // 1시간 ISR
 
@@ -112,13 +114,13 @@ const labels = {
 type PostCategory = "match-discussion" | "transfer-news" | "tactics" | "highlights" | "predictions" | "general" | "notice";
 
 const CATEGORY_META: Record<PostCategory, { labelEn: string; labelKo: string; color: string; bg: string; border: string }> = {
-  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",   color: "#059669", bg: "rgba(34,197,94,0.1)",   border: "rgba(34,197,94,0.25)"   },
+  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",   color: "var(--accent)", bg: "rgba(34,197,94,0.1)",   border: "rgba(34,197,94,0.25)"   },
   "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스",   color: "#f59e0b", bg: "rgba(245,158,11,0.1)",  border: "rgba(245,158,11,0.25)"  },
   "tactics":          { labelEn: "Tactics",          labelKo: "전술 분석",   color: "#8b5cf6", bg: "rgba(139,92,246,0.1)",  border: "rgba(139,92,246,0.25)"  },
   "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트",  color: "#ef4444", bg: "rgba(239,68,68,0.1)",   border: "rgba(239,68,68,0.25)"   },
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",        color: "#06b6d4", bg: "rgba(6,182,212,0.1)",   border: "rgba(6,182,212,0.25)"   },
   "general":          { labelEn: "General",          labelKo: "일반",        color: "#8b949e", bg: "rgba(139,148,158,0.1)", border: "rgba(139,148,158,0.25)" },
-  "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "#059669", bg: "rgba(22,163,74,0.08)",  border: "rgba(22,163,74,0.2)"    },
+  "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "var(--accent)", bg: "rgba(22,163,74,0.08)",  border: "rgba(22,163,74,0.2)"    },
 };
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -129,7 +131,7 @@ function SectionHeader({ title, href, viewAll }: { title: string; href: string; 
       <div className="flex items-center gap-2">
         <h2 className="text-lg font-bold text-gray-900">{title}</h2>
       </div>
-      <a href={href} className="text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
+      <a href={href} className="tap text-sm font-semibold text-emerald-600 hover:text-emerald-700 transition-colors">
         {viewAll}
       </a>
     </div>
@@ -176,7 +178,7 @@ export default async function LeagueOverviewPage({
     queryUpcomingFixtures(internalSlug, 8),
     queryStandings(internalSlug),
     getPostsByLeague(internalSlug, { sort: "latest", limit: 10 }),
-    listAnalysesByLeague(internalSlug, loc, 3),
+    AI_ANALYSIS_LISTED ? listAnalysesByLeague(internalSlug, loc, 3) : Promise.resolve([]),
   ]);
 
   const results        = resultsR.status   === "fulfilled" ? resultsR.value   : [];
@@ -318,7 +320,8 @@ export default async function LeagueOverviewPage({
               )}
             </section>
 
-            {/* AI Analysis */}
+            {/* AI Analysis (hidden until analyses are published) */}
+            {AI_ANALYSIS_LISTED && (
             <section>
               <SectionHeader
                 title={t.analysis}
@@ -333,7 +336,7 @@ export default async function LeagueOverviewPage({
                   <p className="text-sm text-gray-400 mt-2">{t.noAnalysis}</p>
                   <a
                     href={`/${loc}/analysis`}
-                    className="inline-block mt-3 text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+                    className="tap inline-block mt-3 text-xs font-semibold text-emerald-600 hover:text-emerald-700"
                   >
                     {isKo ? "전체 분석 보기 →" : "Browse all analysis →"}
                   </a>
@@ -344,7 +347,7 @@ export default async function LeagueOverviewPage({
                     <a
                       key={item.id}
                       href={`/${loc}/analysis/${item.slug}`}
-                      className="card block p-5 hover:shadow-md hover:border-emerald-200 transition-all"
+                      className="card block p-5 transition-colors hover:bg-gray-50"
                     >
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex flex-col gap-2 flex-1 min-w-0">
@@ -385,6 +388,7 @@ export default async function LeagueOverviewPage({
                 </div>
               )}
             </section>
+            )}
 
             {/* Teams in this league */}
             {(standingRows.length > 0 || leagueTeams.length > 0) && (
@@ -405,7 +409,7 @@ export default async function LeagueOverviewPage({
                             href={href}
                             className={`flex items-center gap-2.5 px-3 py-2.5 bg-white border border-gray-200 rounded-lg transition-colors ${href ? "hover:border-emerald-300 hover:text-emerald-700" : "pointer-events-none"}`}
                           >
-                            <div className="bg-white rounded-full p-0.5 border border-gray-100 shadow-sm shrink-0">
+                            <div className="bg-white rounded-full p-0.5 border border-gray-100 shrink-0">
                               <TeamLogo logo={logoUrl} name={name} size={28} />
                             </div>
                             <span className="text-xs font-semibold text-gray-700 leading-snug truncate">
@@ -420,7 +424,7 @@ export default async function LeagueOverviewPage({
                           href={`/${loc}/team/${team.slug}`}
                           className="flex items-center gap-2.5 px-3 py-2.5 bg-white border border-gray-200 rounded-lg hover:border-emerald-300 hover:text-emerald-700 transition-colors"
                         >
-                          <div className="bg-white rounded-full p-0.5 border border-gray-100 shadow-sm shrink-0">
+                          <div className="bg-white rounded-full p-0.5 border border-gray-100 shrink-0">
                             <TeamLogo
                               logo={`https://media.api-sports.io/football/teams/${team.id}.png`}
                               name={isKo ? team.nameKo : team.nameEn}
@@ -459,7 +463,7 @@ export default async function LeagueOverviewPage({
                         aiSummary={isNewsBotPost(post)}
                         title={post.title}
                         preview={post.preview}
-                        timeAgo={post.timeAgo}
+                        timeAgo={timeAgo(post.createdAt, isKo)}
                         category={catMeta}
                         isPinned={post.isPinned}
                         isHot={post.isHot}
@@ -474,7 +478,7 @@ export default async function LeagueOverviewPage({
                     );
                   })}
                   <div className="px-5 py-3 bg-gray-50">
-                    <a href={`/${loc}/community`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                    <a href={`/${loc}/community`} className="tap text-xs font-semibold text-emerald-600 hover:text-emerald-700">
                       {isKo ? "커뮤니티 전체 보기 →" : "View all community posts →"}
                     </a>
                   </div>
@@ -490,7 +494,7 @@ export default async function LeagueOverviewPage({
             <div className="card overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
                 <h3 className="text-sm font-bold text-gray-800">{t.standingsTitle}</h3>
-                <a href={`/${loc}/league/${slug}/standings`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                <a href={`/${loc}/league/${slug}/standings`} className="tap text-xs font-semibold text-emerald-600 hover:text-emerald-700">
                   {t.viewAll}
                 </a>
               </div>
@@ -515,7 +519,7 @@ export default async function LeagueOverviewPage({
                         <div key={row.pos} data-overview-standing-row="" data-zone={zone ?? ""} className="flex items-center gap-2 px-4 py-2 hover:bg-gray-50 transition-colors">
                           <div className="relative flex items-center justify-end w-5">
                             {zone && <span aria-hidden="true" className="absolute left-0 top-1 bottom-1 w-0.5 rounded-full" style={{ background: ZONE_COLOR[zone] }} />}
-                            <span className="text-xs font-bold tabular-nums" style={{ color: zone ? ZONE_COLOR[zone] : "#9ca3af" }}>
+                            <span className="text-xs font-bold tabular-nums" style={{ color: zone ? ZONE_COLOR[zone] : "var(--text-dim)" }}>
                               {row.pos}
                             </span>
                           </div>
@@ -533,7 +537,7 @@ export default async function LeagueOverviewPage({
                   <ZoneLegend zones={zonesPresent(topRows)} locale={loc} className="px-4 py-2.5 border-t border-gray-100" />
                   {standingRows.length > 8 && (
                     <div className="px-4 py-2.5 border-t border-gray-100 text-center">
-                      <a href={`/${loc}/league/${slug}/standings`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                      <a href={`/${loc}/league/${slug}/standings`} className="tap text-xs font-semibold text-emerald-600 hover:text-emerald-700">
                         {isKo ? `전체 ${standingRows.length}팀 보기 →` : `View all ${standingRows.length} teams →`}
                       </a>
                     </div>

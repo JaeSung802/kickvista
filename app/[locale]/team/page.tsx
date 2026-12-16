@@ -23,12 +23,12 @@ export async function generateMetadata({
     locale: loc,
     title:
       loc === "ko"
-        ? "팀 게시판"
-        : "Team Boards",
+        ? "팀"
+        : "Teams",
     description:
       loc === "ko"
-        ? "좋아하는 팀을 선택하고 팬 토론, 경기 일정, 순위를 확인하세요."
-        : "Pick your club and explore fan discussions, fixtures and standings.",
+        ? "리그별 팀을 골라 경기 일정, 순위, 스쿼드를 확인하세요."
+        : "Pick a club for its fixtures, standings and squad.",
     path: "/team",
   });
 }
@@ -79,8 +79,8 @@ export default async function TeamHubPage({
     <main className="min-h-screen bg-gray-50 pb-16">
       <PageContainer>
         <PageHeader
-          title={isKo ? "팀 게시판" : "Team boards"}
-          description={isKo ? "팀을 선택하면 팀 정보와 팬 게시판을 볼 수 있습니다." : "Pick a club for its page and fan board."}
+          title={isKo ? "팀" : "Teams"}
+          description={isKo ? "팀을 고르면 경기 일정, 순위, 스쿼드를 볼 수 있습니다." : "Pick a club for its fixtures, standings and squad."}
           actions={<a href={`/${loc}/search`} className={`rounded text-sm font-semibold text-emerald-700 hover:text-emerald-800 ${focusRing}`}>{isKo ? "팀 검색 →" : "Search teams →"}</a>}
         />
 

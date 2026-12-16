@@ -3,11 +3,14 @@ import { PinIcon } from "@/components/ui/icons";
 import type { Metadata } from "next";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { listNotices } from "@/lib/community/actions";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
+import NoticeWriteButton from "@/components/community/NoticeWriteButton";
 import { isSupabaseReadError } from "@/lib/supabase/errors";
-import { getServerRole, isAdmin } from "@/lib/admin/roles";
-import { PageHeader, StateBox, btnPrimary } from "@/components/ui/kv";
+import { PageHeader, StateBox } from "@/components/ui/kv";
 
-export const dynamic = "force-dynamic";
+// Cached (ISR). Writing, editing or deleting a post revalidates it (lib/community/actions); the admin-only
+// write button is decided in the browser (NoticeWriteButton).
+export const revalidate = 300;
 
 export async function generateMetadata({
   params,
@@ -46,13 +49,17 @@ export default async function NoticePage({
   const loc = locale as Locale;
   const isKo = loc === "ko";
 
-  const [noticesR, roleR] = await Promise.allSettled([listNotices(50), getServerRole()]);
-  const notices = noticesR.status === "fulfilled" ? noticesR.value : [];
-  if (noticesR.status === "rejected" && !isSupabaseReadError(noticesR.reason)) throw noticesR.reason; // code error → boundary
-  const noticesFailed = noticesR.status === "rejected";
-  const role    = roleR.status    === "fulfilled" ? roleR.value    : null;
-
-  const adminUser = isAdmin(role);
+  let notices: Awaited<ReturnType<typeof listNotices>> = [];
+  let failed = false;
+  try {
+    notices = await listNotices(50);
+  } catch (e) {
+    // At runtime a failed read throws → error page, which ISR does not cache (a revalidation failure keeps the last
+    // good page). This page is also built ahead (next build), where a throw would fail the whole deploy: there the
+    // error state is cached instead, until the first revalidation.
+    if (process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD || !isSupabaseReadError(e)) throw e;
+    failed = true;
+  }
 
   const t = {
     heading:    isKo ? "공지사항" : "Notice",
@@ -72,14 +79,12 @@ export default async function NoticePage({
         <PageHeader
           title={t.heading}
           description={isKo ? "KickVista 운영 소식과 서비스 변경 안내입니다." : "KickVista service news and changes."}
-          actions={adminUser ? (
-            <a href={`/${loc}/community/write?category=notice`} className={btnPrimary}>+ {t.writeBtn}</a>
-          ) : undefined}
+          actions={<NoticeWriteButton locale={loc} label={t.writeBtn} />}
         />
 
         {/* Table */}
         <div className="card overflow-hidden">
-          {noticesFailed ? (
+          {failed ? (
             <StateBox kind="error" title={isKo ? "공지사항을 불러오지 못했습니다" : "Could not load the announcements"}>
               {isKo ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment."}
             </StateBox>

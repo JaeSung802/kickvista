@@ -105,11 +105,11 @@ function VoteBar({
       <div className="flex items-center justify-between mb-1">
         <span
           className="text-xs font-semibold"
-          style={{ color: highlight ? "#059669" : "#6b7280" }}
+          style={{ color: highlight ? "var(--accent)" : "var(--text-secondary)" }}
         >
           {label}
         </span>
-        <span className="text-xs" style={{ color: highlight ? "#059669" : "#9ca3af" }}>
+        <span className="text-xs" style={{ color: highlight ? "var(--accent)" : "var(--text-dim)" }}>
           {pct}%
           {total > 0 && (
             <span className="ml-1" style={{ color: "#d1d5db" }}>
@@ -121,7 +121,7 @@ function VoteBar({
       <div
         style={{
           height: 6,
-          backgroundColor: "#f3f4f6",
+          backgroundColor: "var(--card-border-subtle)",
           borderRadius: 999,
           overflow: "hidden",
         }}
@@ -130,7 +130,7 @@ function VoteBar({
           style={{
             height: "100%",
             width: `${pct}%`,
-            backgroundColor: highlight ? "#059669" : "#d1d5db",
+            backgroundColor: highlight ? "var(--accent)" : "#d1d5db",
             borderRadius: 999,
             transition: "width 0.5s ease",
           }}
@@ -258,17 +258,14 @@ export default function PredictionCard({
   return (
     <div className="card overflow-hidden">
       {/* Header */}
-      <div
-        className="flex items-center gap-2 px-4 py-3 border-b"
-        style={{ backgroundColor: "#fffbeb", borderColor: "#fde68a" }}
-      >
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-100">
         <CoinIcon />
-        <h4 className="text-sm font-bold" style={{ color: "#78350f" }}>
+        <h4 className="whitespace-nowrap text-sm font-bold text-gray-900">
           {t.title}
         </h4>
         {canPlace && (
           <span
-            className="ml-auto text-xs font-bold rounded-full px-2 py-0.5"
+            className="ml-auto shrink-0 whitespace-nowrap text-xs font-bold rounded-full px-2 py-0.5"
             style={{ backgroundColor: "#fef3c7", color: "#b45309", border: "1px solid #fde68a" }}
           >
             OPEN
@@ -276,16 +273,16 @@ export default function PredictionCard({
         )}
         {isPredictionOpen && placementPaused && (
           <span
-            className="ml-auto text-xs font-bold rounded-full px-2 py-0.5"
-            style={{ backgroundColor: "#f3f4f6", color: "#6b7280", border: "1px solid #e5e7eb" }}
+            className="ml-auto shrink-0 whitespace-nowrap text-xs font-bold rounded-full px-2 py-0.5"
+            style={{ backgroundColor: "var(--card-border-subtle)", color: "var(--text-secondary)", border: "1px solid var(--card-border)" }}
           >
             {t.paused}
           </span>
         )}
         {(isLive || isFinished) && (
           <span
-            className="ml-auto text-xs font-bold rounded-full px-2 py-0.5"
-            style={{ backgroundColor: "#f3f4f6", color: "#6b7280", border: "1px solid #e5e7eb" }}
+            className="ml-auto shrink-0 whitespace-nowrap text-xs font-bold rounded-full px-2 py-0.5"
+            style={{ backgroundColor: "var(--card-border-subtle)", color: "var(--text-secondary)", border: "1px solid var(--card-border)" }}
           >
             {t.predictionClosed}
           </span>
@@ -299,7 +296,7 @@ export default function PredictionCard({
           <p
             role="status"
             className="text-xs leading-relaxed rounded-lg px-3 py-2.5"
-            style={{ backgroundColor: "#f9fafb", color: "#4b5563", border: "1px solid #e5e7eb" }}
+            style={{ backgroundColor: "#f9fafb", color: "#4b5563", border: "1px solid var(--card-border)" }}
           >
             {pauseNotice}
           </p>

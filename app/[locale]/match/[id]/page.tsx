@@ -23,6 +23,7 @@ import { matchStatusInfo, formatKickoffKST } from "@/lib/match/status";
 import { DEFAULT_MATCH_TAB, enabledMatchTabs } from "@/lib/match/tabs";
 import AdSlot from "@/components/ads/AdSlot";
 import PredictionCard from "@/components/match/PredictionCard";
+import FanVote from "@/components/match/FanVote";
 import MatchScoreHeader from "@/components/match/MatchScoreHeader";
 import MatchFactsPanel from "@/components/match/MatchFactsPanel";
 import MatchDetailTabs from "@/components/match/MatchDetailTabs";
@@ -110,7 +111,7 @@ export default async function MatchDetailPage({
           <div
             role="alert"
             data-match-state="unavailable"
-            className="flex flex-col items-center gap-3 rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center shadow-sm"
+            className="flex flex-col items-center gap-3 rounded-2xl border border-gray-200 bg-white px-6 py-12 text-center"
           >
             <h1 className="text-base font-bold text-gray-900">
               {isKo ? "지금은 경기 정보를 제공할 수 없습니다" : "Match data is not available right now"}
@@ -132,9 +133,11 @@ export default async function MatchDetailPage({
   // non-finished status (TBD, suspended, unknown …) is treated as closed.
   const predictionClosed = status.isInactive || (!status.isLive && !status.isFinished && status.kind !== "scheduled");
 
+  // While predictions are fully paused the card is hidden (a paused notice on every match was noise) and its stats are not read.
+  const showPredictions = !(PREDICTION_PLACEMENT_PAUSED && PREDICTION_SETTLEMENT_PAUSED);
   // Public prediction stats only; PredictionCard loads the signed-in user's pick and points itself.
   const [predictionStatsR, standingsR, h2hR] = await Promise.allSettled([
-    getPredictionStats(fixtureId),
+    showPredictions ? getPredictionStats(fixtureId) : Promise.resolve({ HOME_WIN: 0, DRAW: 0, AWAY_WIN: 0, total: 0 }),
     league ? queryStandings(match.leagueSlug) : Promise.resolve(null),
     getFootballProvider().fetchHeadToHead(match.homeTeam.id, match.awayTeam.id).catch(() => null),
   ]);
@@ -200,7 +203,7 @@ export default async function MatchDetailPage({
           panels={enabledMatchTabs().map((tab) => ({ id: tab.id, label: isKo ? tab.ko : tab.en, content: panelFor(tab.id) }))}
           sidebar={
             <>
-              <PredictionCard
+              {showPredictions && <PredictionCard
                 matchId={fixtureId}
                 homeTeamName={homeName}
                 awayTeamName={awayName}
@@ -212,7 +215,19 @@ export default async function MatchDetailPage({
                 loginUrl={`/${loc}/auth/login`}
                 placementPaused={PREDICTION_PLACEMENT_PAUSED}
                 settlementPaused={PREDICTION_SETTLEMENT_PAUSED}
-              />
+              />}
+              {!showPredictions && (
+                <FanVote
+                  matchId={fixtureId}
+                  homeName={homeName}
+                  awayName={awayName}
+                  homeLogo={match.homeTeam.logo}
+                  awayLogo={match.awayTeam.logo}
+                  isOpen={status.kind === "scheduled" && !predictionClosed}
+                  locale={loc}
+                  loginUrl={`/${loc}/auth/login`}
+                />
+              )}
               <AdSlot slotId={`match-${id}-sidebar`} size="rectangle" />
             </>
           }

@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import { articleJsonLd } from "@/lib/seo/jsonld";
-import { PageContainer, StateBox, btnPrimary, btnSecondary } from "@/components/ui/kv";
 import { isSupabaseReadError } from "@/lib/supabase/errors";
 import { SparkleIcon } from "@/components/ui/icons";
 
@@ -49,6 +48,12 @@ const labels = {
 };
 
 export const dynamicParams = true;
+// Cached per slug (on-demand ISR, nothing built ahead). saveAnalysis() revalidates the page as soon as an
+// analysis is written, so the long window only bounds how long an unknown slug's 404 stays cached.
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return [];
+}
 
 
 export async function generateMetadata({
@@ -62,7 +67,7 @@ export async function generateMetadata({
 
   // Try DB first
   const { getAnalysisBySlug } = await import("@/lib/analysis/db");
-  const dbAnalysis = await getAnalysisBySlug(slug, loc).catch((e) => { if (isSupabaseReadError(e)) return null; throw e; }); // read failure: the page reports it
+  const dbAnalysis = await getAnalysisBySlug(slug, loc); // a read failure throws (never cached as "not found")
   if (dbAnalysis) {
     return buildMetadata({
       locale: loc,
@@ -90,26 +95,8 @@ export default async function AnalysisDetailPage({
 
   // ── Try DB first ─────────────────────────────────────────────────────────
   const { getAnalysisBySlug, listAnalyses } = await import("@/lib/analysis/db");
-  // A failed read is answered on the page (not thrown: the error boundary / dev overlay are for unexpected errors).
-  let readFailed = false;
-  const dbAnalysis = await getAnalysisBySlug(slug, loc).catch((e) => { if (!isSupabaseReadError(e)) throw e; readFailed = true; return null; });
-  if (readFailed) {
-    return (
-      <main className="min-h-[60vh] bg-gray-50" data-analysis-state="error">
-        <PageContainer width="detail" className="py-10">
-          <h1 className="sr-only">{isKo ? "AI 분석" : "AI analysis"}</h1>
-          <StateBox kind="error" title={isKo ? "분석을 불러오지 못했습니다" : "Could not load the analysis"}
-            action={<>
-              <a href={`/${loc}/analysis/${slug}`} className={btnPrimary}>{isKo ? "다시 시도" : "Try again"}</a>
-              <a href={`/${loc}/analysis`} className={btnSecondary}>{isKo ? "전체 분석" : "All analyses"}</a>
-            </>}>
-            {isKo ? "잠시 후 다시 시도해 주세요." : "Please try again in a moment."}
-          </StateBox>
-        </PageContainer>
-      </main>
-    );
-  }
-
+  // A failed read throws → error page, which ISR does not cache (a revalidation failure keeps the last good page).
+  const dbAnalysis = await getAnalysisBySlug(slug, loc);
   if (dbAnalysis) {
     // optional block: hidden when it cannot be READ; a code error still goes to the error boundary
     const related = await listAnalyses(loc, undefined, 4).catch((e) => { if (isSupabaseReadError(e)) return []; throw e; });
@@ -125,14 +112,14 @@ export default async function AnalysisDetailPage({
     const paragraphs = dbAnalysis.insight.split("\n\n").filter(Boolean);
     const typeMeta =
       dbAnalysis.type === "preview"
-        ? { label: isKo ? "프리뷰" : "Preview", color: "#059669", bg: "#ecfdf5", border: "#a7f3d0" }
+        ? { label: isKo ? "프리뷰" : "Preview", color: "var(--accent)", bg: "#ecfdf5", border: "#a7f3d0" }
         : { label: isKo ? "리캡" : "Recap",     color: "#2563eb", bg: "#eff6ff", border: "#bfdbfe" };
 
     const confidence = dbAnalysis.prediction?.confidence ?? 0;
     const confidenceTier =
-      confidence >= 70 ? { label: isKo ? "높음" : "High",   color: "#059669" } :
-      confidence >= 50 ? { label: isKo ? "보통" : "Medium", color: "#d97706" } :
-                         { label: isKo ? "낮음" : "Low",    color: "#6b7280" };
+      confidence >= 70 ? { label: isKo ? "높음" : "High",   color: "var(--accent)" } :
+      confidence >= 50 ? { label: isKo ? "보통" : "Medium", color: "var(--warn)" } :
+                         { label: isKo ? "낮음" : "Low",    color: "var(--text-secondary)" };
 
     return (
       <>

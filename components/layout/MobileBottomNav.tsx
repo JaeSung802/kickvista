@@ -13,6 +13,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 
 type Item = { key: string; label: string; href: string; active: boolean; icon: React.ReactNode };
 
@@ -74,10 +75,10 @@ export default function MobileBottomNav({ locale }: { locale: "ko" | "en" }) {
     { label: isKo ? "이적 센터" : "Transfers",        href: `/${locale}/transfers` },
     { label: isKo ? "AI 분석" : "AI Picks",           href: `/${locale}/analysis` },
     { label: isKo ? "즐겨찾기" : "Favourites",         href: `/${locale}/favorites` },
-    { label: isKo ? "팀 게시판" : "Team Boards",       href: `/${locale}/team` },
+    { label: isKo ? "팀" : "Teams",       href: `/${locale}/team` },
     { label: isKo ? "공지사항" : "Notices",            href: `/${locale}/notice` },
     { label: isKo ? "출석" : "Attendance",             href: `/${locale}/attendance` },
-  ].map((l) => ({ ...l, active: under(l.href) }));
+  ].filter((l) => AI_ANALYSIS_LISTED || !l.href.endsWith("/analysis")).map((l) => ({ ...l, active: under(l.href) }));
   const moreActive = moreLinks.some((l) => l.active) && !under(`/${locale}/league`);
 
   const items: Item[] = [

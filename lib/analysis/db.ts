@@ -1,6 +1,7 @@
 /**
  * match_analyses DB operations
  */
+import { revalidatePath } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { classifySupabaseError, logSupabaseFailure, SupabaseReadError, type SupabaseFailureKind } from "@/lib/supabase/errors";
@@ -222,4 +223,7 @@ export async function saveAnalysis(
   );
   // Throw so the caller reports this fixture as failed instead of "ok".
   if (error) throw new Error(`saveAnalysis failed: ${error.code ?? ""} ${error.message}`);
+  // The analysis pages are cached (ISR): show the new analysis now instead of after the revalidate window.
+  revalidatePath(`/${analysis.locale}/analysis/${analysis.slug}`);
+  revalidatePath(`/${analysis.locale}/analysis`);
 }

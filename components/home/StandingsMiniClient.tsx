@@ -142,7 +142,7 @@ export default function StandingsMiniClient({ standingsData, locale, unavailable
       <div className="px-4 py-2.5 border-t border-gray-100">
         <a
           href={`/${locale}/league/${activeKey}`}
-          className="flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900"
+          className="tap flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900"
         >
           {isKo ? "전체 순위 보기" : "Full table"}
           <ChevronRightIcon />

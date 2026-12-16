@@ -62,8 +62,8 @@ export function buildMetadata({
   const fullTitle = pageTitle(locale, title);
   const defaultDesc =
     locale === "ko"
-      ? "라이브 스코어, 순위표, AI 경기 분석 — 모든 주요 리그를 한 곳에서"
-      : "Live scores, standings & AI match analysis for Premier League, La Liga, Bundesliga, Serie A, Ligue 1 & Champions League";
+      ? "라이브 스코어, 순위표, 이적 소식 — 모든 주요 리그를 한 곳에서"
+      : "Live scores, standings & transfers for Premier League, La Liga, Bundesliga, Serie A, Ligue 1 & Champions League";
 
   const url = `${BASE_URL}/${locale}${path}`;
   const ogImage = imageUrl ?? `${BASE_URL}/og-default.png`;

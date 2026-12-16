@@ -29,15 +29,6 @@ function getRankBadge(tier: string): string {
   return badges[tier] ?? "🥉";
 }
 
-function relativeTime(iso: string): string {
-  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diff < 60)    return "just now";
-  if (diff < 3600)  return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
-
 // ─── Shared row types for query results ───────────────────────────
 
 interface AuthorJoin {
@@ -83,7 +74,6 @@ export interface PostListItem {
   isPinned: boolean;
   isHot: boolean;
   createdAt: string;
-  timeAgo: string;
   imageUrl: string | null;
   teamSlug: string | null;
   leagueSlug: string | null;
@@ -181,7 +171,6 @@ export async function listPosts({
       isPinned:     row.is_pinned     ?? false,
       isHot:        row.is_hot        ?? false,
       createdAt:    row.created_at,
-      timeAgo:      relativeTime(row.created_at),
       imageUrl:     row.image_url     ?? null,
       teamSlug:     row.team_slug     ?? null,
       leagueSlug:   row.league_slug   ?? null,
@@ -391,6 +380,7 @@ export async function createPost(input: CreatePostInput): Promise<CreatePostResu
   if (error || !data) return { error: error?.message ?? "insert failed" };
 
   revalidatePath("/[locale]/community", "page");
+  revalidatePath("/[locale]/notice", "page"); // cached (ISR) notice list
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return { id: (data as any).id };
 }
@@ -465,6 +455,7 @@ export type OwnPostResult = { ok: true; error?: never } | { error: OwnPostError;
 function revalidateCommunity(postId: string) {
   revalidatePath("/[locale]/community", "layout");
   revalidatePath(`/[locale]/community/post/${postId}`, "page");
+  revalidatePath("/[locale]/notice", "page"); // cached (ISR) notice list
 }
 
 /** Edits title, content, category and tags of the caller's own post. Nothing else is written. */
@@ -559,7 +550,6 @@ export interface ReplyData {
   content: string;
   likeCount: number;
   createdAt: string;
-  timeAgo: string;
   removed?: CommentRemoved;
 }
 
@@ -569,7 +559,6 @@ export interface CommentData {
   content: string;
   likeCount: number;
   createdAt: string;
-  timeAgo: string;
   replies: ReplyData[];
   removed?: CommentRemoved;
 }
@@ -608,7 +597,6 @@ function threadToComments(rows: ThreadRow[]): CommentData[] {
     content:   r.removed ? "" : r.content ?? "",
     likeCount: r.removed ? 0 : r.like_count ?? 0,
     createdAt: r.created_at,
-    timeAgo:   relativeTime(r.created_at),
     removed:   r.removed ?? null,
   });
   return rows
@@ -662,7 +650,6 @@ export async function listComments(postId: string, opts?: { strict?: boolean }):
     content:   c.content,
     likeCount: c.like_count ?? 0,
     createdAt: c.created_at,
-    timeAgo:   relativeTime(c.created_at),
     removed:   null,
     replies:   replies
       .filter((r) => r.parent_id === c.id)
@@ -672,7 +659,6 @@ export async function listComments(postId: string, opts?: { strict?: boolean }):
         content:   r.content,
         likeCount: r.like_count ?? 0,
         createdAt: r.created_at,
-        timeAgo:   relativeTime(r.created_at),
         removed:   null,
       })),
   }));
@@ -748,7 +734,6 @@ export async function createComment(
       content:   row.content,
       likeCount: 0,
       createdAt: row.created_at,
-      timeAgo:   "just now",
       replies:   [],
       removed:   null,
     },
@@ -793,7 +778,6 @@ export async function createReply(
       content:   row.content,
       likeCount: 0,
       createdAt: row.created_at,
-      timeAgo:   "just now",
       removed:   null,
     },
   };

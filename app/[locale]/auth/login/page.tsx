@@ -16,8 +16,8 @@ export async function generateMetadata({
     title: loc === "ko" ? "로그인" : "Sign In",
     description:
       loc === "ko"
-        ? "킥비스타에 로그인하여 AI 분석, 커뮤니티, 출석 체크를 이용하세요."
-        : "Sign in to KickVista to access AI analysis, community, and daily attendance.",
+        ? "킥비스타에 로그인하여 커뮤니티, 팬 투표, 출석 체크를 이용하세요."
+        : "Sign in to KickVista for the community, fan votes and daily check-in.",
     path: "/auth/login",
     noIndex: true,
   });

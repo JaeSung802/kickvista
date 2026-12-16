@@ -8,6 +8,7 @@ import {
 } from "@/lib/football/transfers";
 import { checkTeam, loadTransferScope, registryById, type ScopeLists, type ScopeTeam } from "@/lib/football/transfers-query";
 import TeamLogo from "./TeamLogo";
+import { PlayerPhoto } from "@/components/ui/PlayerPhoto";
 
 // ─── names, links, labels ─────────────────────────────────────────────────────
 
@@ -24,14 +25,14 @@ function koNames(t: TransferTeam): string[] {
 }
 
 const KIND: Record<TransferKind, { ko: string; en: string; cls: string }> = {
-  fee:           { ko: "이적료",    en: "Fee",           cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  transfer:      { ko: "이적",      en: "Transfer",      cls: "bg-teal-50 text-teal-700 border-teal-200" },
-  free:          { ko: "자유 계약", en: "Free transfer", cls: "bg-sky-50 text-sky-700 border-sky-200" },
-  loan:          { ko: "임대",      en: "Loan",          cls: "bg-amber-50 text-amber-700 border-amber-200" },
-  "loan-return": { ko: "임대 복귀", en: "End of loan",   cls: "bg-violet-50 text-violet-700 border-violet-200" },
-  undisclosed:   { ko: "금액 미공개", en: "Undisclosed fee", cls: "bg-gray-50 text-gray-600 border-gray-200" },
-  unknown:       { ko: "정보 없음", en: "Not available", cls: "bg-gray-50 text-gray-500 border-gray-200" },
-  other:         { ko: "기타",      en: "Other",         cls: "bg-gray-50 text-gray-600 border-gray-200" },
+  fee:           { ko: "이적료",    en: "Fee",           cls: "bg-emerald-600 text-white" },
+  transfer:      { ko: "이적",      en: "Transfer",      cls: "bg-emerald-50 text-emerald-700" },
+  free:          { ko: "자유 계약", en: "Free transfer", cls: "bg-sky-50 text-sky-700" },
+  loan:          { ko: "임대",      en: "Loan",          cls: "bg-amber-50 text-amber-700" },
+  "loan-return": { ko: "임대 복귀", en: "End of loan",   cls: "bg-violet-50 text-violet-700" },
+  undisclosed:   { ko: "금액 미공개", en: "Undisclosed fee", cls: "bg-gray-100 text-gray-600" },
+  unknown:       { ko: "정보 없음", en: "Not available", cls: "bg-gray-100 text-gray-500" },
+  other:         { ko: "기타",      en: "Other",         cls: "bg-gray-100 text-gray-600" },
 };
 
 /** What the fee column says. A fee string that could not be read is shown as given, never as a number. */
@@ -147,26 +148,29 @@ export function scopeLabelPending(p: TransferParams, isKo: boolean, season: numb
 
 // ─── pieces ───────────────────────────────────────────────────────────────────
 
-function TeamCell({ team, loc }: { team: TransferTeam | null; loc: Locale }) {
+function TeamCell({ team, loc, align = "start" }: { team: TransferTeam | null; loc: Locale; align?: "start" | "end" }) {
   const isKo = loc === "ko";
-  if (!team) return <span className="text-gray-400">{T[loc].noTeam}</span>;
+  const box = `flex min-w-0 items-center gap-2 ${align === "end" ? "flex-row-reverse text-right" : ""}`;
+  if (!team) return <span className={`${box} text-gray-400`}>{T[loc].noTeam}</span>;
   const name = teamName(team, isKo);
   const reg = registryById(team.id);
   const body = (
     <>
-      <TeamLogo src={team.logo} name={name} />
-      <span className="min-w-0 truncate">{name}</span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-gray-200/80">
+        <TeamLogo src={team.logo} name={name} size={22} />
+      </span>
+      <span className="min-w-0 leading-tight break-keep line-clamp-2">{name}</span>
     </>
   );
   // Only clubs with a KickVista team page are links.
   return reg
-    ? <a href={`/${loc}/team/${reg.slug}`} aria-label={T[loc].teamLink(name)} className="inline-flex min-w-0 items-center gap-1.5 font-medium text-gray-800 hover:text-emerald-700" data-transfer-team-link={reg.slug}>{body}</a>
-    : <span className="inline-flex min-w-0 items-center gap-1.5 text-gray-700">{body}</span>;
+    ? <a href={`/${loc}/team/${reg.slug}`} aria-label={T[loc].teamLink(name)} className={`tap ${box} font-semibold text-gray-800 no-underline hover:text-emerald-700`} data-transfer-team-link={reg.slug}>{body}</a>
+    : <span className={`${box} text-gray-600`}>{body}</span>;
 }
 
 function KindBadge({ t, loc }: { t: TransferItem; loc: Locale }) {
   const k = KIND[t.kind];
-  return <span className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${k.cls}`} data-transfer-kind={t.kind}>{loc === "ko" ? k.ko : k.en}</span>;
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${k.cls}`} data-transfer-kind={t.kind}>{loc === "ko" ? k.ko : k.en}</span>;
 }
 
 function Row({ t, loc, today }: { t: TransferItem; loc: Locale; today: string }) {
@@ -190,38 +194,35 @@ function Row({ t, loc, today }: { t: TransferItem; loc: Locale; today: string })
       )}
     </span>
   );
+  const name = t.playerName ?? <span className="font-normal text-gray-400">{T[loc].noName}</span>;
   return (
-    <li className="border-b border-gray-100 last:border-b-0" data-transfer-row={t.key}>
-      {/* desktop: one aligned row */}
-      <div className="hidden md:grid md:grid-cols-[7.5rem_minmax(0,1.1fr)_minmax(0,2fr)_10rem] md:items-center md:gap-4 md:px-4 md:py-2.5 text-sm">
-        <span className="text-xs text-gray-500">{date}</span>
-        <span className="min-w-0 truncate font-semibold text-gray-900" data-transfer-player="">{t.playerName ?? <span className="font-normal text-gray-400">{T[loc].noName}</span>}</span>
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="flex min-w-0 flex-1 basis-0"><TeamCell team={t.from} loc={loc} /></span>
-          <span className="shrink-0 text-gray-400" aria-hidden="true">→</span>
-          <span className="flex min-w-0 flex-1 basis-0"><TeamCell team={t.to} loc={loc} /></span>
-        </span>
-        <span className="flex min-w-0 flex-col items-start gap-0.5">
-          <span className="flex items-center gap-1.5"><KindBadge t={t} loc={loc} />{t.kind === "fee" && <span className="font-bold tabular-nums text-gray-900" data-transfer-fee="">{fee.main}</span>}{t.kind === "other" && <span className="truncate text-xs text-gray-600">{fee.main}</span>}{t.kind === "transfer" && <span className="text-xs text-gray-500">{T[loc].noFee}</span>}</span>
-          {fee.note && <span className="text-[11px] text-gray-400">{fee.note}</span>}
-        </span>
+    <li className="card flex flex-col gap-3 p-4 transition-colors hover:border-gray-300" data-transfer-row={t.key}>
+      <div className="flex items-start gap-3">
+        <PlayerPhoto id={t.playerId} size={44} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-bold text-gray-900" data-transfer-player="">{name}</p>
+          <div className="mt-0.5 text-xs text-gray-500">{date}</div>
+        </div>
+        <KindBadge t={t} loc={loc} />
       </div>
-      {/* mobile: player + type, direction, date + fee */}
-      <div className="flex flex-col gap-1.5 px-4 py-3 md:hidden">
-        <div className="flex items-start justify-between gap-2">
-          <span className="min-w-0 break-words text-sm font-bold text-gray-900">{t.playerName ?? <span className="font-normal text-gray-400">{T[loc].noName}</span>}</span>
-          <KindBadge t={t} loc={loc} />
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 text-[13px]">
-          <TeamCell team={t.from} loc={loc} />
-          <span className="text-gray-400" aria-hidden="true">→</span>
-          <TeamCell team={t.to} loc={loc} />
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-xs text-gray-500">
-          {date}
-          {(t.kind === "fee" || t.kind === "other") && <span className={t.kind === "fee" && t.fee ? "font-bold tabular-nums text-gray-900" : "text-gray-600"}>{fee.main}{fee.note && <span className="ml-1 font-normal text-gray-400">({fee.note})</span>}</span>}
-        </div>
+
+      {/* from → to */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-[13px]">
+        <TeamCell team={t.from} loc={loc} />
+        <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </span>
+        <TeamCell team={t.to} loc={loc} align="end" />
       </div>
+
+      {(t.kind === "fee" || t.kind === "other" || t.kind === "transfer") && (
+        <div className="flex items-baseline justify-between gap-3 border-t border-gray-100 pt-2.5">
+          <span className="text-xs text-gray-500">{isKo ? "이적료" : "Fee"}</span>
+          {t.kind === "fee" && t.fee
+            ? <span className="font-score text-xl font-bold leading-none text-gray-900 tabular-nums" data-transfer-fee="">{fee.main}</span>
+            : <span className="text-right text-xs text-gray-600">{t.kind === "transfer" ? T[loc].noFee : fee.main}{fee.note && <span className="block text-[11px] text-gray-400">{fee.note}</span>}</span>}
+        </div>
+      )}
     </li>
   );
 }
@@ -238,13 +239,14 @@ function Box({ state, title, body, children }: { state: string; title: string; b
 
 export function ResultsSkeleton({ loc }: { loc: Locale }) {
   return (
-    <div aria-busy="true" data-transfers-state="loading" className="card">
+    <div aria-busy="true" data-transfers-state="loading">
       <p className="sr-only">{T[loc].loading}</p>
-      <p className="px-4 pt-3 text-xs text-gray-400" aria-hidden="true">{T[loc].loading}</p>
-      <ul className="animate-pulse motion-reduce:animate-none">
+      <p className="pb-3 text-xs text-gray-400" aria-hidden="true">{T[loc].loading}</p>
+      <ul className="grid animate-pulse gap-3 motion-reduce:animate-none sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="flex items-center gap-3 border-b border-gray-100 px-4 py-3 last:border-b-0">
-            <span className="h-3 w-16 rounded bg-gray-100" /><span className="h-3 w-28 rounded bg-gray-100" /><span className="h-3 flex-1 rounded bg-gray-100" />
+          <li key={i} className="card flex flex-col gap-3 p-4">
+            <span className="flex items-center gap-3"><span className="h-11 w-11 rounded-full bg-gray-100" /><span className="h-3 w-32 rounded bg-gray-100" /></span>
+            <span className="h-12 rounded-xl bg-gray-50" />
           </li>
         ))}
       </ul>
@@ -343,28 +345,23 @@ export default async function TransferResults({ loc, p, lists: listsPromise, ava
           {p.period !== "2y" && <a href={transfersHref(loc, { ...p, period: "2y", page: 1 })} className="text-emerald-700 hover:text-emerald-800">{tx.longerPeriod}</a>}
         </Box>
       ) : (
-        <div className="card overflow-hidden">
-          <div className="hidden border-b border-gray-200 bg-gray-50 px-4 py-2 text-xs font-semibold text-gray-500 md:grid md:grid-cols-[7.5rem_minmax(0,1.1fr)_minmax(0,2fr)_10rem] md:gap-4" aria-hidden="true">
-            <span>{tx.date}</span><span>{tx.player}</span><span>{tx.move}</span><span>{tx.type}</span>
-          </div>
-          <ul data-transfers-list={`${p.page}/${last}`}>
-            {rows.map((t) => <Row key={t.key} t={t} loc={loc} today={today} />)}
-          </ul>
-        </div>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-transfers-list={`${p.page}/${last}`}>
+          {rows.map((t) => <Row key={t.key} t={t} loc={loc} today={today} />)}
+        </ul>
       )}
 
       {last > 1 && (
         <nav aria-label={tx.pagination} className="flex flex-col items-center gap-2 pt-1" data-transfers-pagination={`${p.page}/${last}`}>
           <div className="flex flex-wrap items-center justify-center gap-1">
-            {p.page > 1 && <a href={pageHref(p.page - 1)} rel="prev" className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900">{tx.prev}</a>}
+            {p.page > 1 && <a href={pageHref(p.page - 1)} rel="prev" className="rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-gray-600 ring-1 ring-gray-200 hover:text-gray-900">{tx.prev}</a>}
             {nums.map((n, i) => (
               <span key={n} className="flex items-center gap-1">
                 {i > 0 && n - nums[i - 1] > 1 && <span className="px-1 text-xs text-gray-400" aria-hidden="true">…</span>}
                 <a href={pageHref(n)} aria-current={n === p.page ? "page" : undefined}
-                  className={`min-w-[2rem] rounded-md border px-2.5 py-1.5 text-center text-xs font-semibold ${n === p.page ? "border-emerald-600 bg-emerald-600 text-white" : "border-gray-200 bg-white text-gray-600 hover:text-gray-900"}`}>{n}</a>
+                  className={`flex h-9 min-w-9 items-center justify-center rounded-full px-2.5 text-xs font-semibold ${n === p.page ? "bg-emerald-600 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200 hover:text-gray-900"}`}>{n}</a>
               </span>
             ))}
-            {p.page < last && <a href={pageHref(p.page + 1)} rel="next" className="rounded-md border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 hover:text-gray-900">{tx.next}</a>}
+            {p.page < last && <a href={pageHref(p.page + 1)} rel="next" className="rounded-full bg-white px-3.5 py-2 text-xs font-semibold text-gray-600 ring-1 ring-gray-200 hover:text-gray-900">{tx.next}</a>}
           </div>
           <p className="text-xs text-gray-400">{partial ? tx.pageNoTotal(p.page) : tx.page(p.page, last)}</p>
         </nav>

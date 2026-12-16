@@ -100,7 +100,7 @@ export default function PitchLineup({ home, away, homeName, awayName }: PitchLin
   const awayRows = getRows(away);
 
   return (
-    <div className="rounded-xl overflow-hidden border border-gray-200 shadow-sm">
+    <div className="rounded-xl overflow-hidden border border-gray-200">
       {/* Formation labels */}
       <div className="flex items-center justify-between px-3 sm:px-4 py-2 sm:py-2.5 bg-gray-50 border-b border-gray-200">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">

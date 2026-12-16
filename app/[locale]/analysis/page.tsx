@@ -1,14 +1,17 @@
 import { notFound } from "next/navigation";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
-import AnalysisCard from "@/components/analysis/AnalysisCard";
+import AnalysisList from "@/components/analysis/AnalysisList";
 import AdBanner from "@/components/ads/AdBanner";
 import { listAnalyses, AnalysesReadError } from "@/lib/analysis/db";
 import type { MatchAnalysis } from "@/lib/ai-analysis";
 import { PageHeader, StateBox, btnSecondary } from "@/components/ui/kv";
 import { SparkleIcon } from "@/components/ui/icons";
 
-export const dynamic = "force-dynamic";
+// Cached (ISR, also built ahead); saveAnalysis() revalidates it when an analysis is written. The ?type filter is applied in the
+// browser (components/analysis/AnalysisList), so every filter is served from this one cached page.
+export const revalidate = 600;
 
 export async function generateMetadata({
   params,
@@ -44,28 +47,35 @@ const ABOUT_LEAGUES = [
 
 export default async function AnalysisListPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ type?: string }>;
 }) {
   const { locale } = await params;
-  const { type: typeParam } = await searchParams;
   if (!isValidLocale(locale)) notFound();
   const loc = locale as Locale;
   const isKo = loc === "ko";
-  const activeType = typeParam === "preview" || typeParam === "recap" ? typeParam : undefined;
 
   // Published analyses only. (The old fallback built "analysis" cards from fixtures — "preview", "recap being
   // generated" — that were not analyses, cost 10 API requests per view, and used mock fixtures without a key.)
-  let analyses: MatchAnalysis[] = [];
+  let lists: Record<"all" | "preview" | "recap", MatchAnalysis[]> = { all: [], preview: [], recap: [] };
   let readState: "ok" | "unavailable" | "failed" = "ok";
   try {
-    analyses = await listAnalyses(loc, activeType, 12);
+    const [all, preview, recap] = await Promise.all([
+      listAnalyses(loc, undefined, 12),
+      listAnalyses(loc, "preview", 12),
+      listAnalyses(loc, "recap", 12),
+    ]);
+    lists = { all, preview, recap };
   } catch (err) {
     if (!(err instanceof AnalysesReadError)) throw err; // a code error → error boundary
-    readState = err.reason === "analyses_unavailable" ? "unavailable" : "failed";
+    // At runtime a failed read throws → error page, which ISR does not cache (a revalidation failure keeps the last
+    // good page). The missing table ("not set up") is answered on the page, and so is any failure while the page is
+    // built ahead (next build), where a throw would fail the whole deploy; both are cached until the next revalidation.
+    if (err.reason === "analyses_unavailable") readState = "unavailable";
+    else if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) readState = "failed";
+    else throw err;
   }
+  const analyses = lists.all;
 
   const labels = {
     en: {
@@ -108,12 +118,6 @@ export default async function AnalysisListPage({
 
   const t = labels[loc];
 
-  const filterTabs = [
-    { label: t.filterAll,     href: `/${loc}/analysis`,              active: !activeType },
-    { label: t.filterPreview, href: `/${loc}/analysis?type=preview`, active: activeType === "preview" },
-    { label: t.filterRecap,   href: `/${loc}/analysis?type=recap`,   active: activeType === "recap" },
-  ];
-
   return (
     <main className="bg-gray-100 min-h-screen">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
@@ -122,90 +126,25 @@ export default async function AnalysisListPage({
           title={<span className="inline-flex flex-wrap items-center gap-2">{t.pageTitle}{analyses.length > 0 && <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-bold text-white">{t.countBadge(analyses.length)}</span>}</span>}
           description={t.pageSubtitle}
         />
-        {/* Filter tabs + section title */}
-        <div className="flex items-center justify-between flex-wrap gap-4 mb-6">
-          <h2 className="text-lg font-bold text-gray-900">{t.latestAnalyses}</h2>
-          <div className="flex items-center gap-1 flex-wrap bg-white border border-gray-200 rounded-lg p-1">
-            {filterTabs.map((tab) => (
-              <a
-                key={tab.href}
-                href={tab.href}
-                aria-current={tab.active ? "page" : undefined}
-                className={`px-3 py-1.5 rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
-                  tab.active
-                    ? "bg-emerald-600 text-white"
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
-                }`}
-              >
-                {tab.label}
-              </a>
-            ))}
-          </div>
-        </div>
-
-        {/* Analysis grid */}
         {readState !== "ok" ? (
           <StateBox kind={readState === "unavailable" ? "unavailable" : "error"}
-            title={readState === "unavailable" ? (isKo ? "지금은 AI 분석을 제공할 수 없습니다" : "AI analyses are not available right now") : (isKo ? "AI 분석을 불러오지 못했습니다" : "Could not load AI analyses")}
-            action={readState === "failed" ? <a href={`/${loc}/analysis${activeType ? `?type=${activeType}` : ""}`} className={btnSecondary}>{isKo ? "다시 시도" : "Try again"}</a> : undefined}>
+            title={readState === "unavailable" ? (isKo ? "지금은 AI 분석을 제공할 수 없습니다" : "AI analyses are not available right now") : (isKo ? "AI 분석을 불러오지 못했습니다" : "Could not load AI analyses")}>
             {isKo ? "경기 일정과 결과는 리그 화면에서 계속 볼 수 있습니다." : "Fixtures and results are still on the league pages."}
           </StateBox>
-        ) : analyses.length === 0 ? (
-          <StateBox kind="empty" title={isKo ? "아직 공개된 AI 분석이 없습니다" : "No AI analyses published yet"}
-            action={<a href={`/${loc}/leagues`} className={btnSecondary}>{isKo ? "리그별 경기 보기" : "Browse matches by league"}</a>}>
-            {isKo ? "분석이 공개되면 이곳에 표시됩니다. 경기 일정과 결과는 리그 화면에서 볼 수 있습니다." : "Analyses appear here once published. Fixtures and results are on the league pages."}
-          </StateBox>
         ) : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-              {analyses.slice(0, 3).map((item) => (
-                <AnalysisCard
-                  key={item.id}
-                  title={item.title}
-                  summary={item.summary}
-                  prediction={item.prediction
-                    ? { ...item.prediction, labelKo: item.prediction.label }
-                    : undefined}
-                  keyFactors={item.keyFactors}
-                  aiModel={item.aiModel}
-                  generatedAt={item.generatedAt}
-                  disclaimer={item.disclaimer}
-                  type={item.type}
-                  locale={loc}
-                  slug={item.slug}
-                  isAiGenerated={item.isAiGenerated}
-                />
-              ))}
-            </div>
-
-            {analyses.length > 3 && (
-              <>
-                <div className="my-8">
-                  <AdBanner slot="analysis" />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                  {analyses.slice(3).map((item) => (
-                    <AnalysisCard
-                      key={item.id}
-                      title={item.title}
-                      summary={item.summary}
-                      prediction={item.prediction
-                        ? { ...item.prediction, labelKo: item.prediction.label }
-                        : undefined}
-                      keyFactors={item.keyFactors}
-                      aiModel={item.aiModel}
-                      generatedAt={item.generatedAt}
-                      disclaimer={item.disclaimer}
-                      type={item.type}
-                      locale={loc}
-                      slug={item.slug}
-                      isAiGenerated={item.isAiGenerated}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
-          </>
+          <AnalysisList
+            locale={loc}
+            lists={lists}
+            title={t.latestAnalyses}
+            tabLabels={{ all: t.filterAll, preview: t.filterPreview, recap: t.filterRecap }}
+            ad={<AdBanner slot="analysis" />}
+            empty={
+              <StateBox kind="empty" title={isKo ? "아직 공개된 AI 분석이 없습니다" : "No AI analyses published yet"}
+                action={<a href={`/${loc}/leagues`} className={btnSecondary}>{isKo ? "리그별 경기 보기" : "Browse matches by league"}</a>}>
+                {isKo ? "분석이 공개되면 이곳에 표시됩니다. 경기 일정과 결과는 리그 화면에서 볼 수 있습니다." : "Analyses appear here once published. Fixtures and results are on the league pages."}
+              </StateBox>
+            }
+          />
         )}
 
         {/* About KickVista AI */}

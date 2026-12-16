@@ -2,7 +2,9 @@ import { notFound, redirect } from "next/navigation";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildLeagueMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import type { LeagueSlug, StandingEntry } from "@/lib/football/types";
-import { LEAGUE_BY_SLUG, currentFootballSeason } from "@/lib/football/constants";
+import { LEAGUE_BY_SLUG, SUPPORTED_LEAGUES, currentFootballSeason } from "@/lib/football/constants";
+import { canonicalLeagueUrl } from "@/lib/football/slugs";
+import { focusRing } from "@/components/ui/kv";
 import { queryStandings } from "@/lib/football/query";
 import LeagueHeader from "@/components/league/LeagueHeader";
 
@@ -46,7 +48,7 @@ export async function generateMetadata({
 // ─── Zones: shared rule (lib/football/standingZones.ts, #63) ─────────────────
 
 const FORM_COLORS: Record<string, { background: string; color: string }> = {
-  W: { background: "#05966922", color: "#059669" },
+  W: { background: "#05966922", color: "var(--accent)" },
   D: { background: "#f59e0b22", color: "#f59e0b" },
   L: { background: "#ef444422", color: "#ef4444" },
 };
@@ -104,7 +106,7 @@ function StandingsRow({
       data-zone={zone ?? ""}
       className="hover-row grid items-center grid-cols-[24px_minmax(0,1fr)_32px_40px_40px] sm:grid-cols-[32px_minmax(0,1fr)_40px_30px_30px_30px_36px_36px_40px_44px_80px] px-3 py-2.5 sm:px-4"
       style={{
-        borderBottom: isLast ? "none" : "1px solid #f3f4f6",
+        borderBottom: isLast ? "none" : "1px solid var(--card-border-subtle)",
         alignItems: "center",
         borderLeft: zoneColor ? `3px solid ${zoneColor}` : "3px solid transparent",
         background: isRel ? "rgba(239,68,68,0.04)" : undefined,
@@ -113,7 +115,7 @@ function StandingsRow({
     >
       <span
         style={{
-          color: zoneColor ?? "#6b7280",
+          color: zoneColor ?? "var(--text-secondary)",
           fontSize: 13,
           fontWeight: 700,
           textAlign: "center" as const,
@@ -134,7 +136,7 @@ function StandingsRow({
           const cls = "min-w-0 truncate text-[13px] font-semibold text-gray-900";
           // Clubs we have a page for link to it; others stay plain text (no dead link).
           return teamSlug
-            ? <a href={`/${isKo ? "ko" : "en"}/team/${canonicalTeamUrl(teamSlug)}`} className={`${cls} hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded`}>{label}</a>
+            ? <a href={`/${isKo ? "ko" : "en"}/team/${canonicalTeamUrl(teamSlug)}`} className={`${cls} -my-1.5 py-1.5 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded`}>{label}</a>
             : <span className={cls}>{label}</span>;
         })()}
       </div>
@@ -146,7 +148,7 @@ function StandingsRow({
             key={i}
             className={i === 0 ? "" : "hidden sm:block"}
             style={{
-              color: i === 1 ? "#111827" : "#6b7280",
+              color: i === 1 ? "var(--foreground)" : "var(--text-secondary)",
               fontSize: 13,
               fontWeight: i === 1 ? 600 : 400,
               textAlign: "center" as const,
@@ -163,7 +165,7 @@ function StandingsRow({
       </span>
 
       {/* Points */}
-      <span style={{ color: "#111827", fontSize: 14, fontWeight: 800, textAlign: "center" as const }}>
+      <span className="font-score tabular-nums" style={{ color: "var(--foreground)", fontSize: 18, lineHeight: 1, fontWeight: 700, textAlign: "center" as const }}>
         {entry.points}
       </span>
 
@@ -181,7 +183,7 @@ function StandingsRow({
               justifyContent: "center",
               fontSize: 10,
               fontWeight: 700,
-              ...(FORM_COLORS[f] ?? { background: "#f3f4f6", color: "#6b7280" }),
+              ...(FORM_COLORS[f] ?? { background: "var(--card-border-subtle)", color: "var(--text-secondary)" }),
             }}
           >
             {f}
@@ -230,6 +232,23 @@ export default async function LeagueStandingsPage({
     <main className="min-h-screen bg-gray-50">
       {/* KickVista standard: league header + tabs, then the content (no ad between the tabs and the content) */}
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 lg:px-8">
+        {/* League switcher: the header's "Standings" link opens EPL; every league's table is one tap away */}
+        <nav aria-label={isKo ? "리그별 순위" : "Standings by league"} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" style={{ scrollbarWidth: "none" }}>
+          <ul className="flex min-w-max gap-2">
+            {SUPPORTED_LEAGUES.map((l) => {
+              const active = l.slug === internalSlug;
+              return (
+                <li key={l.slug}>
+                  <a href={`/${loc}/league/${canonicalLeagueUrl(l.slug)}/standings`} aria-current={active ? "page" : undefined}
+                    className={`inline-flex h-9 items-center rounded-full px-3.5 text-[13px] font-semibold transition-colors ${focusRing} ${
+                      active ? "bg-emerald-600 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200 hover:text-gray-900 hover:ring-gray-300"}`}>
+                    {isKo ? l.nameKo : l.name}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
         <LeagueHeader slug={internalSlug} locale={loc} activeTab={3} />
         {/* Page title */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -248,15 +267,15 @@ export default async function LeagueStandingsPage({
             {rows.length === 0 ? (
               <div
                 className="flex flex-col items-center justify-center py-16 rounded-xl"
-                style={{ background: "#ffffff", border: "1px solid #e5e7eb" }}
+                style={{ background: "#ffffff", border: "1px solid var(--card-border)" }}
               >
-                <p style={{ color: "#6b7280", fontSize: 14 }}>{t.noData}</p>
+                <p style={{ color: "var(--text-secondary)", fontSize: 14 }}>{t.noData}</p>
               </div>
             ) : (
               <div
                 style={{
                   background: "#ffffff",
-                  border: "1px solid #e5e7eb",
+                  border: "1px solid var(--card-border)",
                   borderRadius: 12,
                   overflow: "hidden",
                 }}
@@ -265,7 +284,7 @@ export default async function LeagueStandingsPage({
                 <div
                   className="grid items-center grid-cols-[24px_minmax(0,1fr)_32px_40px_40px] sm:grid-cols-[32px_minmax(0,1fr)_40px_30px_30px_30px_36px_36px_40px_44px_80px] px-3 py-2.5 sm:px-4"
                   style={{
-                    borderBottom: "1px solid #e5e7eb",
+                    borderBottom: "1px solid var(--card-border)",
                     background: "#f9fafb",
                   }}
                 >
@@ -274,7 +293,7 @@ export default async function LeagueStandingsPage({
                       key={idx}
                       className={[3, 4, 5, 6, 7, 10].includes(idx) ? "hidden sm:block" : ""}
                       style={{
-                        color: "#6b7280",
+                        color: "var(--text-secondary)",
                         fontSize: 11,
                         fontWeight: 700,
                         textTransform: "uppercase" as const,

@@ -2,7 +2,7 @@
  * Football Data Adapters
  *
  * Bridges domain types (Fixture, Standings, StandingEntry) to the
- * view-model types consumed by UI components (MatchCard, StandingsPreview,
+ * view-model types consumed by UI components (MatchRow, standings,
  * LeagueCards).
  *
  * Components receive plain view-model objects so they stay decoupled from
@@ -20,7 +20,7 @@ const POSTPONED_SET  = new Set(["PST"]);
 const CANCELLED_SET  = new Set(["CANC", "ABD"]);
 
 // ---------------------------------------------------------------------------
-// Match view-model (mirrors MatchCard's Match interface)
+// Match view-model (rendered by components/match/MatchRow)
 // ---------------------------------------------------------------------------
 
 export interface MatchViewModel {
@@ -47,7 +47,7 @@ export interface MatchViewModel {
 }
 
 /**
- * Convert a domain Fixture to the MatchViewModel expected by MatchCard.
+ * Convert a domain Fixture to the MatchViewModel rendered by MatchRow.
  * Pass `locale` to get the localised league name.
  */
 export function fixtureToMatch(

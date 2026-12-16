@@ -54,7 +54,7 @@ export default function TeamHeader({
     <header className="card overflow-hidden">
       <div className="px-4 sm:px-6 pt-5 pb-0">
         <div className="flex items-center gap-4 mb-4">
-          <div className="bg-white rounded-full p-1.5 border border-gray-100 shadow-sm shrink-0">
+          <div className="bg-white rounded-full p-1.5 border border-gray-100 shrink-0">
             <TeamLogo logo={teamLogo} name={teamName} size={48} />
           </div>
 
@@ -66,7 +66,7 @@ export default function TeamHeader({
             <div className="flex items-center gap-2 flex-wrap text-sm mt-1">
               <a
                 href={`/${locale}/league/${canonicalLeagueUrl(leagueSlug)}`}
-                className="text-gray-500 hover:text-gray-700 no-underline transition-colors"
+                className="tap text-gray-500 hover:text-gray-700 no-underline transition-colors"
               >
                 {leagueFlag} {leagueName}
               </a>

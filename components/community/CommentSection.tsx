@@ -5,6 +5,7 @@ import LikeButton from "@/components/community/LikeButton";
 import ReportModal from "@/components/community/ReportModal";
 import { createComment, createReply, deleteComment } from "@/lib/community/actions";
 import type { CommentData, ReplyData, CommentRemoved, DeleteCommentError } from "@/lib/community/actions";
+import { timeAgo } from "@/lib/community/time-ago";
 
 interface CommentSectionProps {
   postId: string;
@@ -150,7 +151,7 @@ function ReplyItem({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 mb-1">
           <span className="text-xs font-semibold text-gray-900">{reply.author.nickname}</span>
-          <span className="text-[11px] text-gray-400">{reply.timeAgo}</span>
+          <span className="text-[11px] text-gray-400" suppressHydrationWarning>{timeAgo(reply.createdAt, locale === "ko")}</span>
         </div>
         <p className="text-sm text-gray-700 leading-snug mb-2">{reply.content}</p>
         <div className="flex items-center gap-3.5 flex-wrap">
@@ -282,7 +283,7 @@ function CommentItem({
             >
               {comment.author.rankTier}
             </span>
-            <span className="text-xs text-gray-400">{comment.timeAgo}</span>
+            <span className="text-xs text-gray-400" suppressHydrationWarning>{timeAgo(comment.createdAt, locale === "ko")}</span>
           </div>
 
           {/* Content */}

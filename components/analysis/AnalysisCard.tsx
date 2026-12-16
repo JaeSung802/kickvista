@@ -38,7 +38,7 @@ export interface AnalysisCardProps {
 }
 
 const TYPE_META = {
-  preview: { labelEn: "Preview", labelKo: "프리뷰", accent: "#059669", bg: "#ecfdf5", border: "#a7f3d0" },
+  preview: { labelEn: "Preview", labelKo: "프리뷰", accent: "var(--accent)", bg: "#ecfdf5", border: "#a7f3d0" },
   recap:   { labelEn: "Recap",   labelKo: "리캡",   accent: "#2563eb", bg: "#eff6ff", border: "#bfdbfe" },
 };
 

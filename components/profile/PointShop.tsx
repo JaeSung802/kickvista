@@ -106,7 +106,7 @@ function AvatarPreview({ color }: { color: string }) {
         width: 40,
         height: 40,
         borderRadius: "50%",
-        backgroundColor: "#059669",
+        backgroundColor: "var(--accent)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -369,7 +369,7 @@ export default function PointShop({ locale, profile }: PointShopProps) {
           className="rounded-lg px-4 py-3 text-sm font-semibold"
           style={{
             backgroundColor: message.ok ? "#ecfdf5" : "#fef2f2",
-            color: message.ok ? "#064E3B" : "#dc2626",
+            color: message.ok ? "#064E3B" : "var(--error)",
             border: `1px solid ${message.ok ? "#a7f3d0" : "#fecaca"}`,
           }}
         >

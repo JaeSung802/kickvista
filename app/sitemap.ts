@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
+import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "https://www.kickvista.com";
 const LOCALES  = ["ko", "en"] as const;
@@ -60,7 +61,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // ── Analysis + Community + Transfer Center — priority 0.8 ─────────────────
   for (const locale of LOCALES) {
-    entries.push({ url: `${BASE_URL}/${locale}/analysis`,  lastModified: now, changeFrequency: "daily",  priority: 0.8 });
+    if (AI_ANALYSIS_LISTED) entries.push({ url: `${BASE_URL}/${locale}/analysis`,  lastModified: now, changeFrequency: "daily",  priority: 0.8 });
     entries.push({ url: `${BASE_URL}/${locale}/community`, lastModified: now, changeFrequency: "hourly", priority: 0.8 });
     entries.push({ url: `${BASE_URL}/${locale}/transfers`, lastModified: now, changeFrequency: "daily",  priority: 0.8 });
   }

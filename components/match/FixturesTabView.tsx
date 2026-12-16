@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import MatchCard from "@/components/match/MatchCard";
-import type { Match } from "@/components/match/MatchCard";
+import { MatchRow } from "@/components/match/MatchRow";
+import type { MatchViewModel as Match } from "@/lib/football/adapters";
+import { StateBox } from "@/components/ui/kv";
 
 type TabKey = "all" | "live" | "upcoming" | "finished";
 type GroupMode = "date" | "round";
@@ -68,9 +69,9 @@ function formatDateHeader(dateKey: string, locale: "ko" | "en"): string {
   if (dateKey === "unknown") return locale === "ko" ? "날짜 미정" : "Date TBD";
   const d = new Date(dateKey + "T12:00:00");
   if (locale === "ko") {
-    return d.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+    return d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
   }
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long" });
 }
 
 /** Parse round string like "Regular Season - 15" to a short label. */
@@ -94,12 +95,16 @@ function hasRoundData(matches: Match[]): boolean {
 }
 
 export default function FixturesTabView({ matches, locale }: FixturesTabViewProps) {
-  const [activeTab, setActiveTab] = useState<TabKey>("all");
+  // Open on what is next: live matches when any are on, else upcoming; the whole season only on request.
+  const [activeTab, setActiveTab] = useState<TabKey>(() =>
+    matches.some((m) => m.status === "live") ? "live" : matches.some((m) => m.status === "upcoming") ? "upcoming" : "all");
   const showRoundToggle = hasRoundData(matches);
   const [groupMode, setGroupMode] = useState<GroupMode>("date");
 
   const liveCount = matches.filter((m) => m.status === "live").length;
-  const visible   = filterMatches(matches, activeTab);
+  const filtered  = filterMatches(matches, activeTab);
+  // Results read newest first; every other tab runs forward in time.
+  const visible   = activeTab === "finished" ? [...filtered].reverse() : filtered;
   const emptyMsg  = EMPTY_MESSAGES[locale][activeTab];
   const groups    = groupMode === "round" ? groupByRound(visible) : groupByDate(visible);
 
@@ -109,7 +114,7 @@ export default function FixturesTabView({ matches, locale }: FixturesTabViewProp
   return (
     <div>
       {/* Tab bar + group toggle */}
-      <div className="flex items-center justify-between gap-3 mb-6 flex-wrap">
+      <div className="flex max-w-3xl items-center justify-between gap-3 mb-6 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
           {TABS.map((tab) => {
             const isActive = tab.key === activeTab;
@@ -120,7 +125,7 @@ export default function FixturesTabView({ matches, locale }: FixturesTabViewProp
                 onClick={() => setActiveTab(tab.key)}
                 className={`flex items-center gap-1 sm:gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all ${
                   isActive
-                    ? "bg-emerald-600 text-white shadow-sm"
+                    ? "bg-emerald-600 text-white"
                     : "bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-700"
                 }`}
               >
@@ -145,7 +150,7 @@ export default function FixturesTabView({ matches, locale }: FixturesTabViewProp
               onClick={() => setGroupMode("date")}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                 groupMode === "date"
-                  ? "bg-white text-gray-900 shadow-sm"
+                  ? "bg-white text-gray-900 ring-1 ring-gray-200"
                   : "text-gray-500 hover:text-gray-700"
               }`}
             >
@@ -155,7 +160,7 @@ export default function FixturesTabView({ matches, locale }: FixturesTabViewProp
               onClick={() => setGroupMode("round")}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
                 groupMode === "round"
-                  ? "bg-white text-gray-900 shadow-sm"
+                  ? "bg-white text-gray-900 ring-1 ring-gray-200"
                   : "text-gray-500 hover:text-gray-700"
               }`}
             >
@@ -167,43 +172,24 @@ export default function FixturesTabView({ matches, locale }: FixturesTabViewProp
 
       {/* Match list grouped by date or round */}
       {visible.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 rounded-xl bg-gray-50 border border-gray-100">
-          <span style={{ fontSize: 40, marginBottom: 12 }}>⚽</span>
-          <p className="text-gray-400 text-sm">{emptyMsg}</p>
-        </div>
+        <StateBox kind="empty" title={emptyMsg} />
       ) : (
-        <div className="space-y-2">
+        <div className="flex max-w-3xl flex-col gap-4">
           {groups.map(({ key, matches: groupMatches }) => (
-            <div key={key}>
-              {/* Group header */}
-              <div className="flex items-center gap-2 mb-3 mt-6 first:mt-0 px-1">
-                {groupMode === "round" ? (
-                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">
-                    {formatRoundHeader(key, locale)}
-                  </span>
-                ) : (
-                  <>
-                    <span className="text-sm font-semibold text-gray-500">
-                      {formatDateHeader(key, locale)}
-                    </span>
-                    {isToday(key) && (
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
-                        {todayLabel}
-                      </span>
-                    )}
-                  </>
+            <section key={key} className="card overflow-hidden">
+              <h3 className="flex items-center gap-2 border-b border-gray-100 px-4 py-2.5 text-[13px] font-semibold text-gray-700">
+                {groupMode === "round" ? formatRoundHeader(key, locale) : formatDateHeader(key, locale)}
+                {groupMode === "date" && isToday(key) && (
+                  <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">{todayLabel}</span>
                 )}
-                <div className="flex-1 h-px bg-gray-100" />
-                <span className="text-xs text-gray-400">{groupMatches.length}</span>
-              </div>
-
-              {/* Cards for this group */}
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <span className="ml-auto text-xs font-normal text-gray-400">{groupMatches.length}</span>
+              </h3>
+              <div className="divide-y divide-gray-100">
                 {groupMatches.map((match) => (
-                  <MatchCard key={match.id} match={match} locale={locale} />
+                  <MatchRow key={match.id} match={match} locale={locale} />
                 ))}
               </div>
-            </div>
+            </section>
           ))}
         </div>
       )}

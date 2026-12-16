@@ -28,8 +28,8 @@ export async function generateMetadata({
       template: `%s | ${SITE_NAME}`,
     },
     description: isKo
-      ? "라이브 스코어, 순위표, AI 경기 분석 — 모든 주요 리그를 한 곳에서"
-      : "Live scores, standings & AI match analysis for Premier League, La Liga, Bundesliga, Serie A, and more.",
+      ? "라이브 스코어, 순위표, 이적 소식 — 모든 주요 리그를 한 곳에서"
+      : "Live scores, standings & transfers for Premier League, La Liga, Bundesliga, Serie A, and more.",
     icons: {
       icon: "/icon.svg",
       apple: "/apple-touch-icon.png",

@@ -26,7 +26,10 @@ import { canonicalTeamUrl } from "@/lib/football/slugs";
 import StandingsMiniClient from "./StandingsMiniClient";
 import HomeRetryButton from "./HomeRetryButton";
 import { SectionHeader } from "./SectionHeader";
+import FeaturedMatch, { pickFeaturedMatch } from "./FeaturedMatch";
 import HomeMatchList, { StatusBox, type DateOption, type DayGroup, type LeagueGroup } from "./HomeMatchList";
+import { timeAgo } from "@/lib/community/time-ago";
+import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 
 export { SectionHeader };
 
@@ -94,7 +97,7 @@ function PostRow({ post, locale }: { post: PostListItem; locale: Locale }) {
           <span>{post.authorBadge} {post.authorName}</span>
           <span className="flex items-center gap-1"><CommentIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "댓글 " : "comments "}</span>{post.commentCount}</span>
           <span className="flex items-center gap-1"><EyeIcon className="h-3 w-3" /><span className="sr-only">{isKo ? "조회 " : "views "}</span>{post.viewCount.toLocaleString()}</span>
-          <span className="ml-auto">{post.timeAgo}</span>
+          <span className="ml-auto">{timeAgo(post.createdAt, isKo)}</span>
         </div>
       </div>
     </a>
@@ -276,7 +279,7 @@ function StandingsMini({
       )}
 
       <div className="px-4 py-2.5 border-t border-gray-100">
-        <a href={`/${locale}/league/${activeKey}`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+        <a href={`/${locale}/league/${activeKey}`} className="tap text-xs font-semibold text-emerald-600 hover:text-emerald-700">
           {isKo ? "전체 순위 보기 →" : "Full table →"}
         </a>
       </div>
@@ -417,18 +420,11 @@ export default function HomePageContent({
     };
   });
 
+  const featured = pickFeaturedMatch(leagueGroups);
+  const featuredDay = featured?.date ? dates.find((d) => d.key === featured.date)?.chip : undefined;
+
   return (
     <>
-      {/* ── Top ad ── (data-home-top-ad: collapsed by globals.css when the unit is unfilled; not rendered at
-          all when ads are not configured, so no empty grey band is left) */}
-      {isAdConfigured(adBanner) && (
-        <div data-home-top-ad="" className="bg-gray-100">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
-            <AdBanner slot={adBanner} />
-          </div>
-        </div>
-      )}
-
       {/* ── Main 3-col portal layout ── */}
       <div className="bg-gray-100 min-h-screen">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-16">
@@ -441,6 +437,16 @@ export default function HomePageContent({
 
             {/* ── CENTER — main content ── */}
             <div className="min-w-0 flex flex-col gap-6">
+
+              {featured && <FeaturedMatch match={featured} locale={locale} dayLabel={featuredDay} />}
+
+              {/* Top ad — below the featured match so the first screen opens on football (data-home-top-ad:
+                  collapsed by globals.css when the unit is unfilled; not rendered when ads are not configured) */}
+              {isAdConfigured(adBanner) && (
+                <div data-home-top-ad="">
+                  <AdBanner slot={adBanner} />
+                </div>
+              )}
 
               {/* Today's Matches — grouped by league */}
               <section id="matches" data-football-source={footballSource}>
@@ -510,7 +516,7 @@ export default function HomePageContent({
                       <p className="text-sm text-gray-500">
                         {isKo ? "최근 30일 동안 올라온 인기 글이 없습니다." : "No hot posts in the last 30 days."}
                       </p>
-                      <a href={`/${locale}/community?sort=latest`} className="text-xs font-semibold text-emerald-600 hover:text-emerald-700">
+                      <a href={`/${locale}/community?sort=latest`} className="tap text-xs font-semibold text-emerald-600 hover:text-emerald-700">
                         {isKo ? "최신 글 보기 →" : "See latest posts →"}
                       </a>
                     </div>
@@ -522,10 +528,10 @@ export default function HomePageContent({
                     </div>
                   )}
                   <div className="px-4 py-3 border-t border-gray-100 flex items-center justify-between">
-                    <a href={`/${locale}/community`} className="text-xs font-medium text-gray-500 hover:text-gray-900">
+                    <a href={`/${locale}/community`} className="tap text-xs font-medium text-gray-500 hover:text-gray-900">
                       {isKo ? "전체 커뮤니티 보기" : "Browse all discussions"}
                     </a>
-                    <a href={`/${locale}/community/write`} className="text-xs font-medium text-gray-500 hover:text-gray-900">
+                    <a href={`/${locale}/community/write`} className="tap text-xs font-medium text-gray-500 hover:text-gray-900">
                       {isKo ? "글쓰기" : "New post"}
                     </a>
                   </div>
@@ -541,7 +547,8 @@ export default function HomePageContent({
               {/* League standings mini */}
               <StandingsMiniClient standingsData={standingsData} locale={locale} unavailable={standingsUnavailable} />
 
-              {/* AI Analysis CTA */}
+              {/* AI Analysis CTA (hidden until analyses are published) */}
+              {AI_ANALYSIS_LISTED && (
               <a
                 href={`/${locale}/analysis`}
                 className="card block overflow-hidden hover:bg-gray-50 transition-colors"
@@ -571,6 +578,7 @@ export default function HomePageContent({
                   </span>
                 </div>
               </a>
+              )}
 
               {/* Notice widget */}
               <NoticeWidget locale={locale} />

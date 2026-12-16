@@ -22,12 +22,12 @@ const CATEGORY_META: Record<
   PostCategory,
   { labelEn: string; labelKo: string; color: string; bg: string; border: string }
 > = {
-  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",   color: "#059669", bg: "#ecfdf5", border: "#a7f3d0" },
-  "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스",   color: "#d97706", bg: "#fffbeb", border: "#fde68a" },
+  "match-discussion": { labelEn: "Match Discussion", labelKo: "경기 토론",   color: "var(--accent)", bg: "#ecfdf5", border: "#a7f3d0" },
+  "transfer-news":    { labelEn: "Transfer News",    labelKo: "이적 뉴스",   color: "var(--warn)", bg: "#fffbeb", border: "#fde68a" },
   "tactics":          { labelEn: "Tactics",          labelKo: "전술 분석",   color: "#7c3aed", bg: "#f5f3ff", border: "#ddd6fe" },
-  "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트",  color: "#dc2626", bg: "#fef2f2", border: "#fecaca" },
+  "highlights":       { labelEn: "Highlights",       labelKo: "하이라이트",  color: "var(--error)", bg: "#fef2f2", border: "#fecaca" },
   "predictions":      { labelEn: "Predictions",      labelKo: "예측",        color: "#0891b2", bg: "#ecfeff", border: "#a5f3fc" },
-  "general":          { labelEn: "General",          labelKo: "일반",        color: "#6b7280", bg: "#f9fafb", border: "#e5e7eb" },
+  "general":          { labelEn: "General",          labelKo: "일반",        color: "var(--text-secondary)", bg: "#f9fafb", border: "var(--card-border)" },
   "notice":           { labelEn: "Notice",           labelKo: "공지사항",    color: "#b45309", bg: "#fefce8", border: "#fde68a" },
 };
 
@@ -324,8 +324,8 @@ export default function WritePostForm({ locale, userNickname, userBadge, teamSlu
                           className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all border"
                           style={{
                             backgroundColor: selected ? m.bg : "transparent",
-                            color: selected ? m.color : "#6b7280",
-                            borderColor: selected ? m.border : "#e5e7eb",
+                            color: selected ? m.color : "var(--text-secondary)",
+                            borderColor: selected ? m.border : "var(--card-border)",
                           }}
                         >
                           {locale === "ko" ? m.labelKo : m.labelEn}

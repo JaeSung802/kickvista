@@ -105,7 +105,7 @@ export default async function TeamStandingsPage({
                     className={`grid items-center grid-cols-[28px_minmax(0,1fr)_32px_32px_32px_32px_36px_36px] sm:grid-cols-[32px_minmax(0,1fr)_36px_32px_32px_32px_36px_36px_40px] px-3 sm:px-4 py-2.5 transition-colors ${isTeam ? "bg-emerald-50/60" : "hover:bg-gray-50"}`}
                     style={{ borderLeft: zoneColor ? `3px solid ${zoneColor}` : "3px solid transparent" }}
                   >
-                    <span className="text-xs font-bold text-center tabular-nums" style={{ color: zoneColor ?? "#9ca3af" }}>{e.rank}</span>
+                    <span className="text-xs font-bold text-center tabular-nums" style={{ color: zoneColor ?? "var(--text-dim)" }}>{e.rank}</span>
                     <div className="flex items-center gap-1.5 min-w-0">
                       <TeamLogo logo={e.team.logo} name={name} size={18} />
                       <span className={`text-xs truncate ${isTeam ? "font-bold text-gray-900" : "font-medium text-gray-700"}`}>{name}</span>
@@ -114,7 +114,7 @@ export default async function TeamStandingsPage({
                     <span className="text-[11px] text-gray-700 text-center tabular-nums font-medium">{e.won}</span>
                     <span className="text-[11px] text-gray-500 text-center tabular-nums">{e.drawn}</span>
                     <span className="text-[11px] text-gray-500 text-center tabular-nums">{e.lost}</span>
-                    <span className="text-[11px] text-center tabular-nums font-semibold" style={{ color: gd > 0 ? "#059669" : gd < 0 ? "#ef4444" : "#6b7280" }}>{gdStr}</span>
+                    <span className="text-[11px] text-center tabular-nums font-semibold" style={{ color: gd > 0 ? "var(--accent)" : gd < 0 ? "#ef4444" : "var(--text-secondary)" }}>{gdStr}</span>
                     <span className={`text-xs text-center tabular-nums ${isTeam ? "font-black" : "font-bold"} text-gray-900`}>{e.points}</span>
                     <div className="hidden sm:flex items-center justify-center gap-0.5">
                       {formChars.map((f, i) => {

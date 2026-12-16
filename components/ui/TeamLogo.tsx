@@ -44,6 +44,8 @@ export function TeamLogo({ logo, name, size = 24 }: TeamLogoProps) {
       alt={name}
       width={size}
       height={size}
+      // Fixed box: the global `img { height: auto }` would let tall crests (Spurs, Liverpool) grow past `size`.
+      style={{ width: size, height: size }}
       className="rounded-full object-contain shrink-0"
       onError={() => setFailed(true)}
       loading="lazy"

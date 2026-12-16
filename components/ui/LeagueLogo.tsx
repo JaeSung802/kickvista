@@ -65,7 +65,7 @@ export function LeagueLogo({
         {flag ? (
           <span style={{ fontSize: size * 0.5 }}>{flag}</span>
         ) : (
-          <span style={{ fontSize: size * 0.35, fontWeight: 700, color: "#6b7280" }}>
+          <span style={{ fontSize: size * 0.35, fontWeight: 700, color: "var(--text-secondary)" }}>
             {initials}
           </span>
         )}
@@ -91,6 +91,7 @@ export function LeagueLogo({
         alt={name}
         width={Math.round(size * 0.72)}
         height={Math.round(size * 0.72)}
+        style={{ width: Math.round(size * 0.72), height: Math.round(size * 0.72) }}
         className="object-contain"
         onLoad={() => setLoading(false)}
         onError={() => { setLoading(false); setFailed(true); }}

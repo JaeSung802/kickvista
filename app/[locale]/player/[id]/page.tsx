@@ -8,6 +8,8 @@ import { currentFootballSeason } from "@/lib/football/constants";
 import { isHomeFootballDataAvailable } from "@/lib/football/query";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
 import { canonicalTeamUrl } from "@/lib/football/slugs";
+import { nationalityFlag } from "@/lib/football/nationality-flags";
+import { PitchLines } from "@/components/ui/PitchLines";
 
 // Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 3600s. The empty
 // generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
@@ -168,285 +170,193 @@ export default async function PlayerDetailPage({
   const photo =
     player.photo ?? `https://media.api-sports.io/football/players/${player.id}.png`;
 
-  // Aggregate stats across all leagues this season
+  // Season totals across every competition; the rating is minutes-weighted over the competitions that report one.
   const totalApps = stats.reduce((s, e) => s + safe(e.games?.appearences), 0);
   const totalGoals = stats.reduce((s, e) => s + safe(e.goals?.total), 0);
   const totalAssists = stats.reduce((s, e) => s + safe(e.goals?.assists), 0);
   const totalMinutes = stats.reduce((s, e) => s + safe(e.games?.minutes), 0);
+  const rated = stats.filter((e) => e.games?.rating && safe(e.games?.minutes) > 0);
+  const ratedMinutes = rated.reduce((s, e) => s + safe(e.games?.minutes), 0);
+  const avgRating = ratedMinutes > 0
+    ? rated.reduce((s, e) => s + parseFloat(e.games!.rating!) * safe(e.games?.minutes), 0) / ratedMinutes
+    : null;
 
-  function StatCard({
-    label,
-    value,
-    accent,
-  }: {
-    label: string;
-    value: string | number;
-    accent?: boolean;
-  }) {
-    return (
-      <div className="card p-3 sm:p-4 text-center">
-        <div
-          className={`text-xl sm:text-2xl font-black tabular-nums ${accent ? "text-emerald-600" : "text-gray-900"}`}
-        >
-          {value}
-        </div>
-        <div className="text-[11px] sm:text-xs text-gray-500 mt-1 font-medium">{label}</div>
-      </div>
-    );
-  }
+  const seasonLabel = `${season}/${String(season + 1).slice(2)}`;
+  const height = player.height ? (player.height.includes("cm") ? player.height : `${player.height} cm`) : null;
+  const weight = player.weight ? (player.weight.includes("kg") ? player.weight : `${player.weight} kg`) : null;
+  const bio = [
+    { label: isKo ? "나이" : "Age", value: player.age ? (isKo ? `${player.age}세` : String(player.age)) : null },
+    { label: isKo ? "키" : "Height", value: height },
+    { label: isKo ? "몸무게" : "Weight", value: weight },
+    { label: isKo ? "생년월일" : "Born", value: player.birth?.date ?? null },
+  ].filter((b) => b.value);
 
-  function DetailRow({
-    label,
-    value,
-    sub,
-  }: {
-    label: string;
-    value: string | number;
-    sub?: string;
-  }) {
-    return (
-      <div className="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
-        <span className="text-sm text-gray-600">{label}</span>
-        <div className="text-right">
-          <span className="text-sm font-bold text-gray-900 tabular-nums">
-            {value}
-          </span>
-          {sub && (
-            <span className="text-xs text-gray-400 ml-1.5">{sub}</span>
-          )}
-        </div>
-      </div>
-    );
-  }
+  const totals = [
+    { label: isKo ? "출전" : "Apps", value: String(totalApps) },
+    { label: isKo ? "골" : "Goals", value: String(totalGoals) },
+    { label: isKo ? "도움" : "Assists", value: String(totalAssists) },
+    { label: isKo ? "출전 시간" : "Minutes", value: totalMinutes.toLocaleString() },
+    { label: isKo ? "평균 평점" : "Rating", value: avgRating !== null ? avgRating.toFixed(2) : "—" },
+  ];
+
+  const th = "px-3 py-2.5 text-right text-[11px] font-semibold text-gray-400 whitespace-nowrap";
+  const td = "px-3 py-3 text-right text-sm tabular-nums text-gray-700 whitespace-nowrap";
+  const compCell = (e: RawStatEntry) => (
+    <th scope="row" className="sticky left-0 z-[1] bg-white px-4 py-3 text-left font-normal">
+      <span className="flex items-center gap-2">
+        {e.league?.logo && <Image src={e.league.logo} alt="" width={18} height={18} className="h-[18px] w-[18px] object-contain" unoptimized />}
+        <span className="max-w-[9.5rem] truncate text-[13px] font-semibold text-gray-900 sm:max-w-none">{e.league?.name ?? (isKo ? "알 수 없음" : "Unknown")}</span>
+      </span>
+    </th>
+  );
+  const compHead = <th scope="col" className="sticky left-0 z-[1] bg-white px-4 py-2.5 text-left text-[11px] font-semibold text-gray-400">{isKo ? "대회" : "Competition"}</th>;
 
   return (
     <main className="min-h-screen bg-gray-50">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6">
-        {/* Profile card */}
-        <div className="card overflow-hidden">
-          <div className="h-1 bg-emerald-600" />
-          <div className="px-5 py-6 sm:px-6">
-            <div className="flex items-start gap-5">
-              {/* Photo */}
-              <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border-2 border-gray-100 bg-gray-50 shrink-0">
-                <Image
-                  src={photo}
-                  alt={player.name}
-                  width={112}
-                  height={112}
-                  className="w-full h-full object-cover"
-                  unoptimized
-                />
-              </div>
-
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <h1 className="text-xl sm:text-2xl font-black text-gray-900 leading-tight">
-                  {player.name}
-                </h1>
-                <div className="flex items-center gap-2 mt-2 flex-wrap">
-                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-0.5">
-                    {positionLabel(position, isKo)}
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6">
+        {/* Profile — the page's one bold surface, same scoreboard as the match header */}
+        <section className="scoreboard rounded-3xl px-5 py-6 sm:px-8 sm:py-8">
+          <PitchLines className="text-white/[0.06]" />
+          <div className="relative flex items-center gap-5 sm:gap-7">
+            <div className="h-24 w-24 shrink-0 overflow-hidden rounded-full bg-white ring-4 ring-white/10">
+              {/* Source photos are 150px: 96 CSS px is the largest size that stays sharp on retina screens */}
+              <Image src={photo} alt={player.name} width={96} height={96} className="h-full w-full object-cover" unoptimized />
+            </div>
+            <div className="min-w-0">
+              {teamLogo && (
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white p-0.5">
+                    <Image src={teamLogo} alt="" width={20} height={20} className="h-5 w-5 object-contain" unoptimized />
                   </span>
-                  <span className="text-xs text-gray-500">
-                    {player.nationality}
-                  </span>
+                  {teamEntry ? (
+                    <a href={`/${loc}/team/${canonicalTeamUrl(teamEntry.slug)}`} className="tap truncate text-sm font-semibold text-emerald-300 no-underline hover:text-emerald-200">
+                      {teamName}
+                    </a>
+                  ) : (
+                    <span className="truncate text-sm font-semibold text-white/80">{teamName}</span>
+                  )}
                 </div>
+              )}
+              <h1 className="text-2xl font-black leading-tight text-white break-keep wrap-break-word sm:text-4xl">{player.name}</h1>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+                <span className="rounded-full bg-white/10 px-2.5 py-1 font-semibold text-white/90">{positionLabel(position, isKo)}</span>
+                <span className="text-white/60"><span aria-hidden="true">{nationalityFlag(player.nationality)}</span> {player.nationality}</span>
+              </div>
+            </div>
+          </div>
+          {bio.length > 0 && (
+            <dl className="relative mt-6 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/10 pt-5 sm:grid-cols-4">
+              {bio.map((b) => (
+                <div key={b.label}>
+                  <dt className="text-[11px] text-white/50">{b.label}</dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-white tabular-nums">{b.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
 
-                {/* Team link */}
-                {teamLogo && (
-                  <div className="flex items-center gap-2 mt-3">
-                    <Image
-                      src={teamLogo}
-                      alt={teamName}
-                      width={20}
-                      height={20}
-                      className="rounded-full object-contain"
-                      unoptimized
-                    />
-                    {teamEntry ? (
-                      <a
-                        href={`/${loc}/team/${canonicalTeamUrl(teamEntry.slug)}`}
-                        className="text-sm font-semibold text-emerald-700 hover:text-emerald-800 no-underline"
-                      >
-                        {teamName}
-                      </a>
-                    ) : (
-                      <span className="text-sm font-medium text-gray-700">
-                        {teamName}
-                      </span>
-                    )}
+        {stats.length === 0 ? (
+          <div className="card py-16 text-center text-sm text-gray-400">
+            {isKo ? "이번 시즌 통계가 없습니다." : "No statistics available for this season."}
+          </div>
+        ) : (
+          <>
+            {/* Season totals */}
+            <section>
+              <h2 className="mb-3 flex items-baseline gap-2 text-base font-bold text-gray-900">
+                {isKo ? "시즌 기록" : "Season"}
+                <span className="text-xs font-medium text-gray-400">{seasonLabel} · {isKo ? "전체 대회" : "all competitions"}</span>
+              </h2>
+              <div className="card grid grid-cols-6 divide-gray-100 sm:grid-cols-5 sm:divide-x">
+                {totals.map((t, i) => (
+                  <div key={t.label} className={`px-3 py-4 text-center sm:col-span-1 ${i < 3 ? "col-span-2" : "col-span-3 border-t border-gray-100 sm:border-t-0"}`}>
+                    <div className="font-score text-3xl font-bold leading-none text-gray-900 tabular-nums">{t.value}</div>
+                    <div className="mt-1.5 text-[11px] font-medium text-gray-500">{t.label}</div>
                   </div>
-                )}
-
-                {/* Bio details */}
-                <div className="flex items-center gap-3 mt-3 text-xs text-gray-500 flex-wrap">
-                  {player.age && (
-                    <span>
-                      {isKo ? `${player.age}세` : `Age ${player.age}`}
-                    </span>
-                  )}
-                  {player.height && (
-                    <span>{player.height.includes("cm") ? player.height : `${player.height} cm`}</span>
-                  )}
-                  {player.weight && (
-                    <span>{player.weight.includes("kg") ? player.weight : `${player.weight} kg`}</span>
-                  )}
-                  {player.birth?.date && (
-                    <span>
-                      {isKo ? "생년월일" : "Born"}: {player.birth.date}
-                    </span>
-                  )}
-                </div>
+                ))}
               </div>
-            </div>
-          </div>
-        </div>
+            </section>
 
-        {/* Key stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <StatCard
-            label={isKo ? "출전" : "Apps"}
-            value={totalApps}
-          />
-          <StatCard
-            label={isKo ? "골" : "Goals"}
-            value={totalGoals}
-            accent={totalGoals > 0}
-          />
-          <StatCard
-            label={isKo ? "도움" : "Assists"}
-            value={totalAssists}
-            accent={totalAssists > 0}
-          />
-          <StatCard
-            label={isKo ? "출전시간" : "Minutes"}
-            value={totalMinutes.toLocaleString()}
-          />
-        </div>
-
-        {/* Per-league stats */}
-        {stats.map((entry, idx) => {
-          const lg = entry.league;
-          const g = entry.games;
-          const goals = entry.goals;
-          const ratingNum = g?.rating ? parseFloat(g.rating) : null;
-
-          return (
-            <div
-              key={idx}
-              className="card overflow-hidden"
-            >
-              {/* League header */}
-              <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-2">
-                {lg?.logo && (
-                  <Image
-                    src={lg.logo}
-                    alt={lg.name ?? ""}
-                    width={20}
-                    height={20}
-                    className="rounded object-contain"
-                    unoptimized
-                  />
-                )}
-                <h3 className="text-sm font-bold text-gray-800">
-                  {lg?.name ?? (isKo ? "알 수 없음" : "Unknown")}
-                </h3>
-                {lg?.season && (
-                  <span className="text-xs text-gray-400 ml-auto">
-                    {lg.season}/{((lg.season ?? 0) + 1).toString().slice(2)}
-                  </span>
-                )}
+            {/* Per competition — one row each, so competitions compare at a glance */}
+            <section>
+              <h2 className="mb-3 text-base font-bold text-gray-900">{isKo ? "대회별 기록" : "By competition"}</h2>
+              <div className="card overflow-x-auto">
+                <table className="w-full min-w-[520px] border-collapse">
+                  <thead className="border-b border-gray-100">
+                    <tr>
+                      {compHead}
+                      <th scope="col" className={th}>{isKo ? "출전" : "Apps"}</th>
+                      <th scope="col" className={th}>{isKo ? "선발" : "Starts"}</th>
+                      <th scope="col" className={th}>{isKo ? "분" : "Min"}</th>
+                      <th scope="col" className={th}>{isKo ? "골" : "G"}</th>
+                      <th scope="col" className={th}>{isKo ? "도움" : "A"}</th>
+                      <th scope="col" className={`${th} pr-4`}>{isKo ? "평점" : "Rating"}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {stats.map((e, idx) => {
+                      const r = e.games?.rating ? parseFloat(e.games.rating) : null;
+                      return (
+                        <tr key={idx}>
+                          {compCell(e)}
+                          <td className={`${td} font-semibold text-gray-900`}>{safe(e.games?.appearences)}</td>
+                          <td className={td}>{safe(e.games?.lineups)}</td>
+                          <td className={td}>{safe(e.games?.minutes).toLocaleString()}</td>
+                          <td className={`${td} font-semibold text-gray-900`}>{safe(e.goals?.total)}</td>
+                          <td className={`${td} font-semibold text-gray-900`}>{safe(e.goals?.assists)}</td>
+                          <td className={`${td} pr-4`}>
+                            {r !== null ? (
+                              <span className={`inline-block min-w-[2.75rem] rounded-md px-1.5 py-0.5 text-center text-xs font-bold ${r >= 7 ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700"}`}>{r.toFixed(2)}</span>
+                            ) : "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
+            </section>
 
-              <div className="px-4">
-                <DetailRow
-                  label={isKo ? "출전" : "Appearances"}
-                  value={safe(g?.appearences)}
-                  sub={
-                    g?.lineups
-                      ? isKo
-                        ? `선발 ${g.lineups}`
-                        : `${g.lineups} starts`
-                      : undefined
-                  }
-                />
-                <DetailRow
-                  label={isKo ? "출전 시간" : "Minutes"}
-                  value={safe(g?.minutes).toLocaleString()}
-                />
-                <DetailRow
-                  label={isKo ? "골" : "Goals"}
-                  value={safe(goals?.total)}
-                />
-                <DetailRow
-                  label={isKo ? "도움" : "Assists"}
-                  value={safe(goals?.assists)}
-                />
-                {ratingNum !== null && (
-                  <DetailRow
-                    label={isKo ? "평균 평점" : "Avg Rating"}
-                    value={ratingNum.toFixed(2)}
-                  />
-                )}
-                {entry.shots && (
-                  <DetailRow
-                    label={isKo ? "슈팅" : "Shots"}
-                    value={safe(entry.shots.total)}
-                    sub={
-                      isKo
-                        ? `유효 ${safe(entry.shots.on)}`
-                        : `${safe(entry.shots.on)} on target`
-                    }
-                  />
-                )}
-                {entry.passes && (
-                  <DetailRow
-                    label={isKo ? "패스" : "Passes"}
-                    value={safe(entry.passes.total)}
-                    sub={
-                      entry.passes.accuracy
-                        ? `${entry.passes.accuracy}%`
-                        : undefined
-                    }
-                  />
-                )}
-                {entry.dribbles && safe(entry.dribbles.attempts) > 0 && (
-                  <DetailRow
-                    label={isKo ? "드리블" : "Dribbles"}
-                    value={`${safe(entry.dribbles.success)}/${safe(entry.dribbles.attempts)}`}
-                  />
-                )}
-                {entry.tackles && (
-                  <DetailRow
-                    label={isKo ? "태클" : "Tackles"}
-                    value={safe(entry.tackles.total)}
-                    sub={
-                      isKo
-                        ? `차단 ${safe(entry.tackles.interceptions)}`
-                        : `${safe(entry.tackles.interceptions)} int.`
-                    }
-                  />
-                )}
-                {entry.cards && (safe(entry.cards.yellow) > 0 || safe(entry.cards.red) > 0) && (
-                  <DetailRow
-                    label={isKo ? "경고/퇴장" : "Cards"}
-                    value={`${safe(entry.cards.yellow)}Y / ${safe(entry.cards.red)}R`}
-                  />
-                )}
+            {/* Detail — attacking, passing and defending numbers per competition */}
+            <section>
+              <h2 className="mb-3 text-base font-bold text-gray-900">{isKo ? "세부 기록" : "Details"}</h2>
+              <div className="card overflow-x-auto">
+                <table className="w-full min-w-[600px] border-collapse">
+                  <thead className="border-b border-gray-100">
+                    <tr>
+                      {compHead}
+                      <th scope="col" className={th}>{isKo ? "슈팅(유효)" : "Shots (on)"}</th>
+                      <th scope="col" className={th}>{isKo ? "패스(정확도)" : "Passes (acc.)"}</th>
+                      <th scope="col" className={th}>{isKo ? "키패스" : "Key passes"}</th>
+                      <th scope="col" className={th}>{isKo ? "드리블" : "Dribbles"}</th>
+                      <th scope="col" className={th}>{isKo ? "태클" : "Tackles"}</th>
+                      <th scope="col" className={th}>{isKo ? "가로채기" : "Int."}</th>
+                      <th scope="col" className={`${th} pr-4`}>{isKo ? "경고/퇴장" : "Cards"}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {stats.map((e, idx) => (
+                      <tr key={idx}>
+                        {compCell(e)}
+                        <td className={td}>{safe(e.shots?.total)} <span className="text-xs text-gray-400">({safe(e.shots?.on)})</span></td>
+                        <td className={td}>{safe(e.passes?.total).toLocaleString()} {e.passes?.accuracy ? <span className="text-xs text-gray-400">({e.passes.accuracy}%)</span> : null}</td>
+                        <td className={td}>{safe(e.passes?.key)}</td>
+                        <td className={td}>{safe(e.dribbles?.success)}/{safe(e.dribbles?.attempts)}</td>
+                        <td className={td}>{safe(e.tackles?.total)}</td>
+                        <td className={td}>{safe(e.tackles?.interceptions)}</td>
+                        <td className={`${td} pr-4`}>
+                          <span className="text-amber-600">{safe(e.cards?.yellow)}</span>
+                          <span className="text-gray-300"> / </span>
+                          <span className="text-red-600">{safe(e.cards?.red) + safe(e.cards?.yellowred)}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          );
-        })}
-
-        {stats.length === 0 && (
-          <div className="card py-16 text-center">
-            <p className="text-sm text-gray-400">
-              {isKo
-                ? "이번 시즌 통계가 없습니다."
-                : "No statistics available for this season."}
-            </p>
-          </div>
+            </section>
+          </>
         )}
       </div>
     </main>

@@ -31,7 +31,7 @@ export default async function TermsPage({
   if (!isValidLocale(locale)) notFound();
   const isKo = locale === "ko";
 
-  const LAST_UPDATED = "2026-03-01";
+  const LAST_UPDATED = "2026-12-16";
 
   return (
     <main className="bg-gray-50 min-h-screen">
@@ -73,10 +73,10 @@ export default async function TermsPage({
               : "For any questions about these terms, please contact us at:"}
           </p>
           <a
-            href="mailto:legal@kickvista.io"
+            href="mailto:hanjs802@gmail.com"
             className="text-sm font-bold text-emerald-700 hover:text-emerald-900 transition-colors mt-1 inline-block"
           >
-            legal@kickvista.io
+            hanjs802@gmail.com
           </a>
         </div>
       </div>
@@ -92,7 +92,7 @@ function EnContent({ locale }: { locale: string }) {
       <section>
         <h2 className="text-lg font-bold text-gray-900 mb-3">1. Acceptance of Terms</h2>
         <p>
-          By accessing or using KickVista (&ldquo;the Service&rdquo;) at kickvista.io, you agree to
+          By accessing or using KickVista (&ldquo;the Service&rdquo;) at kickvista.com, you agree to
           be bound by these Terms of Service (&ldquo;Terms&rdquo;) and our{" "}
           <a href={`/${locale}/privacy`} className="text-emerald-600 hover:underline">Privacy Policy</a>.
           If you do not agree, you may not access or use the Service. These Terms apply to all
@@ -128,8 +128,8 @@ function EnContent({ locale }: { locale: string }) {
           <li>You may not use another user&apos;s account without permission.</li>
           <li>
             You must notify us immediately at{" "}
-            <a href="mailto:support@kickvista.io" className="text-emerald-600 hover:underline">
-              support@kickvista.io
+            <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">
+              hanjs802@gmail.com
             </a>{" "}
             of any unauthorised use of your account.
           </li>
@@ -249,7 +249,7 @@ function KoContent({ locale }: { locale: string }) {
         <h2 className="text-lg font-bold text-gray-900 mb-3">제1조 (목적 및 동의)</h2>
         <p>
           본 이용약관(&ldquo;약관&rdquo;)은 킥비스타(KickVista, 이하 &ldquo;회사&rdquo;)가 운영하는
-          kickvista.io 웹사이트(이하 &ldquo;서비스&rdquo;) 이용에 관한 조건 및 절차를 규정합니다.
+          kickvista.com 웹사이트(이하 &ldquo;서비스&rdquo;) 이용에 관한 조건 및 절차를 규정합니다.
           서비스 접속 또는 이용 시{" "}
           <a href={`/${locale}/privacy`} className="text-emerald-600 hover:underline">개인정보처리방침</a>을
           포함한 본 약관에 동의하는 것으로 간주됩니다.
@@ -282,8 +282,8 @@ function KoContent({ locale }: { locale: string }) {
           <li>타인의 계정을 무단 사용해서는 안 됩니다.</li>
           <li>
             계정 무단 사용을 인지한 경우 즉시{" "}
-            <a href="mailto:support@kickvista.io" className="text-emerald-600 hover:underline">
-              support@kickvista.io
+            <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">
+              hanjs802@gmail.com
             </a>
             로 신고해 주세요.
           </li>

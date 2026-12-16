@@ -33,6 +33,7 @@ export async function GET() {
       avatarUrl: profile.avatar_url ?? undefined,
       avatarBorderColor: profile.avatar_border_color ?? undefined,
       titleBadge: profile.title_badge ?? undefined,
+      isAdmin: profile.role === "admin",
     };
   } else {
     // Still signed in: show the account menu (sign-out works) without points.

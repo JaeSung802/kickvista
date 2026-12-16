@@ -148,13 +148,13 @@ export default async function AdminDashboardPage({
     {
       label: isKo ? "전체 사용자" : "Total Users",
       value: stats.totalUsers,
-      color: "#6b7280",
+      color: "var(--text-secondary)",
       icon: "👥",
     },
     {
       label: isKo ? "이메일 인증 완료" : "Verified",
       value: stats.verifiedUsers,
-      color: "#059669",
+      color: "var(--accent)",
       icon: "✅",
     },
     {

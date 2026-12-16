@@ -1,5 +1,8 @@
 "use client";
 
+import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
+import { BrandMark } from "@/components/ui/BrandMark";
+
 interface FooterProps {
   locale: "ko" | "en";
 }
@@ -12,7 +15,7 @@ interface FooterLink {
 const buildContent = (locale: string) => ({
   en: {
     tagline:
-      "Your daily football dashboard. Live scores, AI-powered analysis, and fan discussion for every major league.",
+      "Your daily football dashboard. Live scores, transfers, and fan discussion for every major league.",
     sections: {
       Leagues: [
         { label: "Premier League",     href: `/${locale}/league/epl` },
@@ -24,16 +27,16 @@ const buildContent = (locale: string) => ({
       ] as FooterLink[],
       Features: [
         { label: "Live Scores",        href: `/${locale}/#matches` },
-        { label: "AI Match Analysis",  href: `/${locale}/analysis` },
+        ...(AI_ANALYSIS_LISTED ? [{ label: "AI Match Analysis",  href: `/${locale}/analysis` }] : []),
         { label: "Standings",          href: `/${locale}/league/epl/standings` },
         { label: "Community",          href: `/${locale}/community` },
         { label: "Attendance",         href: `/${locale}/attendance` },
       ] as FooterLink[],
       Company: [
-        { label: "Contact",            href: "mailto:support@kickvista.io" },
+        { label: "Contact",            href: "mailto:hanjs802@gmail.com" },
         { label: "Privacy Policy",     href: `/${locale}/privacy` },
         { label: "Terms of Service",   href: `/${locale}/terms` },
-        { label: "Advertise",          href: "mailto:ads@kickvista.io" },
+        { label: "Advertise",          href: "mailto:hanjs802@gmail.com" },
       ] as FooterLink[],
     },
     copyright:
@@ -46,7 +49,7 @@ const buildContent = (locale: string) => ({
   },
   ko: {
     tagline:
-      "매일 완성되는 축구 허브. 라이브 스코어, AI 분석, 주요 리그 팬 커뮤니티를 한 곳에서.",
+      "매일 완성되는 축구 허브. 라이브 스코어, 이적 소식, 주요 리그 팬 커뮤니티를 한 곳에서.",
     sections: {
       리그: [
         { label: "프리미어리그",         href: `/${locale}/league/epl` },
@@ -58,16 +61,16 @@ const buildContent = (locale: string) => ({
       ] as FooterLink[],
       기능: [
         { label: "라이브 스코어",         href: `/${locale}/#matches` },
-        { label: "AI 경기 분석",          href: `/${locale}/analysis` },
+        ...(AI_ANALYSIS_LISTED ? [{ label: "AI 경기 분석",          href: `/${locale}/analysis` }] : []),
         { label: "순위표",               href: `/${locale}/league/epl/standings` },
         { label: "커뮤니티",             href: `/${locale}/community` },
         { label: "출석 체크",             href: `/${locale}/attendance` },
       ] as FooterLink[],
       회사: [
-        { label: "문의하기",             href: "mailto:support@kickvista.io" },
+        { label: "문의하기",             href: "mailto:hanjs802@gmail.com" },
         { label: "개인정보처리방침",       href: `/${locale}/privacy` },
         { label: "이용약관",             href: `/${locale}/terms` },
-        { label: "광고 문의",             href: "mailto:ads@kickvista.io" },
+        { label: "광고 문의",             href: "mailto:hanjs802@gmail.com" },
       ] as FooterLink[],
     },
     copyright:
@@ -93,27 +96,7 @@ export default function Footer({ locale }: FooterProps) {
           <div className="col-span-2 md:col-span-1">
             <a href={`/${locale}`} className="flex items-center gap-2 mb-4 no-underline">
               {/* Data Prism symbol — muted monochrome for footer */}
-              <svg width="24" height="24" viewBox="0 0 32 32" fill="none" aria-hidden>
-                <defs>
-                  <linearGradient id="ft-sym" x1="0" y1="1" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#022C22" stopOpacity="0.7"/>
-                    <stop offset="100%" stopColor="#10B981" stopOpacity="0.7"/>
-                  </linearGradient>
-                </defs>
-                <circle cx="16" cy="16" r="15.5" fill="url(#ft-sym)"/>
-                <polygon points="16,9 22.66,13.84 20.11,21.66 11.89,21.66 9.34,13.84"
-                         fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth="1.2"/>
-                <line x1="16"    y1="9"     x2="16"   y2="1.5"  stroke="rgba(255,255,255,0.25)" strokeWidth="0.8"/>
-                <line x1="22.66" y1="13.84" x2="30"   y2="11.5" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8"/>
-                <line x1="20.11" y1="21.66" x2="24.5" y2="28"   stroke="rgba(255,255,255,0.25)" strokeWidth="0.8"/>
-                <line x1="11.89" y1="21.66" x2="7.5"  y2="28"   stroke="rgba(255,255,255,0.25)" strokeWidth="0.8"/>
-                <line x1="9.34"  y1="13.84" x2="2"    y2="11.5" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8"/>
-                <circle cx="16"    cy="9"     r="1.3" fill="#F59E0B" opacity="0.7"/>
-                <circle cx="22.66" cy="13.84" r="1.3" fill="#F59E0B" opacity="0.7"/>
-                <circle cx="20.11" cy="21.66" r="1.3" fill="#F59E0B" opacity="0.7"/>
-                <circle cx="11.89" cy="21.66" r="1.3" fill="#F59E0B" opacity="0.7"/>
-                <circle cx="9.34"  cy="13.84" r="1.3" fill="#F59E0B" opacity="0.7"/>
-              </svg>
+              <BrandMark size={24} />
               <span className="text-lg font-black" style={{ letterSpacing: "-0.025em" }}>
                 <span style={{ color: "#022C22" }}>Kick</span><span style={{ color: "#10B981" }}>Vista</span>
               </span>

@@ -99,9 +99,9 @@ export default async function LeagueFixturesPage({
             >
               <span
                 className="w-2 h-2 rounded-full inline-block"
-                style={{ background: "#059669" }}
+                style={{ background: "var(--accent)" }}
               />
-              <span style={{ color: "#059669", fontSize: 13, fontWeight: 700 }}>
+              <span style={{ color: "var(--accent)", fontSize: 13, fontWeight: 700 }}>
                 {liveCount} {t.liveNow}
               </span>
             </div>

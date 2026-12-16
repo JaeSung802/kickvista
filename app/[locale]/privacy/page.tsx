@@ -31,7 +31,7 @@ export default async function PrivacyPage({
   if (!isValidLocale(locale)) notFound();
   const isKo = locale === "ko";
 
-  const LAST_UPDATED = "2026-03-01";
+  const LAST_UPDATED = "2026-12-16";
 
   return (
     <main className="bg-gray-50 min-h-screen">
@@ -73,10 +73,10 @@ export default async function PrivacyPage({
               : "For any questions about our privacy practices, please contact us at:"}
           </p>
           <a
-            href="mailto:privacy@kickvista.io"
+            href="mailto:hanjs802@gmail.com"
             className="text-sm font-bold text-emerald-700 hover:text-emerald-900 transition-colors mt-1 inline-block"
           >
-            privacy@kickvista.io
+            hanjs802@gmail.com
           </a>
         </div>
       </div>
@@ -93,7 +93,7 @@ function EnContent() {
         <h2 className="text-lg font-bold text-gray-900 mb-3">1. Introduction</h2>
         <p>
           KickVista (&ldquo;we&rdquo;, &ldquo;our&rdquo;, or &ldquo;us&rdquo;) operates the website
-          kickvista.io (the &ldquo;Service&rdquo;). This Privacy Policy explains how we collect, use,
+          kickvista.com (the &ldquo;Service&rdquo;). This Privacy Policy explains how we collect, use,
           disclose, and safeguard your information when you visit our website. Please read this policy
           carefully. If you disagree with any part of it, please discontinue use of the Service.
         </p>
@@ -194,7 +194,7 @@ function EnContent() {
         <p>
           We retain your personal data for as long as your account is active or as needed to provide
           the Service. You may request deletion of your account and associated data at any time by
-          contacting <a href="mailto:privacy@kickvista.io" className="text-emerald-600 hover:underline">privacy@kickvista.io</a>.
+          contacting <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">hanjs802@gmail.com</a>.
           Aggregated, anonymised data may be retained indefinitely for analytical purposes.
         </p>
       </section>
@@ -256,7 +256,7 @@ function KoContent() {
       <section>
         <h2 className="text-lg font-bold text-gray-900 mb-3">1. 개요</h2>
         <p>
-          킥비스타(KickVista, 이하 &lsquo;회사&rsquo;)는 kickvista.io 웹사이트(이하 &lsquo;서비스&rsquo;)를 운영합니다.
+          킥비스타(KickVista, 이하 &lsquo;회사&rsquo;)는 kickvista.com 웹사이트(이하 &lsquo;서비스&rsquo;)를 운영합니다.
           본 개인정보처리방침은 서비스 이용 시 회사가 수집·이용·보호하는 개인정보에 대해 설명합니다.
           본 방침에 동의하지 않는 경우 서비스 이용을 중단하여 주시기 바랍니다.
         </p>
@@ -352,7 +352,7 @@ function KoContent() {
         <p>
           회원 탈퇴 시 또는 이용자의 삭제 요청 시 개인정보를 파기합니다.
           계정 및 관련 데이터 삭제를 원하시면{" "}
-          <a href="mailto:privacy@kickvista.io" className="text-emerald-600 hover:underline">privacy@kickvista.io</a>로
+          <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">hanjs802@gmail.com</a>로
           문의해 주세요. 집계·익명화된 데이터는 분석 목적으로 보존될 수 있습니다.
         </p>
       </section>
@@ -368,7 +368,7 @@ function KoContent() {
           <li><strong>이동권</strong> — 구조화된 형태로 개인정보 이전 요청</li>
         </ul>
         <p className="mt-3">
-          위 권리 행사는 <a href="mailto:privacy@kickvista.io" className="text-emerald-600 hover:underline">privacy@kickvista.io</a>로
+          위 권리 행사는 <a href="mailto:hanjs802@gmail.com" className="text-emerald-600 hover:underline">hanjs802@gmail.com</a>로
           서면 요청 바랍니다. 개인정보 침해 관련 신고·상담은{" "}
           <a href="https://www.privacy.go.kr" target="_blank" rel="noopener noreferrer" className="text-emerald-600 hover:underline">개인정보보호위원회</a>
           {" "}또는{" "}

@@ -8,9 +8,9 @@ import { fixturesToMatches } from "@/lib/football/adapters";
 import { queryStandings, isHomeFootballDataAvailable } from "@/lib/football/query";
 import { standingsToRows } from "@/lib/football/adapters";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
-import { TEAM_URL_REDIRECTS, resolveTeamUrlSlug, canonicalLeagueUrl, canonicalTeamUrl } from "@/lib/football/slugs";
-import { TeamLogo } from "@/components/ui/TeamLogo";
+import { TEAM_URL_REDIRECTS, resolveTeamUrlSlug, canonicalTeamUrl } from "@/lib/football/slugs";
 import TeamHeader from "@/components/teams/TeamHeader";
+import { MatchRow, TeamMatchLead } from "@/components/match/MatchRow";
 
 // Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 300s. The empty
 // generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
@@ -28,12 +28,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const name = loc === "ko" ? entry.nameKo : entry.nameEn;
   return buildMetadata({ locale: loc, title: `${name} ${loc === "ko" ? "경기" : "Matches"}`, path: `/team/${canonicalTeamUrl(resolveTeamUrlSlug(slug))}/matches` });
 }
-
-const FORM_BG: Record<string, string> = {
-  W: "bg-emerald-50 text-emerald-700",
-  D: "bg-amber-100 text-amber-700",
-  L: "bg-red-100 text-red-600",
-};
 
 export default async function TeamMatchesPage({
   params,
@@ -89,40 +83,10 @@ export default async function TeamMatchesPage({
               {isKo ? "최근 결과가 없습니다." : "No recent results."}
             </div>
           ) : (
-            <div className="card overflow-hidden divide-y divide-gray-100">
-              {recentMatches.map((m) => {
-                const isHome = m.homeTeam === teamName;
-                const scored = isHome ? m.homeScore : m.awayScore;
-                const conceded = isHome ? m.awayScore : m.homeScore;
-                const won = (scored ?? 0) > (conceded ?? 0);
-                const lost = (scored ?? 0) < (conceded ?? 0);
-                const result = won ? "W" : lost ? "L" : "D";
-                return (
-                  <a key={m.id} href={`/${loc}/match/${m.id}`} className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3 no-underline hover:bg-gray-50 transition-colors">
-                    <div className="flex flex-col items-center gap-1 shrink-0 mr-3">
-                      <span className={`inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-black ${FORM_BG[result] ?? "bg-gray-100 text-gray-500"}`}>{result}</span>
-                      {m.date && (
-                        <span className="text-[10px] text-gray-400 tabular-nums">
-                          {new Date(m.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "numeric", day: "numeric" })}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 flex-1 min-w-0">
-                      <TeamLogo logo={m.homeLogo} name={m.homeTeam} size={20} />
-                      <span className={`truncate text-sm ${m.homeTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.homeTeam}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0 mx-3 bg-gray-100 rounded-lg px-3 py-1">
-                      <span className="text-sm font-black text-gray-900 tabular-nums">{m.homeScore}</span>
-                      <span className="text-gray-400 text-xs">-</span>
-                      <span className="text-sm font-black text-gray-900 tabular-nums">{m.awayScore}</span>
-                    </div>
-                    <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
-                      <span className={`truncate text-right text-sm ${m.awayTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.awayTeam}</span>
-                      <TeamLogo logo={m.awayLogo} name={m.awayTeam} size={20} />
-                    </div>
-                  </a>
-                );
-              })}
+            <div className="card max-w-3xl divide-y divide-gray-100 overflow-hidden">
+              {recentMatches.map((m) => (
+                <MatchRow key={m.id} match={m} locale={loc} focusTeam={teamName} lead={<TeamMatchLead match={m} teamName={teamName} isKo={isKo} />} />
+              ))}
             </div>
           )}
         </section>
@@ -135,26 +99,9 @@ export default async function TeamMatchesPage({
               {isKo ? "예정된 경기가 없습니다." : "No upcoming fixtures."}
             </div>
           ) : (
-            <div className="card overflow-hidden divide-y divide-gray-100">
+            <div className="card max-w-3xl divide-y divide-gray-100 overflow-hidden">
               {upcomingMatches.map((m) => (
-                <div key={m.id} className="flex items-center justify-between px-3 sm:px-5 py-2.5 sm:py-3">
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <TeamLogo logo={m.homeLogo} name={m.homeTeam} size={20} />
-                    <span className={`truncate text-sm ${m.homeTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.homeTeam}</span>
-                  </div>
-                  <div className="flex flex-col items-center gap-0.5 shrink-0 mx-3">
-                    {m.time && <span className="text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1">{m.time}</span>}
-                    {m.date && (
-                      <span className="text-[10px] text-gray-400 tabular-nums">
-                        {new Date(m.date + "T12:00:00").toLocaleDateString(isKo ? "ko-KR" : "en-GB", { month: "short", day: "numeric" })}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
-                    <span className={`truncate text-right text-sm ${m.awayTeam === teamName ? "font-bold text-gray-900" : "font-medium text-gray-500"}`}>{m.awayTeam}</span>
-                    <TeamLogo logo={m.awayLogo} name={m.awayTeam} size={20} />
-                  </div>
-                </div>
+                <MatchRow key={m.id} match={m} locale={loc} focusTeam={teamName} lead={<TeamMatchLead match={m} teamName={teamName} isKo={isKo} />} />
               ))}
             </div>
           )}

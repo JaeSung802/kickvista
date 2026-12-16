@@ -49,13 +49,13 @@ export default async function WritePostPage({
   const badge    = "🥉"; // default badge; real rank system can enrich later
   const adminUser = checkIsAdmin(role);
 
-  const backHref = teamSlug ? `/${loc}/team/${teamSlug}/community` : `/${loc}/community`;
+  const backHref = `/${loc}/community`; // team boards are retired (no club filter); writing always returns to the community
   return (
     <main className="min-h-screen bg-gray-50 pb-16">
       <PageContainer>
         <PageHeader
           title={isKo ? "글쓰기" : "Write a post"}
-          back={{ href: backHref, label: teamSlug ? (isKo ? "팀 커뮤니티로" : "Back to the team board") : (isKo ? "커뮤니티로" : "Back to the community") }}
+          back={{ href: backHref, label: isKo ? "커뮤니티로" : "Back to the community" }}
         />
         {!user ? (
           <div className="mx-auto max-w-md">
@@ -74,7 +74,7 @@ export default async function WritePostPage({
             userBadge={badge}
             teamSlug={teamSlug}
             leagueSlug={leagueSlug}
-            backHref={teamSlug ? `/${loc}/team/${teamSlug}/community` : undefined}
+            backHref={undefined}
             isAdmin={adminUser}
             initialCategory={initialCategory}
           />

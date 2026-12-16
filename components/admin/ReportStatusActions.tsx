@@ -19,8 +19,8 @@ const ACTIONS: {
   border: string;
 }[] = [
   { status: "reviewed",  ko: "검토됨", en: "Reviewed", background: "rgba(59,130,246,0.1)",   color: "#3b82f6", border: "1px solid rgba(59,130,246,0.25)" },
-  { status: "actioned",  ko: "조치됨", en: "Actioned", background: "rgba(34,197,94,0.1)",    color: "#059669", border: "1px solid rgba(34,197,94,0.25)" },
-  { status: "dismissed", ko: "기각",   en: "Dismiss",  background: "rgba(139,148,158,0.08)", color: "#6b7280", border: "1px solid rgba(139,148,158,0.2)" },
+  { status: "actioned",  ko: "조치됨", en: "Actioned", background: "rgba(34,197,94,0.1)",    color: "var(--accent)", border: "1px solid rgba(34,197,94,0.25)" },
+  { status: "dismissed", ko: "기각",   en: "Dismiss",  background: "rgba(139,148,158,0.08)", color: "var(--text-secondary)", border: "1px solid rgba(139,148,158,0.2)" },
   { status: "open",      ko: "재개",   en: "Reopen",   background: "rgba(239,68,68,0.08)",   color: "#ef4444", border: "1px solid rgba(239,68,68,0.2)" },
 ];
 

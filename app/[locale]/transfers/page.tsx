@@ -8,6 +8,7 @@ import { DEFAULTS, PERIODS, Q_MAX, SORTS, TYPE_FILTERS, readParams, seasonLabel,
 import { TRANSFER_LEAGUES, checkTeam, loadScopeLists, slugLeague, teamParam, transfersDataAvailable, type ScopeLists } from "@/lib/football/transfers-query";
 import TransferResults, { ResultsSkeleton, scopeLabel, scopeLabelPending, teamName } from "@/components/transfers/TransferResults";
 import TransferFilters from "@/components/transfers/TransferFilters";
+import { PitchLines } from "@/components/ui/PitchLines";
 
 // Transfer Center: recorded transfers from API-Football for the teams taking part in the current season of
 // five leagues (team lists from the provider's /teams). Indexed; filtered URLs canonicalize to /transfers.
@@ -70,10 +71,13 @@ const L = {
   },
 };
 
-function Chip({ href, active, children, data }: { href: string; active: boolean; children: React.ReactNode; data?: string }) {
+function Chip({ href, active, children, data, dark }: { href: string; active: boolean; children: React.ReactNode; data?: string; dark?: boolean }) {
+  const tone = dark
+    ? (active ? "bg-white text-emerald-900" : "bg-white/10 text-white/80 hover:bg-white/15 hover:text-white")
+    : (active ? "bg-emerald-600 text-white" : "bg-white text-gray-600 ring-1 ring-gray-200 hover:text-gray-900 hover:ring-gray-300");
   return (
     <a href={href} aria-current={active ? "page" : undefined} data-transfers-chip={data}
-      className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${active ? "border-emerald-600 bg-emerald-600 text-white" : "border-gray-200 bg-white text-gray-600 hover:border-emerald-300 hover:text-emerald-700"}`}>
+      className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-semibold no-underline transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${tone}`}>
       {children}
     </a>
   );
@@ -82,7 +86,7 @@ function Chip({ href, active, children, data }: { href: string; active: boolean;
 // ─── parts that read the team lists (each inside its own Suspense boundary) ───────
 
 type ListsProps = { loc: Locale; p: TransferParams; lists: Promise<ScopeLists>; available: boolean };
-const SELECT_CLASS = "w-full rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-sm font-normal text-gray-800 focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200";
+const SELECT_CLASS = "w-full rounded-xl border border-gray-200 bg-white px-2.5 py-2 text-sm font-normal text-gray-800 focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200";
 const leagueNameOf = (l: (typeof TRANSFER_LEAGUES)[number], isKo: boolean) => (isKo ? LEAGUE_BY_SLUG[l].nameKo : LEAGUE_BY_SLUG[l].name);
 const selectedOf = async ({ p, lists, available }: ListsProps) => (available ? checkTeam(await lists, p.team).selected : null);
 /** Phones: one line with what the collapsed panel currently holds. */
@@ -163,26 +167,23 @@ export default async function TransfersPage({ params, searchParams }: {
 
   return (
     <main className="bg-gray-50 min-h-screen">
-      <div className="bg-white border-b border-gray-200 py-5 sm:py-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2.5 mb-1.5">
-            <h1 className="text-2xl font-black text-gray-900">{tx.title}</h1>
-          </div>
+      {/* Hero: the page's one bold surface — title and the league switch on the scoreboard */}
+      <section className="scoreboard">
+        <PitchLines className="text-white/[0.06]" />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-5 sm:pt-10 sm:pb-7">
+          <h1 className="text-[28px] font-black leading-tight text-white sm:text-4xl">{tx.title}</h1>
           {/* Phones skip the subtitle: the source note above the list says the same, and the list stays on the first screen */}
-          <p className="hidden text-sm text-gray-500 ml-3.5 sm:block">{tx.subtitle}</p>
+          <p className="mt-1.5 hidden max-w-xl text-sm text-white/65 sm:block">{tx.subtitle}</p>
+          <nav aria-label={tx.leagues} className="-mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:mt-6 sm:px-0" style={{ scrollbarWidth: "none" }} data-transfers-leagues="">
+            <Chip dark href={transfersHref(loc, { ...p, league: "all", team: null, page: 1 })} active={p.league === "all"} data="league:all">{tx.allLeagues}</Chip>
+            {TRANSFER_LEAGUES.map((l) => (
+              <Chip dark key={l} href={transfersHref(loc, { ...p, league: l, team: null, page: 1 })} active={p.league === l && !p.team} data={`league:${l}`}>{leagueName(l)}</Chip>
+            ))}
+          </nav>
         </div>
-      </div>
+      </section>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 flex flex-col gap-3 sm:gap-4">
-        {/* Scope: leagues (scrolls sideways on phones) */}
-        <nav aria-label={tx.leagues} className="flex gap-1.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }} data-transfers-leagues="">
-          <Chip href={transfersHref(loc, { ...p, league: "all", team: null, page: 1 })} active={p.league === "all"} data="league:all">{tx.allLeagues}</Chip>
-          {TRANSFER_LEAGUES.map((l) => (
-            <Chip key={l} href={transfersHref(loc, { ...p, league: l, team: null, page: 1 })} active={p.league === l && !p.team} data={`league:${l}`}>{leagueName(l)}</Chip>
-          ))}
-        </nav>
-
-        {/* Team + search + period + type: always shown from sm up; behind a "Filters" button on phones */}
         <TransferFilters label={tx.filters} activeCount={activeCount} summary={<Suspense fallback={summaryText(loc, p, p.team ?? tx.allTeams)}><FilterSummary {...shared} /></Suspense>} sortRow={renderRow(sortRow, "hidden sm:inline")}>
           {/* Team + search: a plain GET form, so the URL holds the state */}
           <form action={`/${loc}/transfers`} method="get" role="search" className="card flex flex-col gap-2 p-3 sm:flex-row sm:items-end" data-transfers-form="">
@@ -198,12 +199,12 @@ export default async function TransfersPage({ params, searchParams }: {
             <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-gray-600">
               {tx.search}
               <input type="search" name="q" defaultValue={p.q} maxLength={Q_MAX} placeholder={tx.searchPh} autoComplete="off"
-                className="w-full rounded-lg border border-gray-200 px-2.5 py-2 text-sm font-normal text-gray-800 focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200" />
+                className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm font-normal text-gray-800 focus:border-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200" />
             </label>
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700 sm:flex-none">{tx.apply}</button>
+              <button type="submit" className="flex-1 rounded-xl bg-emerald-600 px-5 py-2 text-sm font-bold text-white hover:bg-emerald-700 sm:flex-none">{tx.apply}</button>
               <a href={transfersHref(loc, { league: p.league, team: null, period: DEFAULTS.period, type: DEFAULTS.type, sort: DEFAULTS.sort, q: "", page: 1 })}
-                className="flex-1 rounded-lg border border-gray-200 bg-white px-4 py-2 text-center text-sm font-semibold text-gray-600 hover:text-gray-900 sm:flex-none" data-transfers-reset="">{tx.reset}</a>
+                className="flex-1 rounded-xl border border-gray-200 bg-white px-4 py-2 text-center text-sm font-semibold text-gray-600 hover:text-gray-900 sm:flex-none" data-transfers-reset="">{tx.reset}</a>
             </div>
           </form>
           {filterRows.map((row) => <div key={row.label}>{renderRow(row)}</div>)}

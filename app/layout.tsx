@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist_Mono } from "next/font/google";
+import { Barlow_Condensed, Geist_Mono } from "next/font/google";
 // Korean + Latin UI font, self-hosted; unicode-range subsets so a page downloads only the glyph chunks it uses
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import Script from "next/script";
@@ -8,6 +8,8 @@ import { NOT_FOUND_TEXT } from "@/lib/seo/metadata";
 import RootHtml from "@/components/layout/RootHtml";
 
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+// Scoreboard numerals (scores, kick-off times) — free OFL face, self-hosted by next/font
+const barlow = Barlow_Condensed({ variable: "--font-barlow-condensed", subsets: ["latin"], weight: ["600", "700"] });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.kickvista.com";
 
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
   // #62: every /ko and /en page sets its own title, and "/" redirects — so this root title is only seen on the root
   // 404 (e.g. /nope), whose view shows Korean and English together (no locale in the URL)
   title: `${NOT_FOUND_TEXT.page.ko} · ${NOT_FOUND_TEXT.page.en} | KickVista`,
-  description: "Live football scores, standings & AI match analysis for all major leagues.",
+  description: "Live football scores, standings & transfers for all major leagues.",
   robots: {
     index: true,
     follow: true,
@@ -52,7 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           />
         )}
       </head>
-      <body className={`${geistMono.variable} antialiased`}>
+      <body className={`${geistMono.variable} ${barlow.variable} antialiased`}>
         {children}
       </body>
     </RootHtml>

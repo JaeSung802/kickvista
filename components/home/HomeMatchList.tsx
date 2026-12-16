@@ -11,7 +11,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
 import type { MatchViewModel } from "@/lib/football/adapters";
 import { ChevronRightIcon } from "@/components/ui/icons";
-import { TeamLogo } from "@/components/ui/TeamLogo";
+import { MatchRow } from "@/components/match/MatchRow";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
 import { SectionHeader } from "./SectionHeader";
 import HomeRetryButton from "./HomeRetryButton";
@@ -82,78 +82,6 @@ export function StatusBox({
 // ─── Today's Matches compact list ─────────────────────────────────────────────
 
 /** Status column text: finished / live minute / postponed / cancelled; nothing for an upcoming match. */
-function statusLabel(match: MatchViewModel, isKo: boolean): string | null {
-  switch (match.status) {
-    case "finished":
-      if (match.finishKind === "AET") return isKo ? "연장" : "AET";
-      if (match.finishKind === "PEN") return isKo ? "승부차기" : "PEN";
-      return isKo ? "종료" : "FT";
-    case "live":      return typeof match.minute === "number" ? `${match.minute}'` : "LIVE";
-    case "postponed": return isKo ? "연기" : "PST";
-    case "cancelled": return isKo ? "취소" : "CANC";
-    default:          return null;
-  }
-}
-
-/**
- * One match row, symmetric around the centre (score or kick-off time): home team right-aligned next to the
- * centre, away team left-aligned, so teams and scores read as a pair. A status column on the left says
- * finished / minute / postponed. The league flag is in the group header, not repeated per row.
- */
-function MatchRow({ match, locale }: { match: MatchViewModel; locale: Locale }) {
-  const isKo       = locale === "ko";
-  const isLive     = match.status === "live";
-  const hasScore   = (match.status === "live" || match.status === "finished") && match.homeScore != null && match.awayScore != null;
-  const homeWins   = hasScore && (match.homeScore ?? 0) > (match.awayScore ?? 0);
-  const awayWins   = hasScore && (match.awayScore ?? 0) > (match.homeScore ?? 0);
-  const status     = statusLabel(match, isKo);
-  const centre     = hasScore ? `${match.homeScore} – ${match.awayScore}` : match.status === "upcoming" ? (match.time ?? "—") : "–";
-  const a11y       = `${match.homeTeam} ${hasScore ? `${match.homeScore} : ${match.awayScore}` : centre} ${match.awayTeam}${status ? `, ${status}` : ""}`;
-
-  return (
-    <a
-      href={`/${locale}/match/${match.id}`}
-      data-match-row={match.id}
-      data-match-status={match.status}
-      aria-label={a11y}
-      className="grid grid-cols-[3rem_minmax(0,1fr)_3.75rem_minmax(0,1fr)] items-center gap-2 px-3 sm:px-4 py-2.5 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-600 transition-colors"
-    >
-      {/* Status */}
-      <span
-        data-match-state=""
-        className={`text-[11px] font-semibold tabular-nums truncate ${isLive ? "text-red-600" : "text-gray-400"}`}
-      >
-        {status ?? ""}
-      </span>
-
-      {/* Home team — right-aligned next to the centre */}
-      <span className="flex items-center justify-end gap-1.5 min-w-0">
-        <span className={`text-[13px] truncate text-right ${homeWins ? "font-bold text-gray-900" : "text-gray-700"}`}>
-          {match.homeTeam}
-        </span>
-        <TeamLogo logo={match.homeLogo} name={match.homeTeam} size={18} />
-      </span>
-
-      {/* Centre: score or kick-off time */}
-      <span
-        className={`text-center text-[13px] tabular-nums whitespace-nowrap ${
-          hasScore ? `font-bold ${isLive ? "text-red-600" : "text-gray-900"}` : "font-semibold text-gray-500"
-        }`}
-      >
-        {centre}
-      </span>
-
-      {/* Away team — left-aligned next to the centre */}
-      <span className="flex items-center gap-1.5 min-w-0">
-        <TeamLogo logo={match.awayLogo} name={match.awayTeam} size={18} />
-        <span className={`text-[13px] truncate ${awayWins ? "font-bold text-gray-900" : "text-gray-700"}`}>
-          {match.awayTeam}
-        </span>
-      </span>
-    </a>
-  );
-}
-
 // ─── Date + LIVE filter bar ───────────────────────────────────────────────────
 
 function MatchFilterBar({
@@ -334,7 +262,7 @@ export default function HomeMatchList({
                 <a
                   href={`/${locale}/league/${group.leagueSlug}`}
                   aria-label={isKo ? `${group.leagueName} 전체 경기` : `All ${group.leagueName} matches`}
-                  className="flex items-center text-[12px] font-medium text-gray-400 hover:text-gray-900 shrink-0"
+                  className="tap flex items-center text-[12px] font-medium text-gray-400 hover:text-gray-900 shrink-0"
                 >
                   {isKo ? "전체" : "All"}
                   <ChevronRightIcon />

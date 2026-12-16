@@ -15,6 +15,7 @@ import { ChevronRightIcon, PencilIcon } from "@/components/ui/icons";
 import { listPosts, type ListPostsResult } from "@/lib/community/actions";
 import { listHotPosts } from "@/lib/community/hotPosts";
 import type { Metadata } from "next";
+import { timeAgo } from "@/lib/community/time-ago";
 
 // ─── Metadata ─────────────────────────────────────────────────────────────────
 
@@ -87,16 +88,6 @@ function listHref(loc: Locale, { category, sort, page }: { category: PostCategor
   return `/${loc}/community${qs ? `?${qs}` : ""}`;
 }
 
-/** "3분 전" / "3m ago" … from the post's created_at (the list helper only has English). */
-function timeAgo(iso: string, isKo: boolean): string {
-  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-  if (diff < 60)     return isKo ? "방금 전" : "just now";
-  if (diff < 3600)   return isKo ? `${Math.floor(diff / 60)}분 전` : `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400)  return isKo ? `${Math.floor(diff / 3600)}시간 전` : `${Math.floor(diff / 3600)}h ago`;
-  if (diff < 604800) return isKo ? `${Math.floor(diff / 86400)}일 전` : `${Math.floor(diff / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString(isKo ? "ko-KR" : "en-GB", { timeZone: "Asia/Seoul", month: "short", day: "numeric" });
-}
-
 /** Page numbers around the current page: 1 … 4 5 [6] 7 8 … 20 */
 function pageWindow(current: number, last: number): (number | "gap")[] {
   const out: (number | "gap")[] = [];
@@ -142,7 +133,7 @@ const labels = {
     pinned: "PINNED",
     hot: "HOT",
     trending: "Trending",
-    teamBoards: "Team Boards",
+    teamBoards: "Teams",
     noticeBoardLabel: "Notice Board",
     noticeBoardDesc: "Official announcements",
     noticeViewAll: "View all notices →",
@@ -156,7 +147,7 @@ const labels = {
     ],
     loginCta: "Sign In to Post",
     noAuth: "Join the community — post, comment, and vote on the best football discussions.",
-    allBoards: "All Boards",
+    allBoards: "All teams",
     noPosts: "No posts yet — be the first!",
     allPosts: "All Posts",
     pinnedTitle: "Pinned",
@@ -180,7 +171,7 @@ const labels = {
     pinned: "고정",
     hot: "인기",
     trending: "트렌딩",
-    teamBoards: "팀 게시판",
+    teamBoards: "팀",
     noticeBoardLabel: "공지사항",
     noticeBoardDesc: "운영팀 공식 공지",
     noticeViewAll: "공지 전체보기 →",
@@ -604,7 +595,7 @@ export default async function CommunityPage({
                   })}
                 </div>
                 <div className="px-4 py-2.5 border-t border-gray-100">
-                  <a href={`/${loc}/community`} className="flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900">
+                  <a href={`/${loc}/community`} className="tap flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900">
                     {isKo ? "전체 인기글 보기" : "View all hot posts"}<ChevronRightIcon />
                   </a>
                 </div>
@@ -626,7 +617,7 @@ export default async function CommunityPage({
                 ))}
               </div>
               <div className="px-4 py-2.5 border-t border-gray-100">
-                <a href={`/${loc}/team`} className="flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900">
+                <a href={`/${loc}/team`} className="tap flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900">
                   {tx.allBoards}<ChevronRightIcon />
                 </a>
               </div>

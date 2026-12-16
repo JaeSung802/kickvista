@@ -8,6 +8,7 @@ import type { LeagueSlug } from "@/lib/football/types";
 import { PageHeader, StateBox, cardCls } from "@/components/ui/kv";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
+import { AI_ANALYSIS_LISTED } from "@/lib/analysis/visibility";
 
 // ─── Metadata ─────────────────────────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ export default async function SearchPage({
       suggestionItems: [
         { label: "프리미어리그 순위",    href: `/${loc}/league/epl/standings` },
         { label: "라리가 경기 일정",      href: `/${loc}/league/la-liga/fixtures` },
-        { label: "AI 경기 분석",          href: `/${loc}/analysis` },
+        ...(AI_ANALYSIS_LISTED ? [{ label: "AI 경기 분석",          href: `/${loc}/analysis` }] : []),
         { label: "팬 커뮤니티",           href: `/${loc}/community` },
       ],
     },
@@ -99,7 +100,7 @@ export default async function SearchPage({
       suggestionItems: [
         { label: "Premier League Standings", href: `/${loc}/league/epl/standings` },
         { label: "La Liga Fixtures",          href: `/${loc}/league/la-liga/fixtures` },
-        { label: "AI Match Analysis",         href: `/${loc}/analysis` },
+        ...(AI_ANALYSIS_LISTED ? [{ label: "AI Match Analysis",         href: `/${loc}/analysis` }] : []),
         { label: "Fan Community",             href: `/${loc}/community` },
       ],
     },

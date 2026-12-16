@@ -38,7 +38,7 @@ export default async function NoticeWidget({ locale }: NoticeWidgetProps) {
         <h3 className="text-[13px] font-bold text-gray-900">{t.heading}</h3>
         <a
           href={`/${locale}/notice`}
-          className="flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900 transition-colors"
+          className="tap flex items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-gray-900 transition-colors"
         >
           {t.readMore}
           <ChevronRightIcon />

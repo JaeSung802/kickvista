@@ -294,7 +294,7 @@ export default function SettlementModal({ locale }: SettlementModalProps) {
               background: claiming
                 ? "#374151"
                 : "linear-gradient(135deg, #eab308, #ca8a04)",
-              color: claiming ? "#6b7280" : "#000",
+              color: claiming ? "var(--text-secondary)" : "#000",
               fontWeight: 900,
               fontSize: 15,
               borderRadius: 12,

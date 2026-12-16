@@ -44,7 +44,7 @@ export default function MatchStandingsPanel({
         <h3 className="text-sm font-bold text-gray-800">{leagueName}</h3>
         <a
           href={`/${locale}/league/${leagueSlug}/standings`}
-          className="text-xs font-semibold text-emerald-600 hover:text-emerald-700"
+          className="tap text-xs font-semibold text-emerald-600 hover:text-emerald-700"
         >
           {isKo ? "전체 보기 →" : "Full table →"}
         </a>
@@ -80,7 +80,7 @@ export default function MatchStandingsPanel({
             >
               <span
                 className="text-xs font-bold text-center tabular-nums"
-                style={{ color: zoneColor ?? "#9ca3af" }}
+                style={{ color: zoneColor ?? "var(--text-dim)" }}
               >
                 {entry.rank}
               </span>
@@ -97,7 +97,7 @@ export default function MatchStandingsPanel({
               <span className="text-[11px] text-gray-500 text-center tabular-nums">{entry.lost}</span>
               <span
                 className="text-[11px] text-center tabular-nums font-semibold"
-                style={{ color: gd > 0 ? "#059669" : gd < 0 ? "#ef4444" : "#6b7280" }}
+                style={{ color: gd > 0 ? "var(--accent)" : gd < 0 ? "#ef4444" : "var(--text-secondary)" }}
               >
                 {gdStr}
               </span>
