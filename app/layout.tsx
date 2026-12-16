@@ -31,8 +31,8 @@ export const metadata: Metadata = {
 
 /**
  * AdSense publisher ID is read at build time from NEXT_PUBLIC_ADSENSE_ID.
- * In development (env var absent) the script is never loaded and all ad
- * units show styled placeholders — no external requests, no policy risk.
+ * In development (env var absent) the script is never loaded. Ad units also
+ * need a real slot ID each (lib/ads/config.ts) and render nothing without one.
  *
  * strategy="afterInteractive" loads the script after Next.js hydration so
  * it never blocks the critical rendering path or First Contentful Paint.

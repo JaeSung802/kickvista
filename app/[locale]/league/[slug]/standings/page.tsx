@@ -11,7 +11,7 @@ import LeagueHeader from "@/components/league/LeagueHeader";
 export const revalidate = 3600; // 1시간 ISR
 import AdSlot from "@/components/ads/AdSlot";
 import { getTeamSlugById } from "@/lib/football/teamRegistry";
-import { ADSENSE_CLIENT_ID } from "@/lib/ads/config";
+import { AD_SLOTS } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import ZoneLegend from "@/components/standings/ZoneLegend";
 import { descriptionToZone, zonesPresent, ZONE_COLOR } from "@/lib/football/standingZones";
@@ -261,9 +261,9 @@ export default async function LeagueStandingsPage({
         </div>
 
         {/* The side column only exists for the configured ad; without ads the table uses the full width. */}
-        <div className={`grid grid-cols-1 gap-8 ${ADSENSE_CLIENT_ID ? "lg:grid-cols-4" : ""}`}>
+        <div className={`grid grid-cols-1 gap-8 ${AD_SLOTS.rectangle ? "lg:grid-cols-4" : ""}`}>
           {/* Full standings table */}
-          <div className={ADSENSE_CLIENT_ID ? "lg:col-span-3" : ""}>
+          <div className={AD_SLOTS.rectangle ? "lg:col-span-3" : ""}>
             {rows.length === 0 ? (
               <div
                 className="flex flex-col items-center justify-center py-16 rounded-xl"
@@ -322,7 +322,7 @@ export default async function LeagueStandingsPage({
             <ZoneLegend zones={zonesPresent(rows)} locale={isKo ? "ko" : "en"} className="mt-4 px-1" />
           </div>
 
-          {ADSENSE_CLIENT_ID && (
+          {AD_SLOTS.rectangle && (
             <div className="flex flex-col gap-6">
               <AdSlot slotId={`league-${slug}-standings-sidebar`} size="rectangle" />
             </div>

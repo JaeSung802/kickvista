@@ -5,9 +5,7 @@
  *   NEXT_PUBLIC_ADSENSE_ID          → publisher ID  (ca-pub-XXXXXXXXXXXXXXXX)
  *   NEXT_PUBLIC_ADSENSE_SLOT_BANNER → slot ID for this unit
  *
- * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_BANNER.
- * When either env var is absent the component shows a dev placeholder instead
- * of throwing, so local development and staging environments are unaffected.
+ * Renders nothing until both are set to real values (lib/ads/config.ts).
  *
  * Policy compliance:
  *  - "Advertisement" label always visible above the unit
@@ -16,26 +14,17 @@
  *  - Never placed adjacent to navigation or clickable logo areas
  */
 
+import { AD_SLOTS } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
 interface AdBannerProps {
-  /**
-   * AdSense slot ID. Defaults to NEXT_PUBLIC_ADSENSE_SLOT_BANNER env var.
-   * Pass explicitly only when you need a different slot on the same page.
-   */
-  slot?: string;
   className?: string;
 }
 
-// Read env vars once at module level (evaluated at server render time).
-const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID            ?? "";
-const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER   ?? "";
-
-export default function AdBanner({ slot = DEFAULT_SLOT, className = "" }: AdBannerProps) {
-  // Both the publisher ID and the slot must be present to render a real ad.
+export default function AdBanner({ className = "" }: AdBannerProps) {
   // Not configured → nothing at all (no label, no reserved space, no placeholder text).
-  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
+  if (!AD_SLOTS.banner) return null;
 
   return (
     <div
@@ -63,7 +52,7 @@ export default function AdBanner({ slot = DEFAULT_SLOT, className = "" }: AdBann
         }}
       >
         <GoogleAdUnit
-          slot={slot}
+          slot={AD_SLOTS.banner}
           format="horizontal"
           fullWidthResponsive={false}
           style={{ minHeight: 90, width: "100%" }}

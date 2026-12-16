@@ -18,7 +18,7 @@ import type { PostListItem } from "@/lib/community/actions";
 import NoticeWidget from "./NoticeWidget";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
-import { isAdConfigured } from "@/lib/ads/config";
+import { AD_SLOTS } from "@/lib/ads/config";
 import { TeamLogo } from "@/components/ui/TeamLogo";
 import { LeagueLogo } from "@/components/ui/LeagueLogo";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
@@ -395,8 +395,6 @@ export default function HomePageContent({
 }: HomePageContentProps) {
   const isKo = locale === "ko";
   const matches = matchesState.status === "ok" ? matchesState.matches : [];
-  const adBanner = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000";
-  const adRect   = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111";
 
   const uniqueDates  = [...new Set(matches.map((m) => m.date ?? "").filter(Boolean))].sort();
   const liveCount    = matches.filter((m) => m.status === "live").length;
@@ -442,9 +440,9 @@ export default function HomePageContent({
 
               {/* Top ad — below the featured match so the first screen opens on football (data-home-top-ad:
                   collapsed by globals.css when the unit is unfilled; not rendered when ads are not configured) */}
-              {isAdConfigured(adBanner) && (
+              {AD_SLOTS.banner && (
                 <div data-home-top-ad="">
-                  <AdBanner slot={adBanner} />
+                  <AdBanner />
                 </div>
               )}
 
@@ -493,7 +491,7 @@ export default function HomePageContent({
               </section>
 
               {/* Mid ad */}
-              <AdBanner slot={adBanner} />
+              <AdBanner />
 
               {/* Community Hot Posts */}
               <section>
@@ -538,7 +536,7 @@ export default function HomePageContent({
                 </div>
               </section>
 
-              <AdBanner slot={adBanner} />
+              <AdBanner />
             </div>
 
             {/* ── RIGHT — sidebar ── */}
@@ -606,7 +604,7 @@ export default function HomePageContent({
               </a>
 
               {/* Sticky ad */}
-              <AdSidebar slot={adRect} />
+              <AdSidebar />
             </div>
           </div>
         </div>

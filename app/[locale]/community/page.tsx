@@ -186,7 +186,7 @@ const labels = {
 
 const moreLink = "tap inline-flex shrink-0 items-center gap-0.5 rounded text-xs font-semibold text-gray-500 hover:text-gray-900";
 
-function PostRows({ posts, loc, adSlot }: { posts: PostListItem[]; loc: Locale; adSlot?: string }) {
+function PostRows({ posts, loc }: { posts: PostListItem[]; loc: Locale }) {
   const isKo = loc === "ko";
   return (
     <div className="card divide-y divide-gray-100 overflow-hidden">
@@ -200,7 +200,7 @@ function PostRows({ posts, loc, adSlot }: { posts: PostListItem[]; loc: Locale; 
             aiSummary={isNewsBotPost(post)}
             isKo={isKo}
           />
-          {adSlot && (idx === 3 || idx === 7) && posts.length > idx + 1 && <AdBanner slot={adSlot} className="px-4 sm:px-5" />}
+          {(idx === 3 || idx === 7) && posts.length > idx + 1 && <AdBanner className="px-4 sm:px-5" />}
         </Fragment>
       ))}
     </div>
@@ -280,9 +280,6 @@ export default async function CommunityPage({
     { key: "latest",   label: tx.sortLatest },
     { key: "trending", label: tx.sortTrending },
   ];
-
-  const BANNER_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000";
-  const RECT_SLOT   = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111";
 
   return (
     <main className="bg-gray-100 min-h-screen">
@@ -412,7 +409,7 @@ export default async function CommunityPage({
                   )}
                 </div>
               ) : (
-                <PostRows posts={regularPosts} loc={loc} adSlot={BANNER_SLOT} />
+                <PostRows posts={regularPosts} loc={loc} />
               )}
             </section>
 
@@ -459,7 +456,7 @@ export default async function CommunityPage({
               </nav>
             )}
 
-            <AdBanner slot={BANNER_SLOT} />
+            <AdBanner />
           </div>
 
           {/* ── Sidebar (1/3) ─────────────────────────────────────── */}
@@ -527,7 +524,7 @@ export default async function CommunityPage({
             </details>
 
             {/* Sticky sidebar ad */}
-            <AdSidebar slot={RECT_SLOT} />
+            <AdSidebar />
           </div>
         </div>
       </PageContainer>

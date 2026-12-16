@@ -20,22 +20,11 @@
  */
 
 import { useState, useEffect, useRef } from "react";
+import { AD_SLOTS } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
-interface AdAnchorProps {
-  /**
-   * AdSense slot ID. Defaults to NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR env var.
-   * NEXT_PUBLIC_* vars are inlined at build time — safe to use in client components.
-   */
-  slot?: string;
-}
-
-// Evaluated at build time (Next.js inlines NEXT_PUBLIC_* into the client bundle).
-const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID           ?? "";
-const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_ANCHOR  ?? "";
-
-export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
+export default function AdAnchor() {
   const [mounted, setMounted] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [space, setSpace] = useState(0);
@@ -58,7 +47,7 @@ export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
 
   if (!mounted || dismissed) return null;
   // Not configured → nothing at all: no anchor, no placeholder text, and no bottom spacer.
-  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
+  if (!AD_SLOTS.anchor) return null;
 
   return (
     <>
@@ -131,7 +120,7 @@ export default function AdAnchor({ slot = DEFAULT_SLOT }: AdAnchorProps) {
         }}
       >
         <GoogleAdUnit
-          slot={slot}
+          slot={AD_SLOTS.anchor}
           format="horizontal"
           fullWidthResponsive={false}
           style={{ minHeight: 50, width: "100%", display: "block" }}

@@ -11,6 +11,7 @@ import { MemberName, UserAvatar, TeamTag, TitleBadge, RankLabel } from "@/compon
 import { cardStyle } from "@/lib/cosmetics";
 import AdBanner from "@/components/ads/AdBanner";
 import AdInContent from "@/components/ads/AdInContent";
+import { AD_SLOTS } from "@/lib/ads/config";
 import PostActions from "@/components/community/PostActions";
 import PostOwnerMenu from "@/components/community/PostOwnerMenu";
 import PostViewTracker from "@/components/community/PostViewTracker";
@@ -236,10 +237,10 @@ export default async function CommunityPostPage({
                   <p className="m-0 whitespace-pre-line break-words text-base leading-[1.8] text-gray-800">{para}</p>
                   {/* In-content ads: after paragraph 1 / 3, only for long posts (never in notices) */}
                   {showInContentAds && idx === 0 && paragraphs.length > 2 && (
-                    <AdInContent slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT ?? "2222222222"} />
+                    <AdInContent />
                   )}
                   {showInContentAds && idx === 2 && paragraphs.length > 4 && (
-                    <AdInContent slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT ?? "2222222222"} />
+                    <AdInContent />
                   )}
                 </Fragment>
               ))}
@@ -265,9 +266,11 @@ export default async function CommunityPostPage({
           )}
 
           {/* Post-end banner — after content, before actions */}
-          <div className="px-5 pb-5 sm:px-7">
-            <AdBanner slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER ?? "0000000000"} />
-          </div>
+          {AD_SLOTS.banner && (
+            <div className="px-5 pb-5 sm:px-7">
+              <AdBanner />
+            </div>
+          )}
 
           {/* PostActions — like (server) / save (this browser) / share / report (hidden for the author) */}
           <PostActions postId={post.id} title={post.title} likeCount={post.likeCount} isLikedByUser={post.isLikedByUser} isLoggedIn={isLoggedIn}

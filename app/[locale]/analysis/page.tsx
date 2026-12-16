@@ -137,7 +137,7 @@ export default async function AnalysisListPage({
             lists={lists}
             title={t.latestAnalyses}
             tabLabels={{ all: t.filterAll, preview: t.filterPreview, recap: t.filterRecap }}
-            ad={<AdBanner slot="analysis" />}
+            ad={<AdBanner />}
             empty={
               <StateBox kind="empty" title={isKo ? "아직 공개된 AI 분석이 없습니다" : "No AI analyses published yet"}
                 action={<a href={`/${loc}/leagues`} className={btnSecondary}>{isKo ? "리그별 경기 보기" : "Browse matches by league"}</a>}>
@@ -177,7 +177,7 @@ export default async function AnalysisListPage({
         </section>
 
         <div className="mt-10">
-          <AdBanner slot="analysis" />
+          <AdBanner />
         </div>
       </div>
     </main>

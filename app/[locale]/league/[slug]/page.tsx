@@ -23,6 +23,7 @@ import PostCard from "@/components/community/PostCard";
 import { isNewsBotPost } from "@/lib/community/newsbot";
 import AdBanner from "@/components/ads/AdBanner";
 import AdSidebar from "@/components/ads/AdSidebar";
+import { AD_SLOTS } from "@/lib/ads/config";
 import { getPostsByLeague } from "@/lib/community/teamPosts";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
 import { listAnalysesByLeague } from "@/lib/analysis/db";
@@ -223,9 +224,11 @@ export default async function LeagueOverviewPage({
       </div>
 
       {/* Top ad */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
-        <AdBanner slot="league-top" />
-      </div>
+      {AD_SLOTS.banner && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6">
+          <AdBanner />
+        </div>
+      )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -587,7 +590,7 @@ export default async function LeagueOverviewPage({
             )}
 
             {/* Sidebar ad */}
-            <AdSidebar slot="league-sidebar" />
+            <AdSidebar />
           </div>
         </div>
       </div>

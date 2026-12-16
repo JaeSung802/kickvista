@@ -380,7 +380,7 @@ export default async function MyPage({
                 </dl>
               </section>
 
-              <AdSidebar slot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE ?? "1111111111"} />
+              <AdSidebar />
             </div>
           </div>
         )}

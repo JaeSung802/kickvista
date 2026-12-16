@@ -1,8 +1,7 @@
 /**
  * AdSlot — general-purpose ad placement.
  *
- * In development (NEXT_PUBLIC_ADSENSE_ID not set): renders a styled placeholder.
- * In production: renders a real GoogleAdUnit <ins> element.
+ * Renders nothing until the publisher ID and the slot are real (lib/ads/config.ts).
  *
  * For new placements prefer the semantic variants:
  *   AdBanner    — leaderboard, top of page
@@ -17,6 +16,7 @@
  *   NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT  → in-content
  */
 
+import { AD_SLOTS } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
@@ -40,24 +40,22 @@ function resolveSlot(size: AdSize): string {
   switch (size) {
     case "leaderboard":
     case "banner":
-      return process.env.NEXT_PUBLIC_ADSENSE_SLOT_BANNER     ?? "0000000000";
+      return AD_SLOTS.banner;
     case "rectangle":
     case "skyscraper":
-      return process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE  ?? "1111111111";
+      return AD_SLOTS.rectangle;
   }
 }
-
-const isProd = Boolean(process.env.NEXT_PUBLIC_ADSENSE_ID);
 
 export default function AdSlot({ slotId, size, className = "" }: AdSlotProps) {
   const { width, height, format } = sizeDimensions[size];
   const slot = resolveSlot(size);
 
   // Not configured → nothing at all (no label, no reserved space, no placeholder text).
-  if (!isProd) return null;
+  if (!slot) return null;
 
   return (
-    <div className={`flex flex-col items-center gap-1 ${className}`} style={{ margin: "8px 0" }} data-slot-id={slotId}>
+    <div className={`flex flex-col items-center gap-1 ${className}`} style={{ margin: "8px 0" }} data-ad-wrapper="" data-slot-id={slotId}>
       <AdLabel />
 
       <div

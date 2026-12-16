@@ -5,7 +5,7 @@
  *   NEXT_PUBLIC_ADSENSE_ID               → publisher ID
  *   NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT  → slot ID for this unit
  *
- * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT.
+ * Renders nothing until both are set to real values (lib/ads/config.ts).
  *
  * Placement rules (AdSense policy):
  *  - Insert after paragraph 1 and paragraph 3 in long-form articles
@@ -13,25 +13,22 @@
  *  - 24px top/bottom margin clearly separates the ad from surrounding text
  */
 
+import { AD_SLOTS } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
 interface AdInContentProps {
-  /** Defaults to NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT. */
-  slot?: string;
   className?: string;
 }
 
-const CLIENT_ID    = process.env.NEXT_PUBLIC_ADSENSE_ID                ?? "";
-const DEFAULT_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT_IN_CONTENT  ?? "";
-
-export default function AdInContent({ slot = DEFAULT_SLOT, className = "" }: AdInContentProps) {
+export default function AdInContent({ className = "" }: AdInContentProps) {
   // Not configured → nothing at all (no label, no reserved space, no placeholder text).
-  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
+  if (!AD_SLOTS.inContent) return null;
 
   return (
     <div
       className={className}
+      data-ad-wrapper=""
       style={{
         display: "flex",
         flexDirection: "column",
@@ -55,7 +52,7 @@ export default function AdInContent({ slot = DEFAULT_SLOT, className = "" }: AdI
         }}
       >
         <GoogleAdUnit
-          slot={slot}
+          slot={AD_SLOTS.inContent}
           format="rectangle"
           style={{ minHeight: 280, width: "100%" }}
         />

@@ -297,7 +297,7 @@ export default async function AttendancePage({
             </div>
 
             {/* Sidebar ad */}
-            <AdSidebar slot="attendance-sidebar" />
+            <AdSidebar />
           </div>
         </div>
 
@@ -322,7 +322,7 @@ export default async function AttendancePage({
         </section>
 
         {/* ── Bottom ad ───────────────────────────────────────────────── */}
-        <AdBanner slot="attendance-bottom" />
+        <AdBanner />
       </div>
     </main>
   );

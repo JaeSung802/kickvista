@@ -5,7 +5,7 @@
  *   NEXT_PUBLIC_ADSENSE_ID             → publisher ID
  *   NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE → slot ID for this unit
  *
- * slot prop is optional — defaults to NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE.
+ * Renders nothing until both are set to real values (lib/ads/config.ts).
  *
  * Placement rules:
  *  - Use inside a sidebar <div> that is at least 300px wide
@@ -14,25 +14,21 @@
  *    widget (e.g., standings card) to avoid accidental clicks on load
  */
 
+import { AD_SLOTS } from "@/lib/ads/config";
 import AdLabel from "./AdLabel";
 import GoogleAdUnit from "./GoogleAdUnit";
 
 interface AdSidebarProps {
-  /** Defaults to NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE. */
-  slot?: string;
   /** "tall" → 300×600 half-page unit when vertical space allows. */
   variant?: "medium" | "tall";
   className?: string;
 }
 
-const CLIENT_ID       = process.env.NEXT_PUBLIC_ADSENSE_ID               ?? "";
-const DEFAULT_SLOT    = process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECTANGLE   ?? "";
-
-export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", className = "" }: AdSidebarProps) {
+export default function AdSidebar({ variant = "medium", className = "" }: AdSidebarProps) {
   const height = variant === "tall" ? 600 : 250;
 
   // Not configured → nothing at all (no label, no reserved space, no placeholder text).
-  if (!(Boolean(CLIENT_ID) && Boolean(slot))) return null;
+  if (!AD_SLOTS.rectangle) return null;
 
   return (
     <div
@@ -61,7 +57,7 @@ export default function AdSidebar({ slot = DEFAULT_SLOT, variant = "medium", cla
         }}
       >
         <GoogleAdUnit
-          slot={slot}
+          slot={AD_SLOTS.rectangle}
           format="vertical"
           style={{ minHeight: height, width: 300 }}
         />
