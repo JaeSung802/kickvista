@@ -7,7 +7,8 @@ export default function Footer({ locale }: { locale: "ko" | "en" }) {
     { label: isKo ? "소개" : "About", href: `/${locale}/about` },
     { label: isKo ? "개인정보처리방침" : "Privacy Policy", href: `/${locale}/privacy` },
     { label: isKo ? "이용약관" : "Terms of Service", href: `/${locale}/terms` },
-    { label: isKo ? "문의하기" : "Contact", href: "mailto:hanjs802@gmail.com" },
+    { label: "FAQ", href: `/${locale}/faq` },
+    { label: isKo ? "문의하기" : "Contact", href: `/${locale}/faq#contact` },
   ];
   return (
     <footer className="border-t border-gray-200 bg-white">

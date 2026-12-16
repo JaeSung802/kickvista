@@ -121,7 +121,7 @@ function EnContent({ locale }: { locale: string }) {
         <p>
           Please read our <a href={`/${locale}/terms`} className={LINK}>Terms of Service</a> and{" "}
           <a href={`/${locale}/privacy`} className={LINK}>Privacy Policy</a>. Service news is posted
-          on the <a href={`/${locale}/notice`} className={LINK}>notice board</a>.
+          on the <a href={`/${locale}/notice`} className={LINK}>notice board</a>, and common questions are answered in the <a href={`/${locale}/faq`} className={LINK}>FAQ</a>.
         </p>
       </section>
     </div>
@@ -171,7 +171,7 @@ function KoContent({ locale }: { locale: string }) {
         <p>
           <a href={`/${locale}/terms`} className={LINK}>이용약관</a>과{" "}
           <a href={`/${locale}/privacy`} className={LINK}>개인정보처리방침</a>을 확인해 주세요.
-          서비스 소식은 <a href={`/${locale}/notice`} className={LINK}>공지사항</a>에 올립니다.
+          서비스 소식은 <a href={`/${locale}/notice`} className={LINK}>공지사항</a>에, 자주 묻는 질문은 <a href={`/${locale}/faq`} className={LINK}>FAQ</a>에 정리해 두었습니다.
         </p>
       </section>
     </div>
