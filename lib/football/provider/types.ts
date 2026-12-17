@@ -86,13 +86,15 @@ export interface IFootballProvider {
   /**
    * Fetch the last N finished fixtures for a specific team in a league season.
    * More precise than fetchResults — filtered by team ID at the API level.
+   * With `{ strict: true }` a failed request throws FootballApiError instead of returning [].
    */
-  fetchTeamResults(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]>;
+  fetchTeamResults(teamId: number, leagueId: number, season: number, n: number, opts?: FootballFetchOptions): Promise<Fixture[]>;
 
   /**
    * Fetch the next N scheduled fixtures for a specific team in a league season.
+   * With `{ strict: true }` a failed request throws FootballApiError instead of returning [].
    */
-  fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]>;
+  fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number, opts?: FootballFetchOptions): Promise<Fixture[]>;
 
   /**
    * Raw `response` array of GET /transfers?team=<id> (every recorded transfer of players linked

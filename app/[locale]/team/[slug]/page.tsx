@@ -126,14 +126,14 @@ export default async function TeamPage({
   const jsonLd = sportsTeamJsonLd({ nameEn: entry.nameEn, nameKo: entry.nameKo, leagueName, slug, locale: loc });
 
   const provider = getFootballProvider();
-  // No real football data source → say so (not "no results"), and never show mock fixtures.
+  // No real football data source or a failed (strict) request → say so (not "no results"), and never show mock fixtures.
   const footballAvailable = isHomeFootballDataAvailable();
   const unavailableMsg = isKo ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now.";
   const teamLogo = `https://media.api-sports.io/football/teams/${entry.id}.png`;
 
   const [recentR, upcomingR, liveAllR, standingsR, latestPostsR, hotPostsR, squadR] = await Promise.allSettled([
-    footballAvailable ? provider.fetchTeamResults(entry.id, league.id, league.season, 5) : Promise.resolve([]),
-    footballAvailable ? provider.fetchTeamFixturesNext(entry.id, league.id, league.season, 5) : Promise.resolve([]),
+    footballAvailable ? provider.fetchTeamResults(entry.id, league.id, league.season, 5, { strict: true }) : Promise.resolve([]),
+    footballAvailable ? provider.fetchTeamFixturesNext(entry.id, league.id, league.season, 5, { strict: true }) : Promise.resolve([]),
     footballAvailable ? provider.fetchFixtures(league.id, undefined, league.season) : Promise.resolve([]),
     queryStandings(entry.leagueSlug),
     getPostsByTeam(internalSlug, { sort: "latest", limit: 10 }),
@@ -244,7 +244,7 @@ export default async function TeamPage({
 
               {recentMatches.length === 0 ? (
                 <div className="card py-10 text-center text-sm text-gray-400">
-                  {footballAvailable ? t.noResults : unavailableMsg}
+                  {footballAvailable && recentR.status === "fulfilled" ? t.noResults : unavailableMsg}
                 </div>
               ) : (
                 <div className="card divide-y divide-gray-100 overflow-hidden">
@@ -269,7 +269,7 @@ export default async function TeamPage({
 
               {upcomingMatches.length === 0 ? (
                 <div className="card py-10 text-center text-sm text-gray-400">
-                  {footballAvailable ? t.noUpcoming : unavailableMsg}
+                  {footballAvailable && upcomingR.status === "fulfilled" ? t.noUpcoming : unavailableMsg}
                 </div>
               ) : (
                 <div className="card divide-y divide-gray-100 overflow-hidden">

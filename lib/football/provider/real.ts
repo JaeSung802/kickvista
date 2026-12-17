@@ -545,22 +545,19 @@ export class RealFootballProvider implements IFootballProvider {
     return normalizeFixtures(raw, season);
   }
 
-  async fetchTeamResults(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]> {
-    const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?team=${teamId}&league=${leagueId}&season=${season}&status=FT-AET-PEN&last=${n}`,
-      CACHE_TTL.RESULTS,
-      cacheTags("fixtures", leagueId),
-    );
+  async fetchTeamResults(teamId: number, leagueId: number, season: number, n: number, opts?: FootballFetchOptions): Promise<Fixture[]> {
+    const path = `/fixtures?team=${teamId}&league=${leagueId}&season=${season}&status=FT-AET-PEN&last=${n}`;
+    const data = opts?.strict
+      ? await this.strictFetch<{ response: unknown[] }>(path, CACHE_TTL.RESULTS, cacheTags("fixtures", leagueId))
+      : await this.apiFetch<{ response: unknown[] }>(path, CACHE_TTL.RESULTS, cacheTags("fixtures", leagueId));
     return normalizeFixtures(data?.response ?? [], season);
   }
 
-  async fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number): Promise<Fixture[]> {
-    const data = await this.apiFetch<{ response: unknown[] }>(
-      `/fixtures?team=${teamId}&league=${leagueId}&season=${season}&status=NS-PST&next=${n}`,
-      CACHE_TTL.FIXTURES_TODAY,
-      cacheTags("fixtures", leagueId),
-      // noStore = false — ISR 캐시 활용
-    );
+  async fetchTeamFixturesNext(teamId: number, leagueId: number, season: number, n: number, opts?: FootballFetchOptions): Promise<Fixture[]> {
+    const path = `/fixtures?team=${teamId}&league=${leagueId}&season=${season}&status=NS-PST&next=${n}`;
+    const data = opts?.strict
+      ? await this.strictFetch<{ response: unknown[] }>(path, CACHE_TTL.FIXTURES_TODAY, cacheTags("fixtures", leagueId))
+      : await this.apiFetch<{ response: unknown[] }>(path, CACHE_TTL.FIXTURES_TODAY, cacheTags("fixtures", leagueId)); // ISR 캐시 활용
     return normalizeFixtures(data?.response ?? [], season);
   }
 

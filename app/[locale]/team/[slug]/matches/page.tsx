@@ -52,8 +52,8 @@ export default async function TeamMatchesPage({
 
   const provider = getFootballProvider();
   const [recentR, upcomingR, standingsR] = await Promise.allSettled([
-    footballAvailable ? provider.fetchTeamResults(entry.id, league.id, league.season, 10) : Promise.resolve([]),
-    footballAvailable ? provider.fetchTeamFixturesNext(entry.id, league.id, league.season, 10) : Promise.resolve([]),
+    footballAvailable ? provider.fetchTeamResults(entry.id, league.id, league.season, 10, { strict: true }) : Promise.resolve([]),
+    footballAvailable ? provider.fetchTeamFixturesNext(entry.id, league.id, league.season, 10, { strict: true }) : Promise.resolve([]),
     queryStandings(entry.leagueSlug),
   ]);
 
@@ -63,6 +63,8 @@ export default async function TeamMatchesPage({
   const standingRow = standings ? standingsToRows(standings).find((r) => r.team === entry.nameEn || r.teamKo === entry.nameKo) : null;
 
   const recentMatches = fixturesToMatches(recentFixtures, loc);
+  // No data source or a failed (strict) request is not "no matches".
+  const unavailableMsg = isKo ? "지금은 경기 정보를 제공할 수 없습니다." : "Match data is not available right now.";
   const upcomingMatches = fixturesToMatches(upcomingFixtures, loc);
 
   return (
@@ -80,7 +82,7 @@ export default async function TeamMatchesPage({
           <h2 className="text-lg font-bold text-gray-900 mb-4">{isKo ? "최근 결과" : "Recent Results"}</h2>
           {recentMatches.length === 0 ? (
             <div className="card py-10 text-center text-sm text-gray-400">
-              {isKo ? "최근 결과가 없습니다." : "No recent results."}
+              {footballAvailable && recentR.status === "fulfilled" ? (isKo ? "최근 결과가 없습니다." : "No recent results.") : unavailableMsg}
             </div>
           ) : (
             <div className="card max-w-3xl divide-y divide-gray-100 overflow-hidden">
@@ -96,7 +98,7 @@ export default async function TeamMatchesPage({
           <h2 className="text-lg font-bold text-gray-900 mb-4">{isKo ? "다가오는 경기" : "Upcoming Fixtures"}</h2>
           {upcomingMatches.length === 0 ? (
             <div className="card py-10 text-center text-sm text-gray-400">
-              {isKo ? "예정된 경기가 없습니다." : "No upcoming fixtures."}
+              {footballAvailable && upcomingR.status === "fulfilled" ? (isKo ? "예정된 경기가 없습니다." : "No upcoming fixtures.") : unavailableMsg}
             </div>
           ) : (
             <div className="card max-w-3xl divide-y divide-gray-100 overflow-hidden">
