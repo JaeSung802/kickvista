@@ -44,7 +44,7 @@ export interface IFootballProvider {
    * Fetch finished results (FT / AET / PEN) for a league season.
    * @param limit  Optional cap on the number of results returned
    */
-  fetchResults(leagueId: number, season: number, limit?: number): Promise<Fixture[]>;
+  fetchResults(leagueId: number, season: number, limit?: number, opts?: FootballFetchOptions): Promise<Fixture[]>;
 
   /**
    * Fetch fixtures within a date range (inclusive) with KST timezone.

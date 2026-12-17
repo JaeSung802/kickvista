@@ -186,7 +186,8 @@ export default async function CommunityPostPage({
                     <TeamTag team={post.authorTeam} isKo={isKo} />
                     <TitleBadge title={post.authorTitle} isKo={isKo} />
                   </div>
-                  {post.authorName && <RankLabel points={post.authorPoints} isKo={isKo} className={authorCard ? "text-white/85" : undefined} />}
+                  {/* Notices are written by staff: a points rank ("Bronze") next to them reads as the operator's level. */}
+                  {post.authorName && post.category !== "notice" && <RankLabel points={post.authorPoints} isKo={isKo} className={authorCard ? "text-white/85" : undefined} />}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3.5 text-xs text-gray-500">

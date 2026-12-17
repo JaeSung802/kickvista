@@ -264,16 +264,13 @@ export async function queryLeagueFixtures(
   const from = kstDateString(-30);
   const to   = kstDateString(60);
 
-  try {
-    const rangeFixtures = await provider.fetchFixturesRange(league.id, from, to, league.season);
-    if (rangeFixtures.length > 0) {
-      return rangeFixtures.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-    }
-  } catch (err) {
-    console.error(`[queryLeagueFixtures] range failed for ${leagueSlug}:`, err);
+  // Strict: a failed request throws (the page says data is unavailable) instead of looking like an empty schedule.
+  const rangeFixtures = await provider.fetchFixturesRange(league.id, from, to, league.season, { strict: true });
+  if (rangeFixtures.length > 0) {
+    return rangeFixtures.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
   }
 
-  // Fallback: merge last 10 finished + next 10 upcoming
+  // Fallback (nothing in the window, e.g. a winter break): merge last 10 finished + next 10 upcoming
   const [last, next] = await Promise.all([
     provider.fetchFixturesLast(league.id, league.season, 10).catch(() => [] as Fixture[]),
     provider.fetchFixturesNext(league.id, league.season, 10).catch(() => [] as Fixture[]),
@@ -306,7 +303,7 @@ export async function queryUpcomingFixtures(
     console.error(`[queryUpcomingFixtures] unknown leagueSlug: ${leagueSlug}`);
     return [];
   }
-  const fixtures = await provider.fetchFixturesNext(league.id, league.season, limit);
+  const fixtures = await provider.fetchFixturesNext(league.id, league.season, limit, { strict: true }); // failure throws
 
   return [...fixtures]
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
@@ -328,7 +325,7 @@ export async function queryRecentResults(
     console.error(`[queryRecentResults] unknown leagueSlug: ${leagueSlug}`);
     return [];
   }
-  return provider.fetchResults(league.id, league.season, limit);
+  return provider.fetchResults(league.id, league.season, limit, { strict: true }); // failure throws, not []
 }
 
 // ---------------------------------------------------------------------------

@@ -71,6 +71,7 @@ export default async function LeagueFixturesPage({
   const t            = labels[loc];
 
   // Fetch all fixtures for the league via the provider abstraction
+  // A failed request throws: the error boundary (not cached) instead of an empty schedule; on revalidation the last good page stays.
   const fixtures = await queryLeagueFixtures(internalSlug);
   const matches  = fixturesToMatches(fixtures, loc);
 

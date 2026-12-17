@@ -479,17 +479,16 @@ export class RealFootballProvider implements IFootballProvider {
   async fetchResults(
     leagueId: number,
     season: number,
-    limit?: number
+    limit?: number,
+    opts?: FootballFetchOptions
   ): Promise<Fixture[]> {
     const path = limit
       ? `/fixtures?league=${leagueId}&season=${season}&status=FT-AET-PEN&last=${limit}`
       : `/fixtures?league=${leagueId}&season=${season}&status=FT-AET-PEN`;
 
-    const data = await this.apiFetch<{ response: unknown[] }>(
-      path,
-      CACHE_TTL.RESULTS,
-      cacheTags("fixtures", leagueId),
-    );
+    const data = opts?.strict
+      ? await this.strictFetch<{ response: unknown[] }>(path, CACHE_TTL.RESULTS, cacheTags("fixtures", leagueId))
+      : await this.apiFetch<{ response: unknown[] }>(path, CACHE_TTL.RESULTS, cacheTags("fixtures", leagueId));
 
     const raw = data?.response ?? [];
     return normalizeFixtures(raw, season);

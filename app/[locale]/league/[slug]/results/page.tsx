@@ -76,6 +76,7 @@ export default async function LeagueResultsPage({
   const internalSlug = resolveLeagueUrlSlug(slug) as LeagueSlug;
   const isKo         = loc === "ko";
 
+  // A failed request throws: the error boundary (not cached) instead of "no results yet"; on revalidation the last good page stays.
   const fixtures = await queryRecentResults(internalSlug, 30);
   const matches  = fixturesToMatches(fixtures, loc);
 

@@ -244,7 +244,7 @@ export default async function LeagueOverviewPage({
                 viewAll={t.viewAll}
               />
               {recentMatches.length === 0 ? (
-                <EmptyCard message={footballAvailable ? t.noResults : unavailableMsg} />
+                <EmptyCard message={footballAvailable && resultsR.status === "fulfilled" ? t.noResults : unavailableMsg} />
               ) : (
                 <div className="card overflow-hidden divide-y divide-gray-100">
                   {recentMatches.map((m) => {
@@ -294,7 +294,7 @@ export default async function LeagueOverviewPage({
                 viewAll={t.viewAll}
               />
               {upcomingMatches.length === 0 ? (
-                <EmptyCard message={footballAvailable ? t.noUpcoming : unavailableMsg} />
+                <EmptyCard message={footballAvailable && upcomingR.status === "fulfilled" ? t.noUpcoming : unavailableMsg} />
               ) : (
                 <div className="card overflow-hidden divide-y divide-gray-100">
                   {upcomingMatches.map((m) => (
