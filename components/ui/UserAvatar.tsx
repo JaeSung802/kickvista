@@ -57,13 +57,13 @@ export function TitleBadge({ title, isKo }: { title?: string | null; isKo: boole
   return <span data-title-badge={title} className={`inline-block shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-none ${t.cls}`}>{isKo ? t.ko : t.en}</span>;
 }
 
-/** Points rank: a colour dot + its name (the colours alone are too light to read as text). */
-export function RankLabel({ points, isKo, className = "text-gray-500" }: { points: number; isKo: boolean; className?: string }) {
+/** Points rank: a colour dot + its name (the colours alone are too light to read as text). `staff`: the site admin, shown as such instead. */
+export function RankLabel({ points, isKo, staff, className = "text-gray-500" }: { points: number; isKo: boolean; staff?: boolean; className?: string }) {
   const r = getRank(points);
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-medium ${className}`}>
-      <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: r.color }} />
-      {isKo ? r.label.ko : r.label.en}
+      <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: staff ? "var(--brand-emerald)" : r.color }} />
+      {staff ? (isKo ? "운영자" : "Admin") : isKo ? r.label.ko : r.label.en}
     </span>
   );
 }

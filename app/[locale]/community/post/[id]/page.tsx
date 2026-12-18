@@ -8,6 +8,7 @@ import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata, notFoundMetadata } from "@/lib/seo/metadata";
 import { getServerUser, getServerProfile } from "@/lib/auth";
 import { MemberName, UserAvatar, TeamTag, TitleBadge, RankLabel } from "@/components/ui/UserAvatar";
+import { LinkifiedText } from "@/components/community/LinkifiedText";
 import { cardStyle } from "@/lib/cosmetics";
 import AdBanner from "@/components/ads/AdBanner";
 import AdInContent from "@/components/ads/AdInContent";
@@ -187,7 +188,7 @@ export default async function CommunityPostPage({
                     <TitleBadge title={post.authorTitle} isKo={isKo} />
                   </div>
                   {/* Notices are written by staff: a points rank ("Bronze") next to them reads as the operator's level. */}
-                  {post.authorName && post.category !== "notice" && <RankLabel points={post.authorPoints} isKo={isKo} className={authorCard ? "text-white/85" : undefined} />}
+                  {post.authorName && post.category !== "notice" && <RankLabel points={post.authorPoints} isKo={isKo} staff={post.authorStaff} className={authorCard ? "text-white/85" : undefined} />}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3.5 text-xs text-gray-500">
@@ -235,7 +236,7 @@ export default async function CommunityPostPage({
               )}
               {paragraphs.map((para, idx) => (
                 <Fragment key={idx}>
-                  <p className="m-0 whitespace-pre-line break-words text-base leading-[1.8] text-gray-800">{para}</p>
+                  <p className="m-0 whitespace-pre-line break-words text-base leading-[1.8] text-gray-800"><LinkifiedText text={para} /></p>
                   {/* In-content ads: after paragraph 1 / 3, only for long posts (never in notices) */}
                   {showInContentAds && idx === 0 && paragraphs.length > 2 && (
                     <AdInContent />

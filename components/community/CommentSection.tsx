@@ -262,7 +262,7 @@ function CommentItem({
             <span className="text-sm font-bold text-gray-900"><MemberName name={authorLabel(comment.author.nickname, locale === "ko")} look={comment.author.nameStyle} /></span>
             <TeamTag team={comment.author.team} isKo={locale === "ko"} />
             <TitleBadge title={comment.author.title} isKo={locale === "ko"} />
-            {comment.author.nickname && <RankLabel points={comment.author.points} isKo={locale === "ko"} />}
+            {comment.author.nickname && <RankLabel points={comment.author.points} isKo={locale === "ko"} staff={comment.author.staff} />}
             <span className="text-xs text-gray-500" suppressHydrationWarning>{timeAgo(comment.createdAt, locale === "ko")}</span>
           </div>
 

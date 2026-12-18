@@ -23,10 +23,11 @@ interface AuthorJoin {
   avatar?: AvatarLook | null;
   points_spent?: number | null;
   favorite_team?: string | null;
+  role?: string | null;
 }
 
 /** The author columns every community read asks for (LOOK_COLUMNS: what the point shop sells, and the points spent there, which still count for the rank; shop-cosmetics.sql). */
-const LOOK_COLUMNS = "avatar_border_color, title_badge, name_style, profile_card, avatar, points_spent, favorite_team";
+const LOOK_COLUMNS = "avatar_border_color, title_badge, name_style, profile_card, avatar, points_spent, favorite_team, role";
 const AUTHOR_SELECT = `author:profiles!author_id(id, nickname, total_points, ${LOOK_COLUMNS})`;
 
 function extractAuthor(raw: AuthorJoin | AuthorJoin[] | null): AuthorJoin {
@@ -245,6 +246,8 @@ export interface PostDetail {
   authorAvatar: AvatarLook | null;
   authorTeam: TeamTagData | null;
   authorCard: string | null;
+  /** Site admin: shown as "운영자" instead of a points rank. */
+  authorStaff: boolean;
   likeCount: number;
   commentCount: number;
   viewCount: number;
@@ -309,6 +312,7 @@ export async function getPost(id: string): Promise<PostDetail | null> {
     authorAvatar: author.avatar ?? null,
       authorTeam: teamTag(author.favorite_team),
     authorCard:   author.profile_card ?? null,
+    authorStaff:  author.role === "admin",
     likeCount:    row.like_count    ?? 0,
     commentCount: row.comment_count ?? 0,
     viewCount:    row.view_count    ?? 0,
@@ -546,6 +550,7 @@ export interface CommentAuthorData {
   nameStyle: string | null;
   avatar: AvatarLook | null;
   team: TeamTagData | null;
+  staff: boolean;
 }
 
 /** "deleted" (by its author or a moderator) or "hidden" (by a moderator): shown as a placeholder, no text. */
@@ -572,7 +577,7 @@ export interface CommentData {
 
 function buildCommentAuthor(rawAuthor: AuthorJoin | AuthorJoin[] | null): CommentAuthorData {
   const a = extractAuthor(rawAuthor);
-  return { id: a.id, nickname: a.nickname, points: collectedPoints(a), border: a.avatar_border_color ?? null, title: a.title_badge ?? null, nameStyle: a.name_style ?? null, avatar: a.avatar ?? null, team: teamTag(a.favorite_team) };
+  return { id: a.id, nickname: a.nickname, points: collectedPoints(a), border: a.avatar_border_color ?? null, title: a.title_badge ?? null, nameStyle: a.name_style ?? null, avatar: a.avatar ?? null, team: teamTag(a.favorite_team), staff: a.role === "admin" };
 }
 
 interface ThreadRow {
@@ -587,9 +592,9 @@ interface ThreadRow {
   author_points: number | null;
 }
 
-const REMOVED_AUTHOR: CommentAuthorData = { id: "", nickname: "", points: 0, border: null, title: null, nameStyle: null, avatar: null, team: null };
+const REMOVED_AUTHOR: CommentAuthorData = { id: "", nickname: "", points: 0, border: null, title: null, nameStyle: null, avatar: null, team: null, staff: false };
 
-type AuthorLook = Pick<AuthorJoin, "avatar_border_color" | "title_badge" | "name_style" | "avatar" | "points_spent" | "favorite_team">;
+type AuthorLook = Pick<AuthorJoin, "avatar_border_color" | "title_badge" | "name_style" | "avatar" | "points_spent" | "favorite_team" | "role">;
 
 function threadToComments(rows: ThreadRow[], looks: Map<string, AuthorLook>): CommentData[] {
   const toItem = (r: ThreadRow) => ({
@@ -622,7 +627,7 @@ export async function listComments(postId: string, opts?: { strict?: boolean }):
     // The function returns id, nickname and points only; the looks are read separately, and a failed read just leaves them out.
     const ids = [...new Set(rows.flatMap((r) => (r.author_id && !r.removed ? [r.author_id] : [])))];
     const { data: looks } = ids.length
-      ? await supabase.from("profiles").select("id, avatar_border_color, title_badge, name_style, avatar, points_spent, favorite_team").in("id", ids)
+      ? await supabase.from("profiles").select("id, avatar_border_color, title_badge, name_style, avatar, points_spent, favorite_team, role").in("id", ids)
       : { data: [] };
     return threadToComments(rows, new Map((looks ?? []).map(({ id, ...look }) => [id as string, look])));
   }
