@@ -11,8 +11,8 @@ export function websiteJsonLd(locale: Locale) {
     "url": `${BASE_URL}/${locale}`,
     "description":
       locale === "ko"
-        ? "축구 라이브 스코어, 순위표, AI 경기 분석"
-        : "Football live scores, standings and AI match analysis",
+        ? "축구 라이브 스코어, 순위표, 경기 일정"
+        : "Football live scores, standings and fixtures",
     "potentialAction": {
       "@type": "SearchAction",
       "target": `${BASE_URL}/${locale}/search?q={search_term_string}`,

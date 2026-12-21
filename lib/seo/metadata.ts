@@ -23,8 +23,8 @@ interface SeoParams {
 export const SITE_NAME = "KickVista";
 
 export const HOME_TITLE: Record<Locale, string> = {
-  ko: "축구 라이브 스코어·순위·AI 경기 분석 | KickVista",
-  en: "Football Live Scores, Standings & AI Match Analysis | KickVista",
+  ko: "축구 라이브 스코어·순위·경기 일정 | KickVista",
+  en: "Football Live Scores, Standings & Fixtures | KickVista",
 };
 
 /** "<page name> | KickVista" (no name → the home title). */
@@ -125,8 +125,8 @@ export function buildLeagueMetadata(locale: Locale, slug: LeagueSlug, page: Leag
     title: LEAGUE_PAGE_NAME[page][locale](name),
     description:
       locale === "ko"
-        ? `${name} 최신 순위, 경기 일정, AI 분석을 KickVista에서 확인하세요.`
-        : `Get the latest ${name} standings, fixtures, and AI match analysis on KickVista.`,
+        ? `${name} 최신 순위, 경기 일정, 결과를 KickVista에서 확인하세요.`
+        : `Get the latest ${name} standings, fixtures, and results on KickVista.`,
     path: `/league/${canonicalLeagueUrl(slug)}${LEAGUE_PAGE_PATH[page]}`,
   });
 }
@@ -155,8 +155,8 @@ export function buildMatchMetadata(
 
   const description =
     locale === "ko"
-      ? `${homeTeam} vs ${awayTeam} 경기 일정, 스코어, AI 분석을 KickVista에서 확인하세요.`
-      : `${homeTeam} vs ${awayTeam} match stats, score, and AI analysis on KickVista.`;
+      ? `${homeTeam} vs ${awayTeam} 경기 일정, 스코어, 통계를 KickVista에서 확인하세요.`
+      : `${homeTeam} vs ${awayTeam} score, line-ups, and match stats on KickVista.`;
 
   return buildMetadata({
     locale,

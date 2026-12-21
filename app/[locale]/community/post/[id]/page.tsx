@@ -67,7 +67,7 @@ export async function generateMetadata({
   const loc  = locale as Locale;
   // On a failed read the page shows its own "could not load" state; keep that version out of search indexes.
   const post = await getPost(id).catch((e) => { if (isSupabaseReadError(e)) return undefined; throw e; });
-  if (post === undefined) return { robots: { index: false, follow: false } };
+  if (post === undefined) return { title: loc === "ko" ? "게시글을 불러오지 못했습니다" : "Could not load the post", robots: { index: false, follow: false } };
   if (!post) return notFoundMetadata(loc, "post");
   return buildMetadata({
     locale: loc,

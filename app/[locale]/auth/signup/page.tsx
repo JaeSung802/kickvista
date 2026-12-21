@@ -16,8 +16,8 @@ export async function generateMetadata({
     title: loc === "ko" ? "회원가입" : "Create Account",
     description:
       loc === "ko"
-        ? "킥비스타에 가입하고 AI 경기 분석, 커뮤니티, 출석 체크를 무료로 이용하세요."
-        : "Join KickVista for free to access AI match analysis, community discussions, and daily attendance rewards.",
+        ? "킥비스타에 가입하고 커뮤니티와 출석 체크를 무료로 이용하세요."
+        : "Join KickVista for free to access community discussions and daily attendance rewards.",
     path: "/auth/signup",
     noIndex: true,
   });
