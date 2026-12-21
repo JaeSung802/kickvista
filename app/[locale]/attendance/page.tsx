@@ -42,7 +42,7 @@ const labels = {
     pageSubtitle: "Check in every day to earn points and climb the ranks",
     systemBadge: "Attendance Rewards System",
     checkInTitle: "Today's Check-In",
-    historyTitle: "Your 30-Day History",
+    historyTitle: "Attendance History",
     profileError: "Couldn't load your points and check-in details.",
     profileMissing: "Your profile wasn't found. Sign in again or try again in a moment.",
     historyError: "Couldn't load your attendance history.",
@@ -72,7 +72,7 @@ const labels = {
     pageSubtitle: "매일 출석 체크로 포인트를 쌓고 등급을 올리세요",
     systemBadge: "출석 보상 시스템",
     checkInTitle: "오늘 출석 체크",
-    historyTitle: "최근 30일 출석 기록",
+    historyTitle: "출석 기록",
     profileError: "내 포인트와 출석 정보를 불러오지 못했습니다.",
     profileMissing: "프로필 정보를 찾지 못했습니다. 다시 로그인하거나 잠시 후 다시 시도해 주세요.",
     historyError: "출석 기록을 불러오지 못했습니다.",
@@ -147,7 +147,7 @@ export default async function AttendancePage({
     if (profile) {
       const rank = getRank(collectedPoints(profile));
       widgetProps = {
-        totalDays: history ? history.filter((h) => h.checkedIn).length : null,
+        totalDays: history ? history.slice(-30).filter((h) => h.checkedIn).length : null,
         currentStreak: status ? status.streak : null,
         totalPoints: profile.total_points,
         rankLabel: rank.label[loc],

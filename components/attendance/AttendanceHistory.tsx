@@ -1,5 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { ChevronRightIcon } from "@/components/ui/icons";
+import { focusRing } from "@/components/ui/kv";
+
 interface HistoryEntry {
   date: string;       // "YYYY-MM-DD"
   checkedIn: boolean;
@@ -8,6 +12,7 @@ interface HistoryEntry {
 }
 
 interface AttendanceHistoryProps {
+  /** one entry per day, 1st of last month to today */
   history: HistoryEntry[];
   locale: "ko" | "en";
   /** today's check-in day (UTC date, YYYY-MM-DD); defaults to the last day of the history */
@@ -16,90 +21,109 @@ interface AttendanceHistoryProps {
 
 const t = {
   en: {
-    title: "Attendance History",
-    subtitle: "Last 30 days · a new day starts at 9:00 AM KST",
+    subtitle: "A new day starts at 9:00 AM KST",
     today: "Today",
-    todayDone: "checked in",
     todayOpen: "not checked in yet",
     checkedDays: "Days checked in",
     days: "days",
-    empty: "No check-ins in the last 30 days.",
+    empty: "No check-ins this month.",
+    prev: "Previous month",
+    next: "Next month",
+    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
     note: "For reference only. Streaks and rewards use the check-in records shown in the check-in card.",
     checked: "Checked In",
     missed: "Missed",
   },
   ko: {
-    title: "출석 기록",
-    subtitle: "최근 30일 · 매일 오전 9시(KST)에 날짜가 바뀝니다",
+    subtitle: "매일 오전 9시(KST)에 날짜가 바뀝니다",
     today: "오늘",
-    todayDone: "출석",
     todayOpen: "아직 출석 전",
     checkedDays: "출석한 날",
     days: "일",
-    empty: "최근 30일 동안 출석 기록이 없습니다.",
+    empty: "이 달에는 출석 기록이 없습니다.",
+    prev: "이전 달",
+    next: "다음 달",
+    weekdays: ["일", "월", "화", "수", "목", "금", "토"],
     note: "기록 확인용입니다. 연속 출석과 보상은 출석 체크 카드의 기록 기준입니다.",
     checked: "출석",
     missed: "미출석",
   },
 };
 
-/** Day of month from "YYYY-MM-DD" — no Date parsing, so no time-zone shift. */
-function formatDay(dateStr: string): string {
-  return String(Number(dateStr.slice(8, 10)));
-}
-
 export default function AttendanceHistory({ history, locale, today }: AttendanceHistoryProps) {
   const tx = t[locale];
 
-  const sorted = [...history]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(-30);
-  const todayDate = today ?? sorted[sorted.length - 1]?.date ?? null;
+  const byDate = new Map(history.map((d) => [d.date, d]));
+  const months = [...new Set(history.map((d) => d.date.slice(0, 7)))].sort();
+  const todayDate = today ?? [...byDate.keys()].sort().at(-1) ?? null;
+
+  const [picked, setPicked] = useState<string | null>(null);
+  const month = picked && months.includes(picked) ? picked : months.at(-1);
+  if (!month) return null;
+  const monthIndex = months.indexOf(month);
+
+  // UTC throughout, so the reader's time zone never shifts a day.
+  const [year, monthNo] = month.split("-").map(Number);
+  const firstDay = new Date(Date.UTC(year, monthNo - 1, 1));
+  const monthLabel = firstDay.toLocaleDateString(locale === "ko" ? "ko-KR" : "en-US", { year: "numeric", month: "long", timeZone: "UTC" });
+  const dayCount = new Date(Date.UTC(year, monthNo, 0)).getUTCDate();
 
   // No streak or point totals here: these rows include check-ins from before
   // the trusted records (policy A), so only the days are shown.
-  const checkedDays = sorted.filter((d) => d.checkedIn).length;
+  const checkedDays = history.filter((d) => d.checkedIn && d.date.startsWith(month)).length;
+
+  const navButton = (target: string | undefined, label: string, flip: boolean) => (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={!target}
+      onClick={() => setPicked(target ?? null)}
+      className={`tap flex h-9 w-9 items-center justify-center rounded-lg text-gray-600 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-30 ${focusRing}`}
+    >
+      <ChevronRightIcon className={`h-4 w-4 ${flip ? "rotate-180" : ""}`} />
+    </button>
+  );
 
   return (
     <div className="card p-5 flex flex-col gap-4">
-      {/* Header */}
+      {/* Month switcher */}
       <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-bold text-gray-900 mb-0.5">{tx.title}</h3>
-          <p className="text-xs text-gray-400">{tx.subtitle}</p>
-        </div>
+        {navButton(months[monthIndex - 1], tx.prev, true)}
+        <p aria-live="polite" className="text-base font-bold text-gray-900">{monthLabel}</p>
+        {navButton(months[monthIndex + 1], tx.next, false)}
       </div>
-
-      {/* Days checked in (display only) */}
-      <div className="bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
-        <span className="text-xs text-gray-500">{tx.checkedDays}</span>
-        <span className="text-lg font-black text-gray-800 tabular-nums">
-          {checkedDays}
-          <span className="text-xs font-medium ml-0.5">{tx.days}</span>
-        </span>
-      </div>
-      {checkedDays === 0 && <p className="text-sm text-gray-500 -mt-1">{tx.empty}</p>}
 
       {/* Calendar grid */}
       {/* Today = amber ring + label (independent of check-in); green fill = a recorded check-in only. */}
-      <div className="grid gap-x-1.5 gap-y-4 pb-1" style={{ gridTemplateColumns: "repeat(10, 1fr)" }}>
-        {sorted.map((entry) => {
-          const isToday = entry.date === todayDate;
+      <div className="grid grid-cols-7 gap-y-4 pb-3 text-xs">
+        {tx.weekdays.map((w, i) => (
+          <span key={w} aria-hidden="true" className={`text-center font-semibold ${i === 0 ? "text-red-500" : i === 6 ? "text-blue-500" : "text-gray-500"}`}>
+            {w}
+          </span>
+        ))}
+        {Array.from({ length: dayCount }, (_, i) => {
+          const date = `${month}-${String(i + 1).padStart(2, "0")}`;
+          const entry = byDate.get(date);
+          const isToday = date === todayDate;
+          const status = !entry ? null : entry.checkedIn ? tx.checked : isToday ? tx.todayOpen : tx.missed;
           return (
-            <div key={entry.date} className="relative">
+            <div key={date} className="relative flex justify-center" style={i === 0 ? { gridColumnStart: firstDay.getUTCDay() + 1 } : undefined}>
               <div
-                title={entry.date}
-                aria-label={isToday ? `${entry.date} · ${tx.today} · ${entry.checkedIn ? tx.todayDone : tx.todayOpen}` : entry.date}
+                role="img"
+                title={date}
+                aria-label={[date, isToday && tx.today, status].filter(Boolean).join(" · ")}
                 aria-current={isToday ? "date" : undefined}
-                className={`aspect-square rounded-full flex items-center justify-center text-xs cursor-default ${
-                  entry.checkedIn
-                    ? "bg-emerald-500 text-white font-semibold"
-                    : isToday
-                      ? "bg-white text-gray-800 font-black border border-amber-300"
-                      : "bg-gray-100 text-gray-400 font-semibold border border-gray-200"
+                className={`h-9 w-9 rounded-full flex items-center justify-center cursor-default ${
+                  !entry
+                    ? "text-gray-400"
+                    : entry.checkedIn
+                      ? "bg-emerald-500 text-white font-semibold"
+                      : isToday
+                        ? "bg-white text-gray-800 font-black border border-amber-300"
+                        : "bg-gray-100 text-gray-400 font-semibold border border-gray-200"
                 } ${isToday ? "ring-2 ring-amber-500 ring-offset-1 ring-offset-white" : ""}`}
               >
-                {formatDay(entry.date)}
+                {i + 1}
               </div>
               {isToday && (
                 <span className="absolute left-1/2 -translate-x-1/2 top-full mt-1 text-[10px] leading-none font-bold text-amber-700 whitespace-nowrap">
@@ -109,6 +133,15 @@ export default function AttendanceHistory({ history, locale, today }: Attendance
             </div>
           );
         })}
+      </div>
+
+      {/* Days checked in this month (display only) */}
+      <div className="bg-gray-50 border border-gray-100 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <span className="text-xs text-gray-500">{checkedDays === 0 ? tx.empty : tx.checkedDays}</span>
+        <span className="text-lg font-black text-gray-800 tabular-nums">
+          {checkedDays}
+          <span className="text-xs font-medium ml-0.5">{tx.days}</span>
+        </span>
       </div>
 
       {/* Legend */}
@@ -126,7 +159,7 @@ export default function AttendanceHistory({ history, locale, today }: Attendance
           <span className="text-xs text-gray-500">{tx.today}</span>
         </div>
       </div>
-      <p className="text-xs text-gray-400 leading-relaxed">{tx.note}</p>
+      <p className="text-xs text-gray-400 leading-relaxed">{tx.subtitle}. {tx.note}</p>
     </div>
   );
 }

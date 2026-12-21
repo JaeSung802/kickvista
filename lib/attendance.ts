@@ -74,8 +74,9 @@ export function utcCheckInDay(offsetDays = 0, now: Date = new Date()): string {
 }
 
 /**
- * Fetch the last 30 days of attendance logs for a user (display only; policy A
- * keeps old rows visible but never uses them for streaks or rewards).
+ * One entry per day from the 1st of last month to today (UTC days), oldest
+ * first, for the calendar (display only; policy A keeps old rows visible but
+ * never uses them for streaks or rewards).
  * Throws when the query fails, so callers can tell a failure from a month
  * without check-ins.
  */
@@ -87,7 +88,10 @@ export async function getAttendanceHistory(userId: string): Promise<
 
   // One clock reading for the whole window; the last entry is today (UTC day).
   const now = new Date();
-  const fromDate = utcCheckInDay(29, now);
+  // Day 0 of this month is the last day of last month, so its date is that month's length.
+  const lastMonthLength = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).getUTCDate();
+  const daysBack = lastMonthLength + now.getUTCDate() - 1;
+  const fromDate = utcCheckInDay(daysBack, now);
 
   const { data: rawLogs, error } = await supabase
     .from("attendance_logs")
@@ -106,7 +110,7 @@ export async function getAttendanceHistory(userId: string): Promise<
   );
 
   const result: { date: string; checkedIn: boolean; streakDay: number; pointsEarned: number }[] = [];
-  for (let i = 29; i >= 0; i--) {
+  for (let i = daysBack; i >= 0; i--) {
     const dateStr = utcCheckInDay(i, now);
     const log = logMap.get(dateStr);
     result.push({
