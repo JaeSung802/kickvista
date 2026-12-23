@@ -4,12 +4,16 @@ import type { Metadata } from "next";
 import { isValidLocale, type Locale } from "@/lib/i18n";
 import { buildMetadata } from "@/lib/seo/metadata";
 import { getFootballProvider } from "@/lib/football/provider";
-import { currentFootballSeason } from "@/lib/football/constants";
+import { currentFootballSeason, SUPPORTED_LEAGUES } from "@/lib/football/constants";
 import { isHomeFootballDataAvailable } from "@/lib/football/query";
 import { TEAM_REGISTRY } from "@/lib/football/teamRegistry";
 import { canonicalTeamUrl } from "@/lib/football/slugs";
 import { nationalityFlag } from "@/lib/football/nationality-flags";
 import { PitchLines } from "@/components/ui/PitchLines";
+import { recentMatches, transferRows, trophyGroups, FINISHED_SHORT } from "@/lib/football/playerExtras";
+import type { FixturePlayerStats } from "@/lib/football/types";
+import { parseTransferType } from "@/lib/football/transfers";
+import { KIND, teamName as displayTeamName } from "@/components/transfers/TransferResults";
 
 // Rendered on the first visit, then served from cache (ISR) and re-rendered at most every 3600s. The empty
 // generateStaticParams means nothing is pre-built (no Football API calls at build time; 250+ team×locale pages).
@@ -68,6 +72,8 @@ interface RawPlayerResponse {
 const REGISTRY_BY_ID = new Map(
   Object.values(TEAM_REGISTRY).map((t) => [t.id, t])
 );
+const LEAGUE_BY_ID = new Map(SUPPORTED_LEAGUES.map((l) => [l.id, l]));
+
 
 function positionLabel(pos: string | undefined, isKo: boolean): string {
   if (!pos) return isKo ? "미정" : "N/A";
@@ -169,6 +175,27 @@ export default async function PlayerDetailPage({
       : undefined);
   const photo =
     player.photo ?? `https://media.api-sports.io/football/players/${player.id}.png`;
+
+  // Extras: a failed request hides only its own section (shortcut: that page then stays cached without it for up to an hour).
+  const provider = getFootballProvider();
+  const [lastFixtures, transfersRaw, trophiesRaw] = await Promise.all([
+    teamId ? provider.fetchTeamLastFixtures(teamId, 5).catch(() => null) : null,
+    provider.fetchPlayerTransfers(player.id).catch(() => null),
+    provider.fetchPlayerTrophies(player.id).catch(() => null),
+  ]);
+  const finishedIds = (lastFixtures ?? [])
+    .map((f) => f as { fixture?: { id?: number; status?: { short?: string } } })
+    .filter((f) => f.fixture?.id && FINISHED_SHORT.has(f.fixture.status?.short ?? ""))
+    .map((f) => f.fixture!.id!);
+  // One request per match serves every player of both teams (shared cache).
+  const playersByFixture = new Map<number, FixturePlayerStats[]>(
+    await Promise.all(finishedIds.map(async (fid) => [fid, await provider.fetchFixturePlayers(fid).catch(() => [])] as const)),
+  );
+  const recent = lastFixtures && teamId ? recentMatches(lastFixtures, teamId, player.id, playersByFixture) : [];
+  const transfers = transfersRaw ? transferRows(transfersRaw) : [];
+  const trophies = trophiesRaw ? trophyGroups(trophiesRaw) : [];
+  const clubName = (t: { id?: number; name?: string }) => displayTeamName({ id: t.id ?? 0, name: t.name ?? "" }, isKo);
+  const teamLogoOf = (t: { id?: number; logo?: string }) => t.logo ?? (t.id ? `https://media.api-sports.io/football/teams/${t.id}.png` : undefined);
 
   // Season totals across every competition; the rating is minutes-weighted over the competitions that report one.
   const totalApps = stats.reduce((s, e) => s + safe(e.games?.appearences), 0);
@@ -278,6 +305,68 @@ export default async function PlayerDetailPage({
               </div>
             </section>
 
+            {recent.length > 0 && (
+              <section>
+                <h2 className="mb-3 text-base font-bold text-gray-900">{isKo ? "최근 경기" : "Recent matches"}</h2>
+                <ul className="card divide-y divide-gray-100">
+                  {recent.map((m) => {
+                    const league = LEAGUE_BY_ID.get(m.leagueId);
+                    const opp = clubName(m.opponent);
+                    const oppLogo = teamLogoOf(m.opponent);
+                    const resultLabel = m.result ? (isKo ? { W: "승", D: "무", L: "패" }[m.result] : m.result) : "";
+                    const resultTone = m.result === "W" ? "bg-emerald-600 text-white" : m.result === "L" ? "bg-red-500 text-white" : "bg-gray-200 text-gray-700";
+                    const minutesText =
+                      m.state === "played" ? `${m.minutes}'` :
+                      m.state === "bench" ? (isKo ? "벤치" : "Bench") :
+                      m.state === "out" ? (isKo ? "명단 제외" : "Not in squad") : "";
+                    const leagueLabel = league ? (isKo ? league.nameKo : league.name) : m.leagueName;
+                    const contrib = m.state === "played"
+                      ? [m.goals > 0 ? (isKo ? `${m.goals}골` : `${m.goals}G`) : "", m.assists > 0 ? (isKo ? `${m.assists}도움` : `${m.assists}A`) : ""].filter(Boolean).join(" ")
+                      : "";
+                    // Two lines so the opponent's name keeps its width on a 375px screen.
+                    const body = (
+                      <>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="shrink-0 text-[11px] text-gray-400">{m.isHome ? "vs" : "@"}</span>
+                            {oppLogo && <Image src={oppLogo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" unoptimized />}
+                            <span className="truncate text-sm font-semibold text-gray-900">{opp}</span>
+                          </span>
+                          <span className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-400">
+                            <span className="tabular-nums">{m.date.slice(5, 10).replace("-", ".")}</span>
+                            {m.leagueLogo && <Image src={m.leagueLogo} alt="" width={14} height={14} className="h-3.5 w-3.5 shrink-0 object-contain" unoptimized />}
+                            <span className="truncate">{leagueLabel}</span>
+                            {minutesText && <span className="shrink-0 text-gray-500">· {minutesText}</span>}
+                            {contrib && <span className="shrink-0 font-semibold text-gray-700">· {contrib}</span>}
+                          </span>
+                        </span>
+                        {m.result && (
+                          <span className="flex shrink-0 items-center gap-1.5 text-sm font-bold tabular-nums text-gray-900">
+                            {m.teamScore}-{m.opponentScore}
+                            <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${resultTone}`}>{resultLabel}</span>
+                          </span>
+                        )}
+                        <span className="w-11 shrink-0 text-right">
+                          {m.rating !== null ? (
+                            <span className={`inline-block min-w-[2.5rem] rounded-md px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${m.rating >= 7 ? "bg-emerald-600 text-white" : "bg-gray-100 text-gray-700"}`}>{m.rating.toFixed(1)}</span>
+                          ) : <span className="text-xs text-gray-300">—</span>}
+                        </span>
+                      </>
+                    );
+                    return (
+                      <li key={m.fixtureId}>
+                        {league ? (
+                          <a href={`/${loc}/match/${m.fixtureId}`} className="tap flex items-center gap-2.5 px-4 py-3 no-underline hover:bg-gray-50">{body}</a>
+                        ) : (
+                          <div className="flex items-center gap-2.5 px-4 py-3">{body}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
             {/* Per competition — one row each, so competitions compare at a glance */}
             <section>
               <h2 className="mb-3 text-base font-bold text-gray-900">{isKo ? "대회별 기록" : "By competition"}</h2>
@@ -357,6 +446,60 @@ export default async function PlayerDetailPage({
               </div>
             </section>
           </>
+        )}
+
+        {transfers.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-base font-bold text-gray-900">{isKo ? "이적 기록" : "Transfers"}</h2>
+            <ul className="card divide-y divide-gray-100">
+              {transfers.map((t) => {
+                // Same reading and badge as the Transfer Center: a fee shows its amount, an unknown type no badge.
+                const kind = parseTransferType(t.type);
+                const badge = kind.kind === "unknown" ? null
+                  : kind.kind === "fee" ? { text: kind.fee?.label ?? t.type, cls: KIND.fee.cls }
+                  : kind.kind === "other" ? { text: t.type, cls: KIND.other.cls }
+                  : { text: isKo ? KIND[kind.kind].ko : KIND[kind.kind].en, cls: KIND[kind.kind].cls };
+                const fromLogo = teamLogoOf(t.from), toLogo = teamLogoOf(t.to);
+                return (
+                  // Phone: date + badge on the first line, the clubs on a full-width second line.
+                  <li key={`${t.date}-${t.from.id}-${t.to.id}`} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-4 py-3">
+                    <span className="w-20 shrink-0 text-xs tabular-nums text-gray-400">{t.date.replaceAll("-", ".")}</span>
+                    <span className="order-last flex w-full min-w-0 items-center gap-1.5 text-sm sm:order-none sm:w-auto sm:flex-1">
+                      {fromLogo && <Image src={fromLogo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" unoptimized />}
+                      <span className="truncate text-gray-600">{clubName(t.from) || "—"}</span>
+                      <span className="shrink-0 text-gray-300" aria-hidden="true">→</span><span className="sr-only">{isKo ? "에서" : "to"}</span>
+                      {toLogo && <Image src={toLogo} alt="" width={18} height={18} className="h-[18px] w-[18px] shrink-0 object-contain" unoptimized />}
+                      <span className="truncate font-semibold text-gray-900">{clubName(t.to)}</span>
+                    </span>
+                    {badge && <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:ml-0 ${badge.cls}`}>{badge.text}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+
+        {trophies.length > 0 && (
+          <section>
+            <h2 className="mb-3 flex items-baseline gap-2 text-base font-bold text-gray-900">
+              {isKo ? "우승 기록" : "Trophies"}
+              <span className="text-xs font-medium text-gray-400">{isKo ? `총 ${trophies.reduce((s, g) => s + g.seasons.length, 0)}회` : `${trophies.reduce((s, g) => s + g.seasons.length, 0)} titles`}</span>
+            </h2>
+            <ul className="card divide-y divide-gray-100">
+              {trophies.map((g) => (
+                <li key={`${g.league}-${g.country}`} className="flex items-start gap-3 px-4 py-3">
+                  <span className="font-score w-8 shrink-0 text-xl font-bold leading-6 text-gray-900 tabular-nums">{g.seasons.length}</span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-gray-900">{g.league} <span className="text-xs font-normal text-gray-400">{g.country}</span></span>
+                    <span className="mt-0.5 block text-xs leading-5 text-gray-500 tabular-nums">{g.seasons.join(" · ")}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-[11px] text-gray-400">
+              {isKo ? "API-Football 자료 기준이며, 최근 시즌 우승은 늦게 반영될 수 있습니다." : "Based on API-Football data; recent titles may be added late."}
+            </p>
+          </section>
         )}
       </div>
     </main>

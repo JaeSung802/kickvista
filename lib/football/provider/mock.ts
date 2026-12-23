@@ -134,6 +134,18 @@ export class MockFootballProvider implements IFootballProvider {
     return null;
   }
 
+  async fetchTeamLastFixtures(): Promise<unknown[]> {
+    return [];
+  }
+
+  async fetchPlayerTrophies(): Promise<unknown[]> {
+    return [];
+  }
+
+  async fetchPlayerTransfers(): Promise<unknown[]> {
+    return [];
+  }
+
   async fetchTopScorers(): Promise<unknown[]> {
     return [];
   }

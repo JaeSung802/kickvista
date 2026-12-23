@@ -602,6 +602,28 @@ export class RealFootballProvider implements IFootballProvider {
     return data.response[0] ?? null;
   }
 
+  async fetchTeamLastFixtures(teamId: number, n: number): Promise<unknown[]> {
+    const path = `/fixtures?team=${teamId}&last=${n}&timezone=Asia%2FSeoul`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, CACHE_TTL.RESULTS);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
+
+  // Trophies and transfers change a few times a year: cached for a day like the squad.
+  async fetchPlayerTrophies(playerId: number): Promise<unknown[]> {
+    const path = `/trophies?player=${playerId}`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, CACHE_TTL.SQUAD);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
+
+  async fetchPlayerTransfers(playerId: number): Promise<unknown[]> {
+    const path = `/transfers?player=${playerId}`;
+    const data = await this.strictFetch<{ response?: unknown }>(path, CACHE_TTL.SQUAD);
+    if (!Array.isArray(data?.response)) throw new FootballApiError("parse", path, undefined, "shape");
+    return data.response;
+  }
+
   async fetchHeadToHead(team1Id: number, team2Id: number): Promise<H2HData> {
     const data = await this.apiFetch<{ response: unknown[] }>(
       `/fixtures/headtohead?h2h=${team1Id}-${team2Id}&last=10`,

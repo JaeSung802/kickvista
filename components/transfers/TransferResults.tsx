@@ -24,7 +24,7 @@ function koNames(t: TransferTeam): string[] {
   return n ? [n] : [];
 }
 
-const KIND: Record<TransferKind, { ko: string; en: string; cls: string }> = {
+export const KIND: Record<TransferKind, { ko: string; en: string; cls: string }> = {
   fee:           { ko: "이적료",    en: "Fee",           cls: "bg-emerald-600 text-white" },
   transfer:      { ko: "이적",      en: "Transfer",      cls: "bg-emerald-50 text-emerald-700" },
   free:          { ko: "자유 계약", en: "Free transfer", cls: "bg-sky-50 text-sky-700" },

@@ -127,6 +127,15 @@ export interface IFootballProvider {
   /** First entry of GET /players?id=<id>&season=<y> (player + statistics), or null. Always strict. */
   fetchPlayerSeason(playerId: number, season: number): Promise<unknown | null>;
 
+  /** Raw `response` of GET /fixtures?team=<id>&last=<n> (every competition, KST dates). Always strict. */
+  fetchTeamLastFixtures(teamId: number, n: number): Promise<unknown[]>;
+
+  /** Raw `response` of GET /trophies?player=<id> ([{ league, country, season, place }]). Always strict. */
+  fetchPlayerTrophies(playerId: number): Promise<unknown[]>;
+
+  /** Raw `response` of GET /transfers?player=<id> ([{ player, update, transfers: [...] }]). Always strict. */
+  fetchPlayerTransfers(playerId: number): Promise<unknown[]>;
+
   /**
    * Top scorers for a league season (GET /players/topscorers?league=<id>&season=<y>).
    * Returns raw response array — the caller normalises it.
